@@ -1785,6 +1785,28 @@ jobs:
           fi
           echo "CAS dispatch: ACCEPTED ($GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT)" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  dispatch-health:
+    needs: [changes, build, publish]
+    if: ${{ always() && !cancelled() && !inputs.repair_identity && !inputs.repair_nonce && !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true' && needs.changes.outputs.pending_sha == '') && github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name != 'pull_request' && (needs.publish.result == 'success' || needs.publish.result == 'failure' || needs.build.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch production health after the v41 build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/v42-production-health.yml/dispatches" -f ref=main; then
+            echo "::error::Production health dispatch failed for $GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+            echo "Production health dispatch: FAILED ($GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Production health dispatch: ACCEPTED ($GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT)" | tee -a "$GITHUB_STEP_SUMMARY"
+
   repair-generation:
     needs: compile-geoip-ctl
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.repair_identity || inputs.repair_nonce)

@@ -34,6 +34,7 @@ var (
 		"locked-inputs-cas.yml/seed":                       {"contents": "write"},
 		"geoip-v41.yml/publish":                            {"contents": "write", "actions": "read"},
 		"geoip-v41.yml/dispatch-cas":                       {"actions": "write"},
+		"geoip-v41.yml/dispatch-health":                    {"actions": "write"},
 		"geoip-v41.yml/repair-generation":                  {"contents": "write", "actions": "read"},
 		"geoip-v41-cdn-repair.yml/repair":                  {"contents": "write"},
 		"v42-daily-maintenance.yml/persist-managed-state":  {"contents": "write"},
@@ -410,6 +411,32 @@ func TestCASDispatchBoundary(t *testing.T) {
 	}
 	if wf.Jobs["publish"].Outputs["generation_verified"] != "${{ steps.complete_generation.outcome == 'success' }}" {
 		t.Fatal("publish generation_verified output mismatch")
+	}
+}
+
+func TestHealthDispatchBoundary(t *testing.T) {
+	root := repoRoot(t)
+	prodRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, err := ParseWorkflow("geoip-v41.yml", string(prodRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dispatch := wf.Jobs["dispatch-health"]
+	if dispatch == nil {
+		t.Fatal("missing dispatch-health job")
+	}
+	if !strings.Contains(dispatch.If, "github.ref == 'refs/heads/main'") ||
+		!strings.Contains(dispatch.If, "github.event_name != 'pull_request'") ||
+		!strings.Contains(dispatch.If, "needs.publish.result == 'success'") ||
+		!strings.Contains(dispatch.If, "needs.publish.result == 'failure'") ||
+		!strings.Contains(dispatch.If, "needs.build.result == 'failure'") ||
+		!slices.Contains(dispatch.Needs, "changes") || !slices.Contains(dispatch.Needs, "build") ||
+		!slices.Contains(dispatch.Needs, "publish") || !dispatch.ContinueErr ||
+		!maps.Equal(dispatch.Permissions, map[string]string{"actions": "write"}) {
+		t.Fatalf("unexpected dispatch-health boundary: if=%q needs=%v continue=%v perms=%v", dispatch.If, dispatch.Needs, dispatch.ContinueErr, dispatch.Permissions)
 	}
 }
 
