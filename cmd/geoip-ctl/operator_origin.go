@@ -14,6 +14,8 @@ func runOperatorOrigin(args []string, stderr io.Writer) int {
 	archive := fs.String("archive", "", "ipverse archive")
 	ris := fs.String("ris-dir", "", "RIS dump directory")
 	output := fs.String("output", "", "advisory report")
+	enqueueState := fs.String("enqueue-research-state", "", "optional ASN research state path")
+	dataDir := fs.String("data-dir", ".github/data", "managed ASN registry directory")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
 	}
@@ -21,7 +23,10 @@ func runOperatorOrigin(args []string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "archive, ris-dir and output required")
 		return exitIOError
 	}
-	if err := maint.RunOperatorOriginAudit(*registry, *archive, *ris, *output); err != nil {
+	if err := maint.RunOperatorOriginAuditWithOptions(maint.OperatorOriginAuditOptions{
+		Registry: *registry, Archive: *archive, RISDir: *ris, Output: *output,
+		EnqueueResearchStatePath: *enqueueState, DataDir: *dataDir,
+	}); err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitIOError
 	}

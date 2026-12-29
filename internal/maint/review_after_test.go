@@ -133,6 +133,36 @@ func TestReviewAfterSnapshotUnavailableIsNonFatal(t *testing.T) {
 	}
 }
 
+func TestReviewAfterReportsExpiringAcknowledgementsReadOnly(t *testing.T) {
+	dataDir := writeReviewAfterFixture(t)
+	root := filepath.Dir(dataDir)
+	if err := os.MkdirAll(filepath.Join(root, "audits"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"rpki-invalid-acknowledgements.tsv":  "PREFIX\tORIGIN_ASN\tROA_ASN\tREASON\tEXPIRES_ON\n192.0.2.0/24\t64500\t64501\treviewed\t2027-01-10\n",
+		"ru-blocked-fp-acknowledgements.tsv": "DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON\nexample.ru\t192.0.3.0/24\t64502\treviewed\t2027-01-30\n",
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(root, "audits", name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dataDir, WithinDays: 60, ExtendDays: 90, AsOf: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Fetcher: reviewAfterFixtureFetcher})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.ExpiringAcknowledgements) != 1 || report.ExpiringAcknowledgements[0].File != "rpki-invalid-acknowledgements.tsv" || report.ExpiringAcknowledgements[0].ExpiresOn != "2027-01-10" {
+		t.Fatalf("expiry report: %+v", report.ExpiringAcknowledgements)
+	}
+	for name, want := range files {
+		after, err := os.ReadFile(filepath.Join(root, "audits", name))
+		if err != nil || string(after) != want {
+			t.Fatalf("acknowledgement file %s changed: %v", name, err)
+		}
+	}
+}
+
 func TestReviewAfterSnapshotFetcherRejectsHTTP503(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
 	defer server.Close()

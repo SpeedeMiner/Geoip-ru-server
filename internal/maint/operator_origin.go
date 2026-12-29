@@ -8,7 +8,9 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -145,7 +147,90 @@ func annotateWeakRIS(entries []operatorEntry, index bgpindex.OperatorOrigins, fi
 
 // RunOperatorOriginAudit reports exact-prefix observations without modifying policy.
 func RunOperatorOriginAudit(registry, archive, risDir, output string) error {
-	f, err := os.Open(registry)
+	return RunOperatorOriginAuditWithOptions(OperatorOriginAuditOptions{Registry: registry, Archive: archive, RISDir: risDir, Output: output})
+}
+
+type OperatorOriginAuditOptions struct {
+	Registry, Archive, RISDir, Output string
+	EnqueueResearchStatePath          string
+	DataDir                           string
+}
+
+func enqueueOperatorOriginFindings(report map[string]any, statePath, dataDir string, now time.Time) error {
+	enqueued := []string{}
+	findings, _ := report["findings"].([]map[string]any)
+	if len(findings) == 0 {
+		if raw, ok := report["findings"].([]any); ok {
+			for _, item := range raw {
+				if m, ok := item.(map[string]any); ok {
+					findings = append(findings, m)
+				}
+			}
+		}
+	}
+	if statePath == "" || len(findings) == 0 {
+		report["enqueued_asns"] = enqueued
+		return nil
+	}
+	if dataDir == "" {
+		dataDir = ".github/data"
+	}
+	known, err := readReviewAfterGlobalASNs(filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv"))
+	if err != nil {
+		return fmt.Errorf("read managed ASN registries: %w", err)
+	}
+	state, err := loadResearchProgress(statePath)
+	if err != nil {
+		return err
+	}
+	candidates := state["candidates"].(map[string]any)
+	unique := map[uint32]bool{}
+	for _, finding := range findings {
+		if finding["kind"] != "ORIGIN_CHANGED" {
+			continue
+		}
+		origins := []uint32{}
+		switch raw := finding["observed_origins"].(type) {
+		case []uint32:
+			origins = append(origins, raw...)
+		case []any:
+			for _, item := range raw {
+				value, ok := item.(float64)
+				if ok && value >= 1 && value <= 4294967295 && value == float64(uint32(value)) {
+					origins = append(origins, uint32(value))
+				}
+			}
+		}
+		for _, asn := range origins {
+			if asn == 0 {
+				continue
+			}
+			key := strconv.FormatUint(uint64(asn), 10)
+			if !known[key] && candidates[key] == nil {
+				unique[asn] = true
+			}
+		}
+	}
+	rows := make([]map[string]any, 0, len(unique))
+	for asn := range unique {
+		rows = append(rows, map[string]any{"asn": asn, "organization": "", "presumed_group": "operator-origin-audit", "discovery_sources": []string{"operator_origin_audit"}, "discovery_source": "operator_origin_audit", "discovery_reasons": []string{"ORIGIN_CHANGED observed origin"}})
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i]["asn"].(uint32) < rows[j]["asn"].(uint32) })
+	if len(rows) > 0 {
+		enqueueResearchCandidates(state, rows, now)
+		if err := saveResearchProgress(statePath, state, now); err != nil {
+			return err
+		}
+		for _, row := range rows {
+			enqueued = append(enqueued, fmt.Sprintf("AS%d", row["asn"].(uint32)))
+		}
+	}
+	report["enqueued_asns"] = enqueued
+	return nil
+}
+
+func RunOperatorOriginAuditWithOptions(opts OperatorOriginAuditOptions) error {
+	f, err := os.Open(opts.Registry)
 	if err != nil {
 		return err
 	}
@@ -161,7 +246,7 @@ func RunOperatorOriginAudit(registry, archive, risDir, output string) error {
 	for _, e := range entries {
 		targets[e.Prefix] = true
 	}
-	idx, err := bgpindex.ReadOperatorOrigins(archive, risDir, targets)
+	idx, err := bgpindex.ReadOperatorOrigins(opts.Archive, opts.RISDir, targets)
 	if err != nil {
 		return err
 	}
@@ -170,12 +255,15 @@ func RunOperatorOriginAudit(registry, archive, risDir, output string) error {
 	findings := operatorDrift(entries, idx)
 	queue := annotateWeakRIS(entries, idx, findings, routeviews.NewCheck(ctx))
 	report := map[string]any{"schema": "operator-origin-audit-v1", "checked_at": time.Now().UTC().Format(time.RFC3339), "advisory_only": true, "entries": len(entries), "findings": findings, "review_queue": queue, "note": "Withdrawal refers to the reviewed exact prefix/origin pair absent from both observed sources; it does not establish global withdrawal. No policy changes are made."}
+	if err := enqueueOperatorOriginFindings(report, opts.EnqueueResearchStatePath, opts.DataDir, time.Now().UTC()); err != nil {
+		return err
+	}
 	raw, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(output) == "" {
+	if strings.TrimSpace(opts.Output) == "" {
 		return fmt.Errorf("missing output")
 	}
-	return os.WriteFile(output, append(raw, '\n'), 0600)
+	return os.WriteFile(opts.Output, append(raw, '\n'), 0600)
 }

@@ -12,7 +12,8 @@ import (
 	"time"
 )
 
-// The origin job has no dependency edge into managed-state persistence.
+// Operator origin candidates are enqueued before the quality job measures and
+// publishes the managed-state diff.
 func TestOperatorAuditBudgetPreservesState(t *testing.T) {
 	root := repoRoot(t)
 	workflow, err := os.ReadFile(filepath.Join(root, ".github/workflows/v42-quality-audit.yml"))
@@ -20,16 +21,15 @@ func TestOperatorAuditBudgetPreservesState(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := string(workflow)
-	quality := strings.SplitN(strings.SplitN(w, "  quality-audit:", 2)[1], "  operator-origin-audit:", 2)[0]
+	quality := strings.SplitN(strings.SplitN(w, "  quality-audit:", 2)[1], "  positive-discovery:", 2)[0]
 	wf, err := ParseWorkflow("v42-quality-audit.yml", w)
 	if err != nil {
 		t.Fatal(err)
 	}
-	operator, persist := wf.Jobs["operator-origin-audit"], wf.Jobs["persist-quality-state"]
-	if strings.Contains(quality, "run_operator_origin_audit") || operator == nil || persist == nil ||
-		!slices.Equal(operator.Needs, []string{"build-ctl"}) ||
-		!slices.Contains(persist.Needs, "quality-audit") || slices.Contains(persist.Needs, "operator-origin-audit") {
-		t.Fatal("operator audit must be independent of quality state persistence")
+	persist := wf.Jobs["persist-quality-state"]
+	if !strings.Contains(quality, "run_operator_origin_audit.sh") || !strings.Contains(quality, "v42-asn-research-state.json") || persist == nil ||
+		!slices.Contains(persist.Needs, "quality-audit") || strings.Contains(w, "operator-origin-audit:") {
+		t.Fatal("operator enqueue must happen before quality state diff and persistence")
 	}
 	if runtime.GOOS != "linux" {
 		t.Skip("Linux workflow fixture")

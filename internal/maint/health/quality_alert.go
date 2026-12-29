@@ -2,8 +2,10 @@ package health
 
 import (
 	"bufio"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/netip"
 	"os"
@@ -21,11 +23,88 @@ type QualityAlertOptions struct {
 	Repo, DNSBGPPath, RPKIPath, OperatorOriginPath, ReviewSchedulePath   string
 	DataDir, SummaryPath, TelegramCIDRPath, CDNLeakPath, RUBlockedFPPath string
 	ResearchStatePath, PositiveDiscoveryPath                             string
+	ReviewDatesPath                                                      string
 	RPKIAcknowledgementsPath, RUBlockedFPAcknowledgementsPath            string
 	DryRun                                                               bool
 	APIBaseURL                                                           string
 	HTTPClient                                                           *http.Client
 	Token                                                                string
+}
+
+func qualityRKNReviewFindings(report map[string]any) []QualityAlertFinding {
+	rkn, ok := report["rkn_freshness"].(map[string]any)
+	if !ok || rkn["snapshot_checked"] != true {
+		return nil
+	}
+	candidates, ok := rkn["unblocked_candidates"].([]any)
+	if !ok || len(candidates) == 0 {
+		return nil
+	}
+	valid := make([]string, 0, len(candidates))
+	for _, raw := range candidates {
+		candidate, ok := raw.(string)
+		prefix, err := netip.ParsePrefix(candidate)
+		if !ok || err != nil || prefix != prefix.Masked() {
+			return nil
+		}
+		valid = append(valid, prefix.String())
+	}
+	sort.Strings(valid)
+	return []QualityAlertFinding{{Category: "RKN review", Detail: fmt.Sprintf("%d previously reviewed address(es) are absent from the valid RKN snapshot: %s", len(valid), strings.Join(valid, ", "))}}
+}
+
+func qualityExpiringAcknowledgements(dataDir string, asOf time.Time, withinDays int) ([]QualityAlertFinding, error) {
+	auditDir := filepath.Join(".github", "audits")
+	if dataDir != "" {
+		auditDir = filepath.Join(filepath.Dir(dataDir), "audits")
+	}
+	files := []struct{ name, header string }{
+		{"rpki-invalid-acknowledgements.tsv", "PREFIX\tORIGIN_ASN\tROA_ASN\tREASON\tEXPIRES_ON"},
+		{"ru-blocked-fp-acknowledgements.tsv", "DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON"},
+	}
+	start := asOf.UTC().Truncate(24 * time.Hour)
+	end := start.AddDate(0, 0, withinDays)
+	var out []QualityAlertFinding
+	for _, file := range files {
+		path := filepath.Join(auditDir, file.name)
+		f, err := os.Open(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
+		}
+		r := csv.NewReader(f)
+		r.Comma = '\t'
+		r.FieldsPerRecord = 5
+		header, err := r.Read()
+		if err != nil || strings.Join(header, "\t") != file.header {
+			f.Close()
+			return nil, fmt.Errorf("invalid acknowledgement header in %s", file.name)
+		}
+		for rowNum := 2; ; rowNum++ {
+			row, readErr := r.Read()
+			if readErr == io.EOF {
+				break
+			}
+			if readErr != nil {
+				f.Close()
+				return nil, fmt.Errorf("%s row %d: %w", file.name, rowNum, readErr)
+			}
+			date, parseErr := time.Parse(time.DateOnly, row[4])
+			if parseErr != nil || date.Format(time.DateOnly) != row[4] {
+				f.Close()
+				return nil, fmt.Errorf("%s row %d: invalid EXPIRES_ON", file.name, rowNum)
+			}
+			if !date.Before(start) && !date.After(end) {
+				out = append(out, QualityAlertFinding{Category: "EXPIRING_ACKNOWLEDGEMENT", Detail: fmt.Sprintf("%s row %d expires on %s", file.name, rowNum, row[4])})
+			}
+		}
+		if err := f.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 type QualityAlertFinding struct {
@@ -719,6 +798,20 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		}
 	}
 	var additionalFindings []QualityAlertFinding
+	if opts.ReviewDatesPath != "" {
+		reviewDates, err := readJSONMap(opts.ReviewDatesPath)
+		if err != nil {
+			incompleteAudit = true
+			res.Warnings = append(res.Warnings, fmt.Sprintf("Review date verification unavailable: %v", err))
+		} else {
+			additionalFindings = append(additionalFindings, qualityRKNReviewFindings(reviewDates)...)
+		}
+	}
+	expiring, err := qualityExpiringAcknowledgements(opts.DataDir, time.Now().UTC(), 14)
+	if err != nil {
+		return res, fmt.Errorf("check acknowledgement expiry: %w", err)
+	}
+	additionalFindings = append(additionalFindings, expiring...)
 	var ruBlocked map[string]any
 	ruBlockedUnavailable := false
 	if opts.RUBlockedFPPath != "" {
