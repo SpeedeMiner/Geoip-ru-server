@@ -287,16 +287,21 @@ func applyFindingResult(state, entry map[string]any, result findingResult, now t
 				state["incidents"] = append(incidents, incident)
 			}
 		}
-	} else if result.action == "PERIODIC_RECHECK" || result.action == "NONE" {
-		if !cancelPendingFindingAction(state, entry, now) && result.action == "PERIODIC_RECHECK" {
-			entry["corrective_action_status"] = "MONITORING_ONLY"
-		} else if entry["corrective_action_status"] == nil {
-			entry["corrective_action_status"] = "NONE"
-		}
 	} else if result.status == "EXPECTED" || result.status == "RESOLVED" {
 		cancelFindingAction(state, entry, now)
 		if result.status == "EXPECTED" {
 			entry["corrective_action_status"] = "MONITORING_ONLY"
+		}
+	} else if result.action == "PERIODIC_RECHECK" || result.action == "NONE" {
+		actions := state["corrective_actions"].(map[string]any)
+		action, _ := actions[researchText(entry["key"])].(map[string]any)
+		hasOpenPR := action != nil && action["pr_number"] != nil
+		if !cancelPendingFindingAction(state, entry, now) && !hasOpenPR {
+			if result.action == "PERIODIC_RECHECK" {
+				entry["corrective_action_status"] = "MONITORING_ONLY"
+			} else if entry["corrective_action_status"] == nil {
+				entry["corrective_action_status"] = "NONE"
+			}
 		}
 	} else if entry["corrective_action_status"] == nil {
 		entry["corrective_action_status"] = "NONE"
