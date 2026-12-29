@@ -1,0 +1,72 @@
+name: v42 Dependabot auto-merge
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions: {contents: read}
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'SpeedeMiner/Geoip-ru-server'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Validate update and enable auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          pr_json="$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}")"
+          title="$(jq -r '.title' <<<"$pr_json")"
+          body="$(jq -r '.body // ""' <<<"$pr_json")"
+          api_head_sha="$(jq -r '.head.sha' <<<"$pr_json")"
+          if [[ "$api_head_sha" != "$EVENT_HEAD_SHA" ]]; then
+            echo "PR head changed since this event; refusing auto-merge" >&2
+            exit 1
+          fi
+
+          files="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100" | jq -s 'add')"
+          if ! jq -e 'length > 0 and all(.[]; .filename == "go.mod" or .filename == "go.sum" or (.filename | test("^\\.github/workflows/[^/]+\\.yml$")))' <<<"$files" >/dev/null; then
+            echo "PR contains files outside the Dependabot auto-merge allowlist" >&2
+            exit 1
+          fi
+
+          if grep -Eiq '(^|[^[:alpha:]])major([^[:alpha:]]|$)|semver-major' <<<"${title} ${body}"; then
+            echo "Major updates require manual review" >&2
+            exit 1
+          fi
+          semver_update=false
+          if grep -Eiq 'version-update:semver-(patch|minor)' <<<"$body"; then
+            semver_update=true
+          elif jq -e --arg title "$title" '
+            try (
+              $title
+              | capture("(?i)from v?(?<from>[0-9]+(\\.[0-9]+){0,2}) to v?(?<to>[0-9]+(\\.[0-9]+){0,2})")
+              | (.from | split(".")[0]) == (.to | split(".")[0])
+            ) catch false
+          ' >/dev/null; then
+            semver_update=true
+          fi
+          if [[ "$semver_update" != true ]]; then
+            echo "Dependabot metadata does not identify a patch or minor update" >&2
+            exit 1
+          fi
+
+          if jq -e 'all(.[]; .filename == "go.mod" or .filename == "go.sum")' <<<"$files" >/dev/null; then
+            : # go.mod / go.sum Dependabot update
+          elif jq -e 'all(.[]; (.filename | test("^\\.github/workflows/[^/]+\\.yml$")))' <<<"$files" >/dev/null; then
+            : # github-actions version or SHA update
+          else
+            echo "PR mixes ecosystems or update paths" >&2
+            exit 1
+          fi
+
+          gh pr merge --auto --squash "$PR_NUMBER" --match-head-commit "$EVENT_HEAD_SHA"
