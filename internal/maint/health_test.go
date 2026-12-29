@@ -145,6 +145,11 @@ func TestInspectProductionHealth(t *testing.T) {
 					return ref, 200, nil
 				case path == "/actions/runs/123/attempts/1":
 					return map[string]any{"id": float64(123), "run_attempt": float64(1), "event": "schedule", "head_sha": source, "head_branch": "main", "path": ".github/workflows/geoip-v41.yml"}, 200, nil
+				case path == "/releases/tags/locked-inputs-cas":
+					return map[string]any{"id": float64(42), "tag_name": "locked-inputs-cas", "draft": false, "prerelease": true}, 200, nil
+				case strings.HasPrefix(path, "/releases/42/assets?"):
+					index := fmt.Sprintf("snapshot-%s-%s.json", sha, healthDigest(manifestRaw))
+					return map[string]any{"assets": []map[string]any{{"name": index}}}, 200, nil
 				case strings.HasPrefix(path, "/releases/tags/"):
 					assets := []any{}
 					for _, name := range healthClientFiles {
@@ -428,6 +433,16 @@ func newMockHealthServer(t *testing.T, now time.Time) (*mockHealthServer, *httpt
 			writeObj(http.StatusOK, map[string]any{
 				"content": base64.StdEncoding.EncodeToString(m.authStateJSON),
 			})
+			return
+
+		case r.Method == http.MethodGet && suffix == "/releases/tags/locked-inputs-cas":
+			writeObj(http.StatusOK, map[string]any{"id": float64(42), "tag_name": "locked-inputs-cas", "draft": false, "prerelease": true})
+			return
+
+		case r.Method == http.MethodGet && strings.HasPrefix(suffix, "/releases/42/assets"):
+			index := fmt.Sprintf("snapshot-%s-%s.json", m.relSHA, healthDigest(m.manifestRaw))
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"name": index}})
 			return
 
 		case r.Method == http.MethodGet && strings.HasPrefix(suffix, "/releases/tags/"):
