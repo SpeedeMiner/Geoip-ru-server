@@ -1,0 +1,143 @@
+name: v42 pinned toolchain update
+
+on:
+  schedule:
+    - cron: '15 2 1 * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Report available updates without opening or changing a PR
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v42-toolchain-update
+  cancel-in-progress: false
+
+jobs:
+  check-and-pr:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check admission token before update work
+        if: inputs.dry_run != true
+        env:
+          AUTO_ADMISSION_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
+        run: |
+          if [[ -z "$AUTO_ADMISSION_TOKEN" ]]; then
+            echo '::error::AUTO_ADMISSION_TOKEN is missing; no branch or pull request was changed.'
+            echo 'AUTO_ADMISSION_TOKEN is missing. No branch or pull request was changed.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Discover, verify, and prepare pinned updates
+        id: updates
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          installer=.github/scripts/install_v41_rule_compilers.sh
+          updates="$RUNNER_TEMP/toolchain-updates.tsv"
+          bash "$installer" --latest > "$updates"
+
+          current_version() {
+            case "$1" in
+              go-sdk) sed -nE "s#.*actions/go-versions/releases/download/([^/]+)/go-([^/]+)-linux-x64.tar.gz.*#\2#p" "$installer" ;;
+              sing-box|mihomo|xray) sed -nE "s#.*releases/download/([^/]+)/.*#\1#p" "$installer" | sed 's/^v//' ;;
+            esac
+          }
+          current_digest() {
+            awk -v tool="$1" '$1 == tool ")" { value=$5; gsub(sprintf("%c", 39), "", value); print value; exit }' "$installer"
+          }
+          bump_allowed() {
+            local tool="$1" old="$2" new="$3" old_major old_minor old_patch new_major new_minor new_patch
+            IFS=. read -r old_major old_minor old_patch <<< "$old"
+            IFS=. read -r new_major new_minor new_patch <<< "$new"
+            [[ "$old_major" =~ ^[0-9]+$ && "$old_minor" =~ ^[0-9]+$ && "$old_patch" =~ ^[0-9]+$ &&
+               "$new_major" =~ ^[0-9]+$ && "$new_minor" =~ ^[0-9]+$ && "$new_patch" =~ ^[0-9]+$ ]] || return 1
+            if [[ "$tool" == go-sdk ]]; then
+              [[ "$new_major" == "$old_major" && "$new_minor" == "$old_minor" && "$new_patch" -gt "$old_patch" ]]
+            else
+              [[ "$new_major" == "$old_major" ]] &&
+                { [[ "$new_minor" -gt "$old_minor" ]] || { [[ "$new_minor" == "$old_minor" ]] && [[ "$new_patch" -gt "$old_patch" ]]; }; }
+            fi
+          }
+
+          changed=0
+          while IFS=$'\t' read -r tool tag digest url; do
+            [[ -n "$tool" && -n "$tag" && -n "$digest" && -n "$url" ]] || { echo 'Malformed release discovery output' >&2; exit 1; }
+            version="${tag#v}"
+            old="$(current_version "$tool")"
+            old_digest="$(current_digest "$tool")"
+            [[ -n "$old" ]] || { echo "Could not read current $tool pin" >&2; exit 1; }
+            [[ -n "$old_digest" ]] || { echo "Could not read current $tool digest" >&2; exit 1; }
+            if [[ "$old" == "$version" && "$old_digest" == "${digest#sha256:}" ]]; then
+              echo "$tool: already pinned to $version with the current SHA-256"
+              continue
+            fi
+            if [[ "$old" != "$version" ]] && ! bump_allowed "$tool" "$old" "$version"; then
+              echo "$tool: latest $version is not an allowed forward patch/minor update from $old; skipping"
+              continue
+            fi
+            archive="$RUNNER_TEMP/$(basename "$url")"
+            curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
+              --retry 3 --connect-timeout 15 --max-time 120 --max-filesize 100663296 \
+              --output "$archive" "$url"
+            printf '%s  %s\n' "${digest#sha256:}" "$archive" | sha256sum --check --status
+            echo "$tool: verified $old -> $version ($digest)"
+            awk -v tool="$tool" -v url="$url" -v digest="${digest#sha256:}" '
+              $1 == tool ")" { print "    " tool ") v41_fetch_compiler '\''" url "'\'' \"$archive\" '\''" digest "'\'' ;;"; next }
+              { print }
+            ' "$installer" > "$RUNNER_TEMP/install_v41_rule_compilers.sh"
+            mv "$RUNNER_TEMP/install_v41_rule_compilers.sh" "$installer"
+            if [[ "$tool" == go-sdk ]]; then
+              sed -i -E "s/^go [0-9]+\.[0-9]+\.[0-9]+$/go $version/" go.mod
+            fi
+            changed=1
+          done < "$updates"
+
+          if [[ "$changed" == 1 ]]; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            echo 'Pinned toolchain updates are ready.' >> "$GITHUB_STEP_SUMMARY"
+            git diff --check
+          else
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            echo 'No eligible pinned toolchain updates were found.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ "$DRY_RUN" == true ]]; then
+            git diff -- .github/scripts/install_v41_rule_compilers.sh go.mod >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Push branch and create or update pull request
+        if: steps.updates.outputs.changed == 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_ADMISSION_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          branch=chore/v42-toolchain-update
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --force-create "$branch"
+          git add -- .github/scripts/install_v41_rule_compilers.sh go.mod
+          git -c core.hooksPath=/dev/null commit -m 'ci: update pinned toolchains'
+          git push --force-with-lease origin "HEAD:$branch"
+          pr="$(gh pr list --repo "$REPOSITORY" --base main --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [[ -z "$pr" ]]; then
+            pr="$(gh pr create --repo "$REPOSITORY" --base main --head "$branch" \
+              --title 'ci: update pinned toolchains' \
+              --body 'Updates pinned compiler and Go SDK archives after release digest verification. Auto-merge waits for the required production parity and race-test workflow.')"
+          fi
+          gh pr merge --repo "$REPOSITORY" "$pr" --auto --squash
+

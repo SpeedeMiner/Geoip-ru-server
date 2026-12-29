@@ -25,11 +25,8 @@ var (
 		"softprops/action-gh-release": {},
 	}
 
-	toolPins = map[string]string{
-		"sing-box": "24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33",
-		"mihomo":   "798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f",
-		"xray":     "8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40",
-		"go-sdk":   "b3cbd93ba8afb94dbbfe6dbccb531b8c222e787b966d951aa8f74a2eaeb17a08",
+	toolPins = map[string]struct{}{
+		"sing-box": {}, "mihomo": {}, "xray": {}, "go-sdk": {},
 	}
 
 	writeScopes = map[string]map[string]string{
@@ -46,6 +43,7 @@ var (
 		"v42-production-health.yml/persist-health-state":   {"contents": "write"},
 		"v42-quality-audit.yml/persist-quality-state":      {"contents": "write"},
 		"v42-quality-audit.yml/alert-quality":              {"contents": "read", "issues": "write"},
+		"v42-toolchain-update.yml/check-and-pr":            {"contents": "write", "pull-requests": "write"},
 	}
 
 	sha1HexRe        = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -372,15 +370,18 @@ func TestReleaseArchiveRegistry(t *testing.T) {
 	if len(matches) != len(toolPins) {
 		t.Fatalf("expected %d tool pins, got %d", len(toolPins), len(matches))
 	}
-	got := map[string]string{}
+	got := map[string]struct{}{}
 	for _, m := range matches {
 		if !strings.Contains(m[2], "/releases/download/") || strings.Contains(m[2], "/latest/") {
 			t.Errorf("tool %s URL not pinned to immutable release: %s", m[1], m[2])
 		}
-		got[m[1]] = m[3]
+		if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(m[3]) {
+			t.Errorf("tool %s has invalid pinned SHA-256: %s", m[1], m[3])
+		}
+		got[m[1]] = struct{}{}
 	}
 	if !maps.Equal(got, toolPins) {
-		t.Fatalf("tool pins mismatch: got %v want %v", got, toolPins)
+		t.Fatalf("tool pin registry mismatch: got %v want %v", got, toolPins)
 	}
 	if runtime.GOOS != "windows" {
 		if out, err := exec.Command("bash", "-n", installer).CombinedOutput(); err != nil {
@@ -633,6 +634,7 @@ func TestLatestCompilerDiscovery(t *testing.T) {
 	for _, tool := range []struct{ name, repo, asset string }{
 		{"sing-box", "SagerNet/sing-box", "sing-box-2.3.4-linux-amd64.tar.gz"},
 		{"mihomo", "MetaCubeX/mihomo", "mihomo-linux-amd64-compatible-v2.3.4.gz"},
+		{"xray", "XTLS/Xray-core", "Xray-linux-64.zip"},
 	} {
 		url := "https://github.com/" + tool.repo + "/releases/download/v2.3.4/" + tool.asset
 		asset := fmt.Sprintf(`{"name":%q,"digest":%q,"browser_download_url":%q}`, tool.asset, digest, url)
@@ -663,6 +665,62 @@ func TestLatestCompilerDiscovery(t *testing.T) {
 					t.Fatalf("accepted invalid release: %s", out)
 				}
 			})
+		}
+	}
+
+	t.Run("go-sdk/current minor only", func(t *testing.T) {
+		installer := filepath.Join(repoRoot(t), ".github", "scripts", "install_v41_rule_compilers.sh")
+		assetName := "go-1.26.13-linux-x64.tar.gz"
+		url := "https://github.com/actions/go-versions/releases/download/1.26.13-123456/" + assetName
+		digest := "sha256:" + strings.Repeat("b", 64)
+		asset := fmt.Sprintf(`{"name":%q,"digest":%q,"browser_download_url":%q}`, assetName, digest, url)
+		response := `[{"tag_name":"1.26.13-123456","draft":false,"prerelease":false,"assets":[` + asset + `]},` +
+			`{"tag_name":"1.27.2-999999","draft":false,"prerelease":false,"assets":[]}]`
+		cmd := exec.Command("bash", "-c", `source "$1"; response="$3"; endpoint="$4"; curl() { [[ "${@: -1}" == "$endpoint" ]] || return 1; printf '%s' "$response"; }; v41_latest_compiler go-sdk`, "bash", installer, "go-sdk", response, "https://api.github.com/repos/actions/go-versions/releases?per_page=100")
+		cmd.Dir = repoRoot(t)
+		out, err := cmd.CombinedOutput()
+		want := strings.Join([]string{"go-sdk", "1.26.13", digest, url}, "\t")
+		if err != nil || strings.TrimSpace(string(out)) != want {
+			t.Fatalf("Go patch discovery: %v, %s", err, out)
+		}
+	})
+}
+
+func TestV42ToolchainUpdateWorkflowBoundary(t *testing.T) {
+	root := repoRoot(t)
+	path := filepath.Join(root, ".github", "workflows", "v42-toolchain-update.yml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	if err := validateWorkflow("v42-toolchain-update.yml", src); err != nil {
+		t.Fatal(err)
+	}
+	wf, err := ParseWorkflow("v42-toolchain-update.yml", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(wf.Triggers, []string{"schedule", "workflow_dispatch"}) ||
+		wf.Concurrency["group"] != "v42-toolchain-update" || wf.Concurrency["cancel-in-progress"] != false ||
+		wf.Jobs["check-and-pr"].If != "github.ref == 'refs/heads/main'" ||
+		!maps.Equal(wf.Jobs["check-and-pr"].Permissions, map[string]string{"contents": "write", "pull-requests": "write"}) {
+		t.Fatalf("unexpected toolchain updater boundary: triggers=%v concurrency=%v job=%+v", wf.Triggers, wf.Concurrency, wf.Jobs["check-and-pr"])
+	}
+	for _, want := range []string{
+		"cron: '15 2 1 * *'", "workflow_dispatch:", "dry_run:",
+		"concurrency:", "group: v42-toolchain-update", "cancel-in-progress: false",
+		"if: github.ref == 'refs/heads/main'", "AUTO_ADMISSION_TOKEN",
+		"sha256sum --check --status", "chore/v42-toolchain-update",
+		"gh pr merge --repo \"$REPOSITORY\" \"$pr\" --auto --squash",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("workflow missing required marker %q", want)
+		}
+	}
+	for _, forbidden := range []string{"geoip-v41.yml", ".github/data/", "go 1.27", "python"} {
+		if strings.Contains(src, forbidden) {
+			t.Errorf("workflow must not contain out-of-scope marker %q", forbidden)
 		}
 	}
 }
