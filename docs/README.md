@@ -6,7 +6,7 @@
 
 - [Паспорт проекта и архитектура v42](Geoip-ru-server_v41_passport.md) — итоговая архитектура ([Mermaid-схема](Geoip-ru-server_v41_passport.md#архитектура-production-v42-и-quality-audit)), источники, реестры, гейты и контрольные показатели.
 - [Rolling release notes](V41_ROLLING_RELEASE_NOTES.md) — сводка политики и клиентские ссылки; файл используется workflow публикации.
-- [Project Checkpoints](../.github/PROJECT_CHECKPOINTS.md) — актуальное состояние проекта, журнал завершённых этапов и точка продолжения работы.
+- Источники истины по состоянию проекта — `git log`, PR и Issues; ручной журнал [Project Checkpoints](archive/PROJECT_CHECKPOINTS_2026-12.md) сохранён только как архив.
 
 ## 2. Архитектура и политика
 
@@ -49,6 +49,6 @@
 - **Исторические исследования** после завершения помещаются в соответствующий тематический раздел `docs/archive/` вместе с исходными JSON/TSV-доказательствами; датированные отчёты не переписываются под новые результаты.
 - **Автоматический Quality Audit**: регулярные JSON/Markdown-отчёты хранятся как GitHub Actions artifacts согласно политике хранения и не коммитятся автоматически в `docs/archive/`.
 - **Постоянное ведение работ**: обязательный порядок фиксации этапов описан в [AGENTS.md](../AGENTS.md); актуальный статус, ссылки на PR/CI и следующие шаги ведутся в Project Checkpoints. Исходный FINDINGS.tsv сохраняется как исторический срез.
-- **Документация для агентов**: основным контекстом служат [Project Checkpoints](../.github/PROJECT_CHECKPOINTS.md), [паспорт v42](Geoip-ru-server_v41_passport.md), [действующая политика](GEOIP_RU_V41_POLICY.md) и [Quality Automation](V42_QUALITY_AUTOMATION.md); исторические материалы используются только как доказательная база конкретных решений.
+- **Документация для агентов**: основным контекстом служат `git log`, PR и Issues, [паспорт v42](Geoip-ru-server_v41_passport.md), [действующая политика](GEOIP_RU_V41_POLICY.md) и [Quality Automation](V42_QUALITY_AUTOMATION.md); [архивный Project Checkpoints](archive/PROJECT_CHECKPOINTS_2026-12.md) — исторический материал.
 
 Пакет `internal/maint` сохраняет корневые фасады для совместимости. Реализация разделена на `asn` (исследования и findings), `planning` (планы), `pr` (жизненный цикл PR), `health` (состояние), `state` (синхронизация) и `ghclient` (доступ к GitHub).

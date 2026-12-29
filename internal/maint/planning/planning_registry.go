@@ -473,6 +473,35 @@ func planningParseRegistry(target, content string, now time.Time, strict bool) (
 	return rows, nil
 }
 
+// planningCanonicalCompanyRegistry validates and preserves the canonical TSV
+// bytes. Callers use this value for the root TXT mirror so a stale or missing
+// mirror can never influence the plan.
+func planningCanonicalCompanyRegistry(content string) (string, error) {
+	if content == "" || strings.Contains(content, "\r") || !utf8.ValidString(content) {
+		return "", fmt.Errorf("invalid company registry format")
+	}
+	records := 0
+	for _, line := range planningSplitLines(content, false) {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) != 4 || !planningCanonicalASN(fields[0]) {
+			return "", fmt.Errorf("invalid company registry format")
+		}
+		for _, field := range fields[1:] {
+			if !planningCleanField(field) {
+				return "", fmt.Errorf("invalid company registry format")
+			}
+		}
+		records++
+	}
+	if records == 0 {
+		return "", fmt.Errorf("invalid company registry format")
+	}
+	return content, nil
+}
+
 func planningRegistryRowsSpace(target string, rows []map[string]string) (ipset.Space, error) {
 	column := "cidr"
 	if spec, ok := planningRegistrySpecs[target]; ok {

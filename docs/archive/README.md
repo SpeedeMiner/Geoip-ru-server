@@ -9,7 +9,7 @@
 - [Паспорт проекта и архитектура v42](../Geoip-ru-server_v41_passport.md) — актуальная архитектура, источники, реестры, гейты и контрольные метрики.
 - [Действующая политика v42](../GEOIP_RU_V41_POLICY.md) — правила допуска, приоритеты, Global Guard и legacy retention.
 - [Автоматизация контроля качества (Quality Audit)](../V42_QUALITY_AUTOMATION.md) — расписание, бюджеты, ASN Discovery и read-only аудит.
-- [Project Checkpoints](../../.github/PROJECT_CHECKPOINTS.md) — актуальное состояние проекта и журнал завершённых этапов.
+- [Project Checkpoints (2026-12)](PROJECT_CHECKPOINTS_2026-12.md) — архивный ручной журнал. Актуальными источниками состояния служат `git log`, PR и Issues.
 
 ## Структура архива
 

@@ -737,10 +737,6 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 	if dataDir == "" {
 		dataDir = ".github/data"
 	}
-	companyTXTPath := opts.CompanyTXTPath
-	if companyTXTPath == "" {
-		companyTXTPath = companyTXTPlanFile
-	}
 	branch := opts.Branch
 	if branch == "" {
 		branch = ManagedAdmissionBranch
@@ -804,10 +800,8 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", policyPath, err)
 	}
-	_, err = os.ReadFile(companyTXTPath)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", companyTXTPath, err)
-	}
+	// The TSV is canonical. The root TXT path is a mirror target only; it may
+	// be stale or missing and must not block a deterministic plan.
 
 	asns := make([]uint32, 0, len(candidates))
 	for key, raw := range candidates {
@@ -921,7 +915,10 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 		batchV6Prefixes += v6Count
 	}
 
-	origTSV := string(origTSVBytes)
+	origTSV, err := planningCanonicalCompanyRegistry(string(origTSVBytes))
+	if err != nil {
+		return fmt.Errorf("read %s: %w", tsvPath, err)
+	}
 	origPol := string(origPolBytes)
 	newTSVLines := make([]string, 0, len(selectedEntries))
 	newPolLines := make([]string, 0, len(selectedEntries))
