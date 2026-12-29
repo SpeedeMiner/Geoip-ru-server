@@ -292,11 +292,31 @@ func applyFindingResult(state, entry map[string]any, result findingResult, now t
 		if result.status == "EXPECTED" {
 			entry["corrective_action_status"] = "MONITORING_ONLY"
 		}
-	} else if result.status == "CONFIRMED" && result.action == "PERIODIC_RECHECK" {
-		entry["corrective_action_status"] = "MONITORING_ONLY"
+	} else if result.action == "PERIODIC_RECHECK" || result.action == "NONE" {
+		actions := state["corrective_actions"].(map[string]any)
+		action, _ := actions[researchText(entry["key"])].(map[string]any)
+		hasOpenPR := action != nil && action["pr_number"] != nil
+		if !cancelPendingFindingAction(state, entry, now) && !hasOpenPR {
+			if result.action == "PERIODIC_RECHECK" {
+				entry["corrective_action_status"] = "MONITORING_ONLY"
+			} else if entry["corrective_action_status"] == nil {
+				entry["corrective_action_status"] = "NONE"
+			}
+		}
 	} else if entry["corrective_action_status"] == nil {
 		entry["corrective_action_status"] = "NONE"
 	}
+}
+
+func cancelPendingFindingAction(state, entry map[string]any, now time.Time) bool {
+	actions := state["corrective_actions"].(map[string]any)
+	action, ok := actions[researchText(entry["key"])].(map[string]any)
+	if !ok || action["status"] != "PENDING_PR" || action["pr_number"] != nil {
+		return false
+	}
+	action["status"], action["updated_at"] = "CANCELLED_RESOLVED", findingISO(now)
+	entry["corrective_action_status"] = "CANCELLED_RESOLVED"
+	return true
 }
 
 func cancelFindingAction(state, entry map[string]any, now time.Time) {

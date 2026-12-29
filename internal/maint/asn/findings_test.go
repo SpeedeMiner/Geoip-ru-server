@@ -164,6 +164,44 @@ func TestMOASFindingMonitoringAndVerifiedResolution(t *testing.T) {
 	}
 }
 
+func TestPeriodicRecheckCancelsOnlyUnopenedPendingAction(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name            string
+		status          string
+		action          string
+		prNumber        any
+		wantState       string
+		wantEntryStatus string
+	}{
+		{name: "periodic recheck", status: "CONFIRMED", action: "PERIODIC_RECHECK", wantState: "CANCELLED_RESOLVED", wantEntryStatus: "CANCELLED_RESOLVED"},
+		{name: "no action", status: "CONFIRMED", action: "NONE", wantState: "CANCELLED_RESOLVED", wantEntryStatus: "CANCELLED_RESOLVED"},
+		{name: "open pull request", status: "CONFIRMED", action: "PERIODIC_RECHECK", prNumber: 417, wantState: "PENDING_PR", wantEntryStatus: "PENDING_PR"},
+		{name: "expected periodic recheck", status: "EXPECTED", action: "PERIODIC_RECHECK", wantState: "CANCELLED_RESOLVED", wantEntryStatus: "MONITORING_ONLY"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key := "AS64512:MOAS_OR_ORIGIN_CHANGE"
+			oldUpdated := "2026-12-20T00:00:00+00:00"
+			action := map[string]any{"key": key, "status": "PENDING_PR", "pr_number": tc.prNumber, "updated_at": oldUpdated}
+			state := map[string]any{"corrective_actions": map[string]any{key: action}, "incidents": []any{}}
+			entry := map[string]any{"key": key, "type": "MOAS_OR_ORIGIN_CHANGE", "asn": uint32(64512), "subject": "AS64512", "corrective_action_status": "PENDING_PR"}
+			applyFindingResult(state, entry, findingResult{
+				status: tc.status, sub: "ROUTING_ANOMALY_CONFIRMED", severity: "MEDIUM", action: tc.action,
+			}, now)
+			if action["status"] != tc.wantState {
+				t.Fatalf("action status = %v, want %s", action["status"], tc.wantState)
+			}
+			if tc.prNumber == nil {
+				if action["updated_at"] != findingISO(now) || entry["corrective_action_status"] != tc.wantEntryStatus {
+					t.Fatalf("unopened action not synchronized: action=%+v entry=%+v", action, entry)
+				}
+			} else if action["updated_at"] != oldUpdated || entry["corrective_action_status"] != tc.wantEntryStatus {
+				t.Fatalf("open PR action was changed: action=%+v entry=%+v", action, entry)
+			}
+		})
+	}
+}
+
 func TestNewPrefixesFindingCoverage(t *testing.T) {
 	ru := findingTestSpace(t, "192.0.2.0/24", "2001:db8::/48")
 	empty := findingTestSpace(t)
