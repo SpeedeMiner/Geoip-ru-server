@@ -148,6 +148,7 @@ jobs:
       active_pr_locked: ${{ steps.plan.outputs.active_pr_locked }}
       state_changed: ${{ steps.plan.outputs.state_changed }}
       review_after_renewable: ${{ steps.review_after.outputs.renewable_count }}
+      release_confirmed: ${{ steps.release_check.outputs.release_confirmed }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -248,6 +249,14 @@ jobs:
           if [[ "$(jq -r '.rkn_freshness.snapshot_error' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")" != "" ]]; then
             echo "RKN snapshot unavailable: $(jq -r '.rkn_freshness.snapshot_error' "$RUNNER_TEMP/v42-maint-out/review-after/report.json")" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Upload verified release inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v42-daily-release-inputs-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-release/
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Upload review-after inputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -681,38 +690,11 @@ jobs:
           name: v42-daily-maintenance-state-before-${{ github.run_id }}
           path: ${{ runner.temp }}/v42-state-before
 
-      - name: Prepare admission output directory
-        shell: bash
-        run: mkdir -p "$RUNNER_TEMP/v42-audit-out" "$RUNNER_TEMP/v42-release"
-
-      - name: Fetch latest published release inputs
-        id: release_check
-        shell: bash
-        run: |
-          set -euo pipefail
-          rel_sha="$(git ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/release | cut -f1)"
-          fetch_helper="$GITHUB_WORKSPACE/.github/scripts/fetch_v41_release_file.sh"
-          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_manifest.json; do
-            bash "$fetch_helper" "$GITHUB_REPOSITORY" "$rel_sha" "$name" \
-              "$RUNNER_TEMP/v42-release/$name" 30 134217728 false
-          done
-          for name in v41-block-inputs.tar.gz geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum geoip_RU_blocked_ip_exact_and_legacy_hard.txt geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
-            bash "$fetch_helper" "$GITHUB_REPOSITORY" "$rel_sha" "$name" \
-              "$RUNNER_TEMP/v42-release/$name" 60 134217728 true
-          done
-          if [[ -f "$RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" ]]; then
-            archive_sha="$(jq -er '.assets["v41-block-inputs.tar.gz"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
-            echo "$archive_sha  $RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" | sha256sum -c -
-          fi
-          expected_sha="$(jq -er '.assets["geoip_RU.dat"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
-          actual_sha="$(sha256sum "$RUNNER_TEMP/v42-release/geoip_RU.dat" | awk '{print $1}')"
-          if [[ "$actual_sha" != "$expected_sha" ]]; then
-            echo "::error::geoip_RU.dat SHA-256 mismatch: $actual_sha != $expected_sha"
-            exit 1
-          fi
-          expected_sha="$(jq -er '.assets["geoip_RU_v41_manifest.json"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
-          echo "$expected_sha  $RUNNER_TEMP/v42-release/geoip_RU_v41_manifest.json" | sha256sum -c -
-          echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
+      - name: Download verified daily release inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: v42-daily-release-inputs-${{ github.run_id }}
+          path: ${{ runner.temp }}/v42-release
 
       - name: Reconcile, audit and plan ASN admission
         id: plan
@@ -720,7 +702,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TOKEN_OK: ${{ needs.admission-authorization.outputs.token_ok }}
           TOKEN_REASON: ${{ needs.admission-authorization.outputs.token_reason }}
-          RELEASE_CONFIRMED: ${{ steps.release_check.outputs.release_confirmed }}
+          RELEASE_CONFIRMED: ${{ needs.daily-maintenance.outputs.release_confirmed }}
           DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
           MAINTENANCE_LOCKED: ${{ needs.daily-maintenance.outputs.active_pr_locked }}
           MAINTENANCE_PR_UPDATED: ${{ needs.publish-managed-pr.outputs.state_updated }}
@@ -731,6 +713,7 @@ jobs:
           MAX_BATCH_ASNS: ${{ inputs.max_batch_asns || '25' }}
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/v42-audit-out"
           if [[ "$COMPANY_GAP_RESEARCH" == "true" ]]; then
             if [[ ! "$MAX_RESEARCH" =~ ^([1-9]|[1-4][0-9]|50)$ ]]; then
               echo "::error::company gap max_research must be 1-50"

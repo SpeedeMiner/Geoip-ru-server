@@ -97,10 +97,20 @@ func TestDailyMaintenanceOwnsScheduledASNAdmission(t *testing.T) {
 	if !strings.Contains(src, "group: v42-maintenance-state-push") || !strings.Contains(src, "--workflow v42-daily-maintenance") {
 		t.Fatal("merged workflow must preserve serialized state pushes and workflow identity")
 	}
+	releaseInputsReused := false
 	for _, step := range wf.Jobs["asn-auto-admission"].Steps {
 		if strings.Contains(step.Run, "maint admission-pr reconcile ") || strings.Contains(step.Run, "maint admission-pr reconcile-maintenance ") {
 			t.Fatal("ASN admission must reuse the daily reconciliation")
 		}
+		if strings.HasPrefix(step.Uses, "actions/download-artifact@") && step.With["name"] == "v42-daily-release-inputs-${{ github.run_id }}" {
+			releaseInputsReused = true
+		}
+		if strings.Contains(step.Name, "Fetch latest published release inputs") {
+			t.Fatal("ASN admission must reuse the verified daily release inputs")
+		}
+	}
+	if !releaseInputsReused {
+		t.Fatal("ASN admission must download the verified daily release inputs")
 	}
 	planHasReviewLock := false
 	for _, step := range wf.Jobs["daily-maintenance"].Steps {
