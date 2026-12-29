@@ -220,6 +220,40 @@ func TestAllWorkflowsSupplyChain(t *testing.T) {
 	}
 }
 
+func TestPinnedRuleCompilersAreNotHardcodedOutsideInstaller(t *testing.T) {
+	root := repoRoot(t)
+	paths := []string{}
+	for _, pattern := range []string{
+		filepath.Join(root, ".github", "workflows", "*.yml"),
+		filepath.Join(root, ".github", "scripts", "*.sh"),
+	} {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, matches...)
+	}
+	slices.Sort(paths)
+	singBoxPath := regexp.MustCompile(`sing-box-[0-9]+(\.[0-9]+){2}-linux-amd64`)
+	mihomoDigest := regexp.MustCompile(`--mihomo-sha256\s+[0-9a-f]{64}`)
+	installer := filepath.Join(root, ".github", "scripts", "install_v41_rule_compilers.sh")
+	for _, path := range paths {
+		if path == installer {
+			continue
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if match := singBoxPath.Find(raw); match != nil {
+			t.Errorf("%s: hardcoded sing-box archive path %q", filepath.Base(path), match)
+		}
+		if match := mihomoDigest.Find(raw); match != nil {
+			t.Errorf("%s: hardcoded mihomo binary digest %q", filepath.Base(path), match)
+		}
+	}
+}
+
 func TestNegativeWorkflowCases(t *testing.T) {
 	good := "permissions: {}\njobs:\n  test:\n    permissions: {contents: read}\n    steps:\n      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v7.0.1\n"
 	if err := validateWorkflow("fixture.yml", good); err != nil {
@@ -535,10 +569,12 @@ func TestManagedWriterBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	hSrc := string(hRaw)
-	if !strings.Contains(hSrc, "workflow_run:\n    workflows: [\"Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41\"]\n    types: [completed]\n    branches: [main]") ||
+	if !strings.Contains(hSrc, "workflow_run:\n    workflows: [\"Build Unified GeoIP DIRECT RU+BY+KZ CLIENT v41\"]\n    types: [completed]") ||
+		strings.Contains(hSrc, "    branches: [main]") ||
 		!strings.Contains(hSrc, "schedule:\n    - cron: '30 4 * * *'") ||
+		!strings.Contains(hSrc, "github.event.workflow_run.head_branch == 'main'") ||
 		!strings.Contains(hSrc, "github.ref == 'refs/heads/main'") {
-		t.Fatal("v42-production-health.yml must retain its daily watchdog and main-guarded production workflow_run trigger")
+		t.Fatal("v42-production-health.yml must retain its daily watchdog and filter workflow_run jobs to main")
 	}
 	if !maps.Equal(hwf.Jobs["health-check"].Permissions, map[string]string{"contents": "read", "actions": "read", "issues": "read"}) ||
 		!maps.Equal(hwf.Jobs["recover-health"].Permissions, map[string]string{"contents": "read", "actions": "write"}) ||

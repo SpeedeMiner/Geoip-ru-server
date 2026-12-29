@@ -93,12 +93,21 @@ jobs:
               --retry 3 --connect-timeout 15 --max-time 120 --max-filesize 100663296 \
               --output "$archive" "$url"
             printf '%s  %s\n' "${digest#sha256:}" "$archive" | sha256sum --check --status
+            if [[ "$tool" == mihomo ]]; then
+              unpacked="$RUNNER_TEMP/mihomo-unpacked"
+              gzip -dc "$archive" > "$unpacked"
+              bin_digest="$(sha256sum "$unpacked" | cut -d' ' -f1)"
+              [[ "$bin_digest" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid unpacked mihomo SHA-256' >&2; exit 1; }
+            fi
             echo "$tool: verified $old -> $version ($digest)"
             awk -v tool="$tool" -v url="$url" -v digest="${digest#sha256:}" '
               $1 == tool ")" { print "    " tool ") v41_fetch_compiler '\''" url "'\'' \"$archive\" '\''" digest "'\'' ;;"; next }
               { print }
             ' "$installer" > "$RUNNER_TEMP/install_v41_rule_compilers.sh"
             mv "$RUNNER_TEMP/install_v41_rule_compilers.sh" "$installer"
+            if [[ "$tool" == mihomo ]]; then
+              sed -i -E "/^v41_mihomo_bin_sha256\\(\\) \\{/,/^}/ s/[0-9a-f]{64}/$bin_digest/" "$installer"
+            fi
             if [[ "$tool" == go-sdk ]]; then
               sed -i -E "s/^go [0-9]+\.[0-9]+\.[0-9]+$/go $version/" go.mod
             fi

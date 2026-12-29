@@ -73,6 +73,20 @@ install_v41_sing_box() {
   chmod 0755 "$dest/sing-box"
 }
 
+install_v41_xray() {
+  local dest="$1" archive
+  archive="$(sed -nE "s/.*xray\) v41_fetch_compiler '([^']+)'.*/\1/p" "${BASH_SOURCE[0]}")"
+  archive="$(basename "$archive")"
+  [[ "$archive" == Xray-linux-64.zip ]] || return 1
+  v41_fetch_pinned_tool xray "$dest/$archive" || return
+  unzip -p "$dest/$archive" xray > "$dest/xray" || return
+  chmod 0755 "$dest/xray"
+}
+
+v41_mihomo_bin_sha256() {
+  printf '%s\n' 'ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4'
+}
+
 install_v41_mihomo() {
   local dest="$1" archive
   archive="$(sed -nE "s/.*mihomo\) v41_fetch_compiler '([^']+)'.*/\1/p" "${BASH_SOURCE[0]}")"
@@ -80,6 +94,7 @@ install_v41_mihomo() {
   [[ "$archive" == mihomo-linux-amd64-compatible-v*.gz ]] || return 1
   v41_fetch_pinned_tool mihomo "$dest/$archive" || return
   gzip -dc "$dest/$archive" > "$dest/mihomo" || return
+  v41_verify_compiler "$dest/mihomo" "$(v41_mihomo_bin_sha256)" || return
   chmod 0755 "$dest/mihomo"
 }
 

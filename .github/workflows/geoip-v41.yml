@@ -515,7 +515,7 @@ jobs:
               --out-dir . --as-of "$as_of" \
               --sing-box "$compiler_dir/sing-box" \
               --mihomo "$compiler_dir/mihomo" \
-              --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 \
+              --mihomo-sha256 "$(v41_mihomo_bin_sha256)" \
               --size-metrics "$RUNNER_TEMP/v41-size-metrics.json" \
               --emit-compat-reports=true "${block_args[@]}" "${hold_args[@]}" --json-summary
           # The assembled candidate contains normalized/ relative to the workspace.
@@ -711,11 +711,8 @@ jobs:
           cp "$V41_OUTPUT_FILE" "$assets/geoip_RU.dat"
           cp geoip_RU.srs geoip_PRIVATE.srs "$assets/"
           source .github/scripts/install_v41_rule_compilers.sh
-          v41_fetch_pinned_tool sing-box "$assets/sing-box.tar.gz"
-          v41_fetch_pinned_tool xray "$assets/xray.zip"
-          tar -xOzf "$assets/sing-box.tar.gz" sing-box-1.14.9-linux-amd64/sing-box > "$assets/sing-box"
-          unzip -p "$assets/xray.zip" xray > "$assets/xray"
-          chmod 0755 "$assets/sing-box" "$assets/xray"
+          install_v41_sing_box "$assets"
+          install_v41_xray "$assets"
           sudo unshare --net bash -eu -c '
             ip link set dev lo up
             exec runuser -u "$1" -- "$2" client-dns --assets "$3" --output "$4"

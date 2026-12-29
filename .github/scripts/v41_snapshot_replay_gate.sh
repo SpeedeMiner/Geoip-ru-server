@@ -62,7 +62,7 @@ offline 5 "$candidate" "$restored" "$tools" "$PWD" "$replay" "$tools/geoip-ctl" 
   --inputs-dir "$restored" --replay-dir "$replay" --data-dir "$PWD/.github/data" \
   --ris-dir "$restored/ris" --out-dir "$artifacts" --as-of "$as_of" --strict-sha256 --emit-compat-reports "${block_args[@]}" \
   --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
-  --mihomo-sha256 ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4 "${hold_args[@]}" --json-summary
+  --mihomo-sha256 "$(v41_mihomo_bin_sha256)" "${hold_args[@]}" --json-summary
 offline 6 "$candidate" "$restored" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" drift-gate \
   --candidate "$artifacts" --same-input-reference "$candidate" --release-manifest "$manifest" \
   --release-manifest-sha256 "$manifest_sha" > "$RUNNER_TEMP/v41-offline-replay-result.json"
