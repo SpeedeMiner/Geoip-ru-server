@@ -175,7 +175,19 @@ func TestReviewAfterRenewalWorkflowIsBoundedAndSinglePR(t *testing.T) {
 			apply = true
 		}
 		if strings.Contains(step.Run, "gh pr merge") {
-			t.Fatal("review-after workflow must not auto-merge")
+			run := step.Run
+			mergeAt := strings.Index(run, `gh pr merge --auto --squash "$pr_num"`)
+			gateAt := strings.Index(run, `if [[ "$manual_count" == "0" ]]`)
+			manualCountAt := strings.Index(run, `manual_count="$(jq -r '[.entries[] | select(.status == "NEEDS_MANUAL_REVIEW")] | length'`)
+			if mergeAt < 0 || gateAt < 0 || manualCountAt < 0 || manualCountAt > gateAt || gateAt > mergeAt {
+				t.Fatal("review-after auto-merge must be gated by zero NEEDS_MANUAL_REVIEW entries")
+			}
+			if strings.Contains(run, "--admin") {
+				t.Fatal("review-after auto-merge must never use --admin")
+			}
+			if !strings.Contains(run, `pr_num="$open_pr"`) || !strings.Contains(run, `pr_num="${created_pr##*/}"`) {
+				t.Fatal("review-after PR number must be captured on edit and create paths")
+			}
 		}
 		if strings.HasPrefix(step.Uses, "actions/download-artifact@") && step.With["name"] == "v42-review-after-${{ github.run_id }}" {
 			artifactDownload = true

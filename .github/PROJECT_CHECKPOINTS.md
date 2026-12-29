@@ -1,3 +1,8 @@
+# Current state / resume from — maintenance automation loop closure, 2026-12-29 UTC
+
+- F-ID N/A, R1. Base `origin/main` `a1d4fe1b903b8b553a231c0263c5673f85411252`; branch `feat/close-maintenance-automation-loops`, implementation HEAD `57f632c16f77d1c2ffa88a65f3c1cfaa954d40cd`. Added RU-BLOCKED FP TSV acknowledgement parsing, exact domain/prefix/ASN suppression and report recording; gated review-after auto-merge when the manual-review count is zero; monthly grouped Go and GitHub Actions Dependabot updates. IPv4/IPv6 coverage and production policy are unchanged.
+- Go 1.26.12 focused health/ciguard tests, full `go test -race ./...`, `git diff --check`, and strict LF/path-scope checks PASS on the implementation tree. No production publication. Next: push branch, open Draft PR, verify required exact-HEAD CI (`build`, `lint`, `publish-preflight`), and merge only after all required checks pass.
+
 # Current state / resume from — DNS/BGP control-domain expansion, 2026-12-28 UTC
 
 - F-ID N/A, R1. Base `origin/main` and follow-up starting HEAD `922566205315da103aae80f23dec50fbf0ab1e55` on `feat/expand-dns-audit-domains`. Added 45 domains total (35 DIRECT_REQUIRED, 10 PROXY_REQUIRED), taking the TSV from 155 to 200 entries; README count synchronized. Latest live `dns-bgp-audit` against fetched `origin/release` DAT reports `PASS`, 0 IPv4 FN/FP: 167 TP, 31 TN, 2 DOMAIN_POLICY. IPv6: 24 TP, 21 TN, 153 UNKNOWN, 2 DOMAIN_POLICY; incomplete AAAA observations remain unknown. Excluded `fr.gov.ru` and `motrim.ru` (NXDOMAIN), `mediateka.ru` (FN, 62.122.170.171, AS50245), and `amediateka.ru` (FN, 3.174.113.35/66/68/86, AS16509). `sfr.gov.ru` and `smotrim.ru` resolve in RU and are TP. No production policy, registry or artifact changes.

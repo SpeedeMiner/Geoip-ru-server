@@ -21,7 +21,7 @@ type QualityAlertOptions struct {
 	Repo, DNSBGPPath, RPKIPath, OperatorOriginPath, ReviewSchedulePath   string
 	DataDir, SummaryPath, TelegramCIDRPath, CDNLeakPath, RUBlockedFPPath string
 	ResearchStatePath, PositiveDiscoveryPath                             string
-	RPKIAcknowledgementsPath                                             string
+	RPKIAcknowledgementsPath, RUBlockedFPAcknowledgementsPath            string
 	DryRun                                                               bool
 	APIBaseURL                                                           string
 	HTTPClient                                                           *http.Client
@@ -34,11 +34,12 @@ type QualityAlertFinding struct {
 }
 
 type QualityAlertReport struct {
-	Status              string                `json:"status"`
-	Findings            []QualityAlertFinding `json:"findings"`
-	AcknowledgedInvalid []RPKIAcknowledgement `json:"acknowledged_invalid"`
-	StateHash           string                `json:"state_hash"`
-	Body                string                `json:"body"`
+	Status                  string                       `json:"status"`
+	Findings                []QualityAlertFinding        `json:"findings"`
+	AcknowledgedInvalid     []RPKIAcknowledgement        `json:"acknowledged_invalid"`
+	AcknowledgedRUBlockedFP []RUBlockedFPAcknowledgement `json:"acknowledged_ru_blocked_fp"`
+	StateHash               string                       `json:"state_hash"`
+	Body                    string                       `json:"body"`
 }
 
 // RPKIAcknowledgement records the exact observed invalid tuple and its expiry.
@@ -48,6 +49,58 @@ type RPKIAcknowledgement struct {
 	ROAASN    uint32 `json:"roa_asn"`
 	Reason    string `json:"reason"`
 	ExpiresOn string `json:"expires_on"`
+}
+
+// RUBlockedFPAcknowledgement records a reviewed RU-BLOCKED leak tuple.
+type RUBlockedFPAcknowledgement struct {
+	Domain    string `json:"domain"`
+	Prefix    string `json:"prefix"`
+	OriginASN uint32 `json:"origin_asn"`
+	Reason    string `json:"reason"`
+	ExpiresOn string `json:"expires_on"`
+}
+
+func readRUBlockedFPAcknowledgements(path string, today time.Time) ([]RUBlockedFPAcknowledgement, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 4096), 1<<20)
+	if !scanner.Scan() || scanner.Text() != "DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON" {
+		return nil, fmt.Errorf("invalid RU-BLOCKED FP acknowledgement header")
+	}
+	var out []RUBlockedFPAcknowledgement
+	seen := map[string]bool{}
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		parts := strings.Split(line, "\t")
+		if len(parts) != 5 {
+			return nil, fmt.Errorf("invalid RU-BLOCKED FP acknowledgement row")
+		}
+		prefix, prefixErr := netip.ParsePrefix(parts[1])
+		origin, originErr := strconv.ParseUint(parts[2], 10, 32)
+		expires, dateErr := time.Parse("2006-01-02", parts[4])
+		if !ruBlockedHost(parts[0]) || prefixErr != nil || prefix != prefix.Masked() || originErr != nil || origin == 0 || strings.TrimSpace(parts[3]) == "" || strings.TrimSpace(parts[3]) != parts[3] || dateErr != nil || expires.Format("2006-01-02") != parts[4] {
+			return nil, fmt.Errorf("invalid RU-BLOCKED FP acknowledgement row")
+		}
+		key := fmt.Sprintf("%s/%s/%d", parts[0], prefix, origin)
+		if seen[key] {
+			return nil, fmt.Errorf("duplicate RU-BLOCKED FP acknowledgement tuple %s", key)
+		}
+		seen[key] = true
+		if !expires.Before(today) {
+			out = append(out, RUBlockedFPAcknowledgement{parts[0], prefix.String(), uint32(origin), parts[3], parts[4]})
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func readRPKIAcknowledgements(path string, today time.Time) ([]RPKIAcknowledgement, error) {
@@ -105,24 +158,30 @@ type QualityAlertResult struct {
 }
 
 func qualityRUBlockedFindings(report map[string]any) ([]QualityAlertFinding, bool) {
+	findings, _, valid := qualityRUBlockedFindingsWithAcknowledgements(report, nil)
+	return findings, valid
+}
+
+func qualityRUBlockedFindingsWithAcknowledgements(report map[string]any, acknowledgements []RUBlockedFPAcknowledgement) ([]QualityAlertFinding, []RUBlockedFPAcknowledgement, bool) {
 	if healthString(report, "schema") != ruBlockedSchema || report["advisory_only"] != true {
-		return nil, false
+		return nil, nil, false
 	}
 	leaks, ok := report["foreign_leaks"].([]any)
 	if !ok {
-		return nil, false
+		return nil, nil, false
 	}
 	switch healthString(report, "status") {
 	case "PASS":
-		return nil, len(leaks) == 0
+		return nil, nil, len(leaks) == 0
 	case "REVIEW_REQUIRED":
 		if len(leaks) == 0 {
-			return nil, false
+			return nil, nil, false
 		}
 	default:
-		return nil, false
+		return nil, nil, false
 	}
 	var findings []QualityAlertFinding
+	var acknowledged []RUBlockedFPAcknowledgement
 	for _, item := range leaks {
 		leak, _ := item.(map[string]any)
 		domain, ip := healthString(leak, "domain"), healthString(leak, "ip")
@@ -130,7 +189,19 @@ func qualityRUBlockedFindings(report map[string]any) ([]QualityAlertFinding, boo
 		prefix, err := netip.ParsePrefix(healthString(leak, "prefix_in_dat"))
 		addr, addrErr := netip.ParseAddr(ip)
 		if !ruBlockedHost(domain) || asn <= 0 || asn > 4294967295 || err != nil || addrErr != nil || !prefix.Contains(addr) {
-			return nil, false
+			return nil, nil, false
+		}
+		suppressed := false
+		for _, ack := range acknowledgements {
+			ackPrefix, parseErr := netip.ParsePrefix(ack.Prefix)
+			if parseErr == nil && ack.Domain == domain && ackPrefix.Contains(addr) && int64(ack.OriginASN) == asn {
+				acknowledged = append(acknowledged, ack)
+				suppressed = true
+				break
+			}
+		}
+		if suppressed {
+			continue
 		}
 		findings = append(findings, QualityAlertFinding{"RU-BLOCKED Foreign IP Leak", fmt.Sprintf("%s %s AS%d", domain, ip, asn)})
 	}
@@ -138,7 +209,7 @@ func qualityRUBlockedFindings(report map[string]any) ([]QualityAlertFinding, boo
 	if len(findings) > 20 {
 		findings = findings[:20]
 	}
-	return findings, true
+	return findings, acknowledged, true
 }
 
 // The known shadow is produced by RunKnownIncrementalShadow. Its review_queue
@@ -255,8 +326,13 @@ func EvaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 }
 
 func evaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy map[uint32]string, telegram, cdnLeak, ruBlocked map[string]any, acknowledgements []RPKIAcknowledgement, extra ...QualityAlertFinding) QualityAlertReport {
+	return evaluateQualityAlertsWithRUBlockedAcknowledgements(dns, rpki, operator, review, policy, telegram, cdnLeak, ruBlocked, acknowledgements, nil, extra...)
+}
+
+func evaluateQualityAlertsWithRUBlockedAcknowledgements(dns, rpki, operator, review map[string]any, policy map[uint32]string, telegram, cdnLeak, ruBlocked map[string]any, acknowledgements []RPKIAcknowledgement, ruBlockedAcknowledgements []RUBlockedFPAcknowledgement, extra ...QualityAlertFinding) QualityAlertReport {
 	findings := []QualityAlertFinding{}
 	acknowledged := []RPKIAcknowledgement{}
+	acknowledgedRUBlocked := []RUBlockedFPAcknowledgement{}
 	add := func(category, detail string) { findings = append(findings, QualityAlertFinding{category, detail}) }
 	if healthString(dns, "status") == "REVIEW_REQUIRED" {
 		items, _ := dns["findings"].([]any)
@@ -333,7 +409,7 @@ func evaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 			}
 		}
 	}
-	ruFindings, _ := qualityRUBlockedFindings(ruBlocked)
+	ruFindings, acknowledgedRUBlocked, _ := qualityRUBlockedFindingsWithAcknowledgements(ruBlocked, ruBlockedAcknowledgements)
 	findings = append(findings, ruFindings...)
 	findings = append(findings, extra...)
 	sort.Slice(findings, func(i, j int) bool {
@@ -370,7 +446,16 @@ func evaluateQualityAlerts(dns, rpki, operator, review map[string]any, policy ma
 		}
 		return acknowledged[i].ROAASN < acknowledged[j].ROAASN
 	})
-	return QualityAlertReport{Status: status, Findings: findings, AcknowledgedInvalid: acknowledged, StateHash: hash, Body: body.String()}
+	sort.Slice(acknowledgedRUBlocked, func(i, j int) bool {
+		if acknowledgedRUBlocked[i].Domain != acknowledgedRUBlocked[j].Domain {
+			return acknowledgedRUBlocked[i].Domain < acknowledgedRUBlocked[j].Domain
+		}
+		if acknowledgedRUBlocked[i].Prefix != acknowledgedRUBlocked[j].Prefix {
+			return acknowledgedRUBlocked[i].Prefix < acknowledgedRUBlocked[j].Prefix
+		}
+		return acknowledgedRUBlocked[i].OriginASN < acknowledgedRUBlocked[j].OriginASN
+	})
+	return QualityAlertReport{Status: status, Findings: findings, AcknowledgedInvalid: acknowledged, AcknowledgedRUBlockedFP: acknowledgedRUBlocked, StateHash: hash, Body: body.String()}
 }
 
 // Read the reviewed exclusions as literal TSV and compare complete address sets.
@@ -683,7 +768,15 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("Positive discovery unavailable: %v", err))
 		}
 	}
-	res.QualityAlertReport = evaluateQualityAlerts(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5], ruBlocked, acknowledgements, additionalFindings...)
+	ruAckPath := opts.RUBlockedFPAcknowledgementsPath
+	if ruAckPath == "" {
+		ruAckPath = filepath.Join(".github", "audits", "ru-blocked-fp-acknowledgements.tsv")
+	}
+	ruBlockedAcknowledgements, ruAckErr := readRUBlockedFPAcknowledgements(ruAckPath, time.Now().UTC())
+	if ruAckErr != nil && !(opts.RUBlockedFPAcknowledgementsPath == "" && os.IsNotExist(ruAckErr)) {
+		return res, fmt.Errorf("read RU-BLOCKED FP acknowledgements: %w", ruAckErr)
+	}
+	res.QualityAlertReport = evaluateQualityAlertsWithRUBlockedAcknowledgements(docs[0], docs[1], docs[2], docs[3], policy, docs[4], docs[5], ruBlocked, acknowledgements, ruBlockedAcknowledgements, additionalFindings...)
 	for _, warning := range res.Warnings {
 		if err := appendSummaryText(opts.SummaryPath, fmt.Sprintf("### Quality audit warning\n\n%s\n\n", warning)); err != nil {
 			return res, err
