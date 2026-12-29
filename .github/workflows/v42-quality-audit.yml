@@ -2,7 +2,7 @@ name: v42 Quality Audit (advisory)
 
 on:
   schedule:
-    - cron: '5 6 * * *'
+    - cron: '5 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -444,6 +444,7 @@ jobs:
           /tmp/geoip-ctl maint quality-alert --repo "$GITHUB_REPOSITORY" \
             --positive-discovery "$RUNNER_TEMP/v42-positive/v42-known-shadow.json" \
             --research-state "$RUNNER_TEMP/v42-alert-state/v42-asn-research-state.json" \
+            --maintenance-actions-state "$RUNNER_TEMP/v42-alert-state/v42-maintenance-actions-state.json" \
             --cdn-leak "$RUNNER_TEMP/v42-quality-out/cdn_leak_audit.json" \
             --ru-blocked-fp "$RUNNER_TEMP/v42-quality-out/ru_blocked_fp_audit.json" \
             --telegram-cidr "$RUNNER_TEMP/v42-quality-out/telegram_cidr_audit.json" \

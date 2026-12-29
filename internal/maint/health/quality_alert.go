@@ -23,12 +23,67 @@ type QualityAlertOptions struct {
 	Repo, DNSBGPPath, RPKIPath, OperatorOriginPath, ReviewSchedulePath   string
 	DataDir, SummaryPath, TelegramCIDRPath, CDNLeakPath, RUBlockedFPPath string
 	ResearchStatePath, PositiveDiscoveryPath                             string
+	MaintenanceActionsStatePath                                          string
 	ReviewDatesPath                                                      string
 	RPKIAcknowledgementsPath, RUBlockedFPAcknowledgementsPath            string
 	DryRun                                                               bool
 	APIBaseURL                                                           string
 	HTTPClient                                                           *http.Client
 	Token                                                                string
+}
+
+func blockedAuthorizationFinding(path, kind string, optional bool) ([]QualityAlertFinding, error) {
+	state, err := readJSONMap(path)
+	if err != nil {
+		if optional && os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var items []string
+	for _, key := range []string{"admission_batches", "batches"} {
+		batches, _ := state[key].(map[string]any)
+		for id, raw := range batches {
+			batch, _ := raw.(map[string]any)
+			if healthString(batch, "status") != "BLOCKED_AUTHORIZATION" {
+				continue
+			}
+			batchID := healthString(batch, "batch_id")
+			if batchID == "" {
+				batchID = id
+			}
+			count := 0
+			switch asns := batch["asns"].(type) {
+			case []any:
+				count = len(asns)
+			case []string:
+				count = len(asns)
+			}
+			item := fmt.Sprintf("%s batch_id=%s count=%d", kind, batchID, count)
+			if reason := healthString(batch, "reason"); reason != "" {
+				item += " reason=" + reason
+			}
+			items = append(items, item)
+		}
+	}
+	if candidates, ok := state["candidates"].(map[string]any); ok {
+		for id, raw := range candidates {
+			candidate, _ := raw.(map[string]any)
+			if healthString(candidate, "lifecycle_status") != "BLOCKED_AUTHORIZATION" {
+				continue
+			}
+			item := fmt.Sprintf("%s candidate=%s count=1", kind, id)
+			if reason := healthString(candidate, "reason"); reason != "" {
+				item += " reason=" + reason
+			}
+			items = append(items, item)
+		}
+	}
+	if len(items) == 0 {
+		return nil, nil
+	}
+	sort.Strings(items)
+	return []QualityAlertFinding{{Category: "Automation Auth", Detail: strings.Join(items, "; ")}}, nil
 }
 
 func qualityRKNReviewFindings(report map[string]any) []QualityAlertFinding {
@@ -833,15 +888,32 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		if dir == "" {
 			dir = ".github/data"
 		}
-		additionalFindings, err = qualityGeofeedFindings(state, dir)
+		geofeedFindings, err := qualityGeofeedFindings(state, dir)
 		if err != nil {
 			return res, fmt.Errorf("evaluate Geofeed findings: %w", err)
 		}
+		additionalFindings = append(additionalFindings, geofeedFindings...)
 		ixpFindings, err := qualityIXPFindings(state, dir)
 		if err != nil {
 			return res, fmt.Errorf("evaluate IXP findings: %w", err)
 		}
 		additionalFindings = append(additionalFindings, ixpFindings...)
+	}
+	for _, source := range []struct {
+		path, kind string
+		optional   bool
+	}{
+		{opts.ResearchStatePath, "research", false},
+		{opts.MaintenanceActionsStatePath, "maintenance", true},
+	} {
+		if source.path == "" {
+			continue
+		}
+		findings, err := blockedAuthorizationFinding(source.path, source.kind, source.optional)
+		if err != nil {
+			return res, fmt.Errorf("read %s state for authorization alerts: %w", source.kind, err)
+		}
+		additionalFindings = append(additionalFindings, findings...)
 	}
 	if opts.PositiveDiscoveryPath != "" {
 		shadow, err := readJSONMap(opts.PositiveDiscoveryPath)

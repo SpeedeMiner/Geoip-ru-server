@@ -265,6 +265,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&opts.ReviewSchedulePath, "review-schedule", "", "review schedule JSON")
 		fs.StringVar(&opts.ReviewDatesPath, "review-dates", "", "verify-review-dates JSON")
 		fs.StringVar(&opts.ResearchStatePath, "research-state", "", "ASN research state JSON")
+		fs.StringVar(&opts.MaintenanceActionsStatePath, "maintenance-actions-state", "", "optional maintenance actions state JSON")
 		fs.StringVar(&opts.PositiveDiscoveryPath, "positive-discovery", "", "optional known ASN discovery shadow JSON")
 		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "ASN policy directory")
 		fs.StringVar(&opts.SummaryPath, "summary", "", "optional step summary")
