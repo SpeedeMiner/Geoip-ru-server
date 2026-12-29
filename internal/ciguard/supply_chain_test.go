@@ -30,20 +30,20 @@ var (
 	}
 
 	writeScopes = map[string]map[string]string{
-		"v42-dependabot-automerge.yml/automerge":           {"contents": "write", "pull-requests": "write"},
-		"locked-inputs-cas.yml/seed":                       {"contents": "write"},
-		"geoip-v41.yml/publish":                            {"contents": "write", "actions": "read"},
-		"geoip-v41.yml/dispatch-cas":                       {"actions": "write"},
-		"geoip-v41.yml/dispatch-health":                    {"actions": "write"},
-		"geoip-v41.yml/repair-generation":                  {"contents": "write", "actions": "read"},
-		"geoip-v41-cdn-repair.yml/repair":                  {"contents": "write"},
-		"v42-daily-maintenance.yml/persist-managed-state":  {"contents": "write"},
-		"v42-production-health.yml/recover-health":         {"contents": "read", "actions": "write"},
-		"v42-production-health.yml/alert-health":           {"contents": "read", "issues": "write"},
-		"v42-production-health.yml/persist-health-state":   {"contents": "write"},
-		"v42-quality-audit.yml/persist-quality-state":      {"contents": "write"},
-		"v42-quality-audit.yml/alert-quality":              {"contents": "read", "issues": "write"},
-		"v42-fuzz-ipset.yml/alert-fuzz-failure":            {"contents": "read", "issues": "write"},
+		"v42-dependabot-automerge.yml/automerge":          {"contents": "write", "pull-requests": "write"},
+		"locked-inputs-cas.yml/seed":                      {"contents": "write"},
+		"geoip-v41.yml/publish":                           {"contents": "write", "actions": "read"},
+		"geoip-v41.yml/dispatch-cas":                      {"actions": "write"},
+		"geoip-v41.yml/dispatch-health":                   {"actions": "write"},
+		"geoip-v41.yml/repair-generation":                 {"contents": "write", "actions": "read"},
+		"geoip-v41-cdn-repair.yml/repair":                 {"contents": "write"},
+		"v42-daily-maintenance.yml/persist-managed-state": {"contents": "write"},
+		"v42-production-health.yml/recover-health":        {"contents": "read", "actions": "write"},
+		"v42-production-health.yml/alert-health":          {"contents": "read", "issues": "write"},
+		"v42-production-health.yml/persist-health-state":  {"contents": "write"},
+		"v42-quality-audit.yml/persist-quality-state":     {"contents": "write"},
+		"v42-quality-audit.yml/alert-quality":             {"contents": "read", "issues": "write"},
+		"v42-fuzz-ipset.yml/alert-fuzz-failure":           {"contents": "read", "issues": "write"},
 	}
 
 	sha1HexRe        = regexp.MustCompile(`^[0-9a-f]{40}$`)
