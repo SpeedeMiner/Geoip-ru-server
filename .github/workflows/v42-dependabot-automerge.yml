@@ -1,15 +1,15 @@
 name: v42 Dependabot auto-merge
 
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: ["GeoIP v41 workflow syntax and source lint"]
+    types: [completed]
 
 permissions: {contents: read}
 
 jobs:
   automerge:
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'SpeedeMiner/Geoip-ru-server'
+    if: github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.actor.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -18,13 +18,29 @@ jobs:
       - name: Validate update and enable auto-merge
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
 
+          open_prs="$(gh api "repos/${REPOSITORY}/pulls?state=open&base=main&per_page=100")"
+          matching_prs="$(jq -r -n --arg sha "$EVENT_HEAD_SHA" --argjson prs "$open_prs" '[ $prs[] | select(.head.sha == $sha and .user.login == "dependabot[bot]") ]')"
+          matching_count="$(jq -r 'length' <<<"$matching_prs")"
+          if [[ "$matching_count" == 0 ]]; then
+            echo "::notice::No matching open Dependabot PR for workflow head; skipping auto-merge"
+            exit 0
+          fi
+          if [[ "$matching_count" != 1 ]]; then
+            echo "Expected exactly one matching open Dependabot PR, found $matching_count" >&2
+            exit 1
+          fi
+          PR_NUMBER="$(jq -r '.[0].number' <<<"$matching_prs")"
+
           pr_json="$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}")"
+          if [[ "$(jq -r '.user.login' <<<"$pr_json")" != "dependabot[bot]" ]]; then
+            echo "PR is not authored by Dependabot; refusing auto-merge" >&2
+            exit 1
+          fi
           title="$(jq -r '.title' <<<"$pr_json")"
           body="$(jq -r '.body // ""' <<<"$pr_json")"
           api_head_sha="$(jq -r '.head.sha' <<<"$pr_json")"
