@@ -121,7 +121,7 @@ install_v41_go_sdk() {
 # Discovery only: report the latest stable official asset without changing pins.
 # Usage: bash .github/scripts/install_v41_rule_compilers.sh --latest
 v41_latest_compiler() {
-  local tool="$1" repo release endpoint go_minor go_patch
+  local tool="$1" repo release endpoint go_minor
   case "$tool" in
     sing-box) repo=SagerNet/sing-box ;;
     mihomo) repo=MetaCubeX/mihomo ;;
