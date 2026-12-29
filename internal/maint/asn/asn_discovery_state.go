@@ -14,6 +14,47 @@ func discoveryPending(status any) bool {
 	return status == "retry" || status == "deferred" || status == "pending"
 }
 
+func discoveryIdleThrottle(progress, findings map[string]any, now time.Time, interval time.Duration) (bool, string) {
+	if interval <= 0 {
+		return false, ""
+	}
+	if progress != nil {
+		candidates, _ := progress["candidates"].(map[string]any)
+		for _, raw := range candidates {
+			entry, _ := raw.(map[string]any)
+			status := researchText(entry["lifecycle_status"])
+			if status == "NEW" {
+				return false, ""
+			}
+			if status == "RECHECK_PENDING" || status == "EVIDENCE_INSUFFICIENT" || status == "EVIDENCE_CONFLICTING" {
+				next := researchTime(entry["next_recheck_at"])
+				if next.IsZero() || !next.After(now) {
+					return false, ""
+				}
+			}
+		}
+	}
+	if findings != nil {
+		store, _ := findings["findings"].(map[string]any)
+		for _, raw := range store {
+			entry, _ := raw.(map[string]any)
+			status := researchText(entry["status"])
+			if status == "NEW" || status == "RESEARCH_PENDING" || status == "INVESTIGATING" {
+				return false, ""
+			}
+			if status != "RESOLVED" && !researchTime(entry["next_recheck"]).After(now) {
+				return false, ""
+			}
+		}
+	}
+	meta, _ := progress["discovery_cursor_meta"].(map[string]any)
+	last := researchTime(meta["last_discovery_at"])
+	if last.IsZero() || now.Sub(last) >= interval {
+		return false, ""
+	}
+	return true, fmt.Sprintf("idle discovery completed %s ago; interval is %s", now.Sub(last).Round(time.Second), interval)
+}
+
 // Discovery uses the same isolated research checkpoint as the candidate queue.
 // Decode legacy retry/skip lists without allowing them to replace newer markers.
 func loadDiscoveryHistory(state map[string]any) (map[string]any, error) {
@@ -108,6 +149,12 @@ func loadDiscoveryHistory(state map[string]any) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if raw := researchText(meta["last_discovery_at"]); raw != "" {
+		t, err := time.Parse(time.RFC3339, raw)
+		if err != nil || t.Location() != time.UTC || t.Format(time.RFC3339) != raw {
+			return nil, fmt.Errorf("invalid last_discovery_at")
+		}
+	}
 	return history, nil
 }
 
@@ -154,7 +201,10 @@ func advanceDiscoveryCursor(state map[string]any, units []string, hash string, s
 	processed, _ := researchCounter(meta["processed_count"])
 	next := (start + traversed) % len(units)
 	state["discovery_cursor"] = next
-	state["discovery_cursor_meta"] = map[string]any{"cycle_generation": generation + (start+traversed)/len(units), "index": next, "anchor_id": units[next], "processed_count": processed + count, "total_units": len(units), "unit_list_hash": hash, "updated_at": now.UTC().Format(time.RFC3339Nano), "state_version": state["state_version"]}
+	meta["cycle_generation"], meta["index"], meta["anchor_id"] = generation+(start+traversed)/len(units), next, units[next]
+	meta["processed_count"], meta["total_units"], meta["unit_list_hash"] = processed+count, len(units), hash
+	meta["updated_at"], meta["state_version"] = now.UTC().Format(time.RFC3339Nano), state["state_version"]
+	state["discovery_cursor_meta"] = meta
 }
 
 // Only positive WHOIS observations replace seed bindings. A failed/empty

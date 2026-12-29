@@ -19,6 +19,27 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
+	case "findings":
+		if len(rest) == 0 || rest[0] != "enqueue-positive-discovery" {
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint findings enqueue-positive-discovery --shadow <v42-known-shadow.json> --findings-state <v42-findings-state.json> --data-dir .github/data")
+			return exitIOError
+		}
+		fs := flag.NewFlagSet("maint findings enqueue-positive-discovery", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		shadow := fs.String("shadow", "", "known ASN discovery shadow JSON")
+		findings := fs.String("findings-state", "", "managed findings state JSON")
+		data := fs.String("data-dir", ".github/data", "ASN policy directory")
+		if err := fs.Parse(rest[1:]); err != nil || fs.NArg() != 0 || *shadow == "" || *findings == "" {
+			fmt.Fprintln(stderr, "ERROR: --shadow and --findings-state are required")
+			return exitIOError
+		}
+		count, err := maint.EnqueuePositiveDiscovery(*shadow, *findings, *data, time.Now().UTC())
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		_ = json.NewEncoder(stdout).Encode(map[string]any{"enqueued": count, "automatic_admission": false})
+		return exitOK
 	case "state-sync":
 		if len(rest) == 0 {
 			fmt.Fprintln(stderr, "usage: geoip-ctl maint state-sync <pull|push|merge|diff> [flags]")
@@ -435,6 +456,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		hard := fs.String("hard-exclusions-exact", "", "")
 		offset := fs.Int("incremental-offset", 0, "")
 		maxDiscovery := fs.Int("max-discovery-queries", 20, "maximum RIPE DB inverse discovery queries")
+		discoveryIdle := fs.Duration("discovery-idle-interval", 7*24*time.Hour, "minimum idle discovery interval; 0 disables throttling")
 		limit := fs.Int("max-research", 50, "")
 		budget := fs.Int("budget-seconds", 1500, "")
 		dueRecheck := fs.Bool("due-recheck", false, "run bounded due findings/BGP recheck only")
@@ -496,36 +518,42 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		setMaxDue := false
+		setDiscoveryIdle := false
 		fs.Visit(func(f *flag.Flag) {
 			if f.Name == "max-due-items" {
 				setMaxDue = true
 			}
+			if f.Name == "discovery-idle-interval" {
+				setDiscoveryIdle = true
+			}
 		})
 		if err := maint.RunASNAuditWithOptions(maint.ASNAuditOptions{
-			CAIDAASRel:              *caidaASRel,
-			CAIDAMinProviders:       *caidaMin,
-			StatePath:               *state,
-			ResearchImported:        *researchImported,
-			FinalizeCoveredImported: *finalizeCoveredImported,
-			FindingsStatePath:       *findingsState,
-			ResearchProgress:        *progress,
-			FindingsProgress:        *findings,
-			PreviousReportPath:      *prevReport,
-			UpdateBaselinePath:      *updateBaseline,
-			ReleaseDir:              *relDir,
-			DataDir:                 *data,
-			OutPath:                 *out,
-			SummaryPath:             *sum,
-			MaxMonitor:              *maxMonitor,
-			MaxDiscoveryQueries:     *maxDiscovery,
-			SetMaxDiscovery:         true,
-			MaxResearch:             *limit,
-			BudgetSeconds:           *budget,
-			DueRecheck:              *dueRecheck,
-			MaxDueItems:             *maxDueItems,
-			SetMaxDueItems:          setMaxDue,
-			AsOf:                    *asOf,
-			DryRun:                  *dryRun,
+			CAIDAASRel:               *caidaASRel,
+			CAIDAMinProviders:        *caidaMin,
+			StatePath:                *state,
+			ResearchImported:         *researchImported,
+			FinalizeCoveredImported:  *finalizeCoveredImported,
+			FindingsStatePath:        *findingsState,
+			ResearchProgress:         *progress,
+			FindingsProgress:         *findings,
+			PreviousReportPath:       *prevReport,
+			UpdateBaselinePath:       *updateBaseline,
+			ReleaseDir:               *relDir,
+			DataDir:                  *data,
+			OutPath:                  *out,
+			SummaryPath:              *sum,
+			MaxMonitor:               *maxMonitor,
+			MaxDiscoveryQueries:      *maxDiscovery,
+			SetMaxDiscovery:          true,
+			DiscoveryIdleInterval:    *discoveryIdle,
+			DiscoveryIdleIntervalSet: setDiscoveryIdle,
+			MaxResearch:              *limit,
+			BudgetSeconds:            *budget,
+			DueRecheck:               *dueRecheck,
+			MaxDueItems:              *maxDueItems,
+			SetMaxDueItems:           setMaxDue,
+			AsOf:                     *asOf,
+			DryRun:                   *dryRun,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError

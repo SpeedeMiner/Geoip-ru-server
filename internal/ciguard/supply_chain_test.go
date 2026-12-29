@@ -110,6 +110,11 @@ func validateWorkflowWithPins(name, src string, seen map[string]actionPin) error
 	}
 
 	if name == "v42-quality-audit.yml" {
+		persist := wf.Jobs["persist-quality-state"]
+		if persist == nil || persist.If != "always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' && needs.quality-audit.outputs.state_changed == 'true'" ||
+			!slices.Equal(persist.Needs, []string{"build-ctl", "quality-audit", "positive-discovery"}) {
+			return fmt.Errorf("quality state persistence must retain its main/success/change gates and consume optional discovery: if=%q needs=%v", persist.If, persist.Needs)
+		}
 		alert := wf.Jobs["alert-quality"]
 		if alert == nil || alert.If != "${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' && needs.persist-quality-state.result != 'cancelled' }}" {
 			return fmt.Errorf("quality alert must run only on main after a successful quality audit")
@@ -834,7 +839,7 @@ func TestQualityAlertWriterBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, replacement := range [][2]string{
-		{"github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success'", "true"},
+		{"always() && !cancelled() && github.ref == 'refs/heads/main' && needs.quality-audit.result == 'success' && needs.quality-audit.outputs.state_changed == 'true'", "true"},
 		{"issues: write", "issues: write\n      actions: write"},
 	} {
 		bad := strings.Replace(src, replacement[0], replacement[1], 1)

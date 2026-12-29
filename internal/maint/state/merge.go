@@ -417,6 +417,11 @@ func MergeResearchStates(remoteState, localState map[string]any, admittedRegistr
 	)
 	merged["discovery_cursor"] = discIdx
 	if len(discMeta) > 0 {
+		rDiscMeta, _ := remoteState["discovery_cursor_meta"].(map[string]any)
+		lDiscMeta, _ := localState["discovery_cursor_meta"].(map[string]any)
+		if last := maxTimestampText(stateString(rDiscMeta, "last_discovery_at"), stateString(lDiscMeta, "last_discovery_at")); last != "" {
+			discMeta["last_discovery_at"] = last
+		}
 		merged["discovery_cursor_meta"] = discMeta
 	}
 
@@ -703,6 +708,19 @@ func MergeFindingsStates(remoteState, localState map[string]any) map[string]any 
 		case !lok || lf == nil:
 			outFindings[fid] = cloneStateMap(rf)
 		default:
+			protected := func(f map[string]any) bool {
+				status, action := stateString(f, "status"), stateString(f, "corrective_action_status")
+				return status == "CONFIRMED" || status == "PR_CREATED" || action == "PR_CREATED" || action == "PENDING_PR" || action == "PR_OPEN"
+			}
+			rProtected, lProtected := protected(rf), protected(lf)
+			if rProtected != lProtected {
+				if rProtected {
+					outFindings[fid] = cloneStateMap(rf)
+				} else {
+					outFindings[fid] = cloneStateMap(lf)
+				}
+				break
+			}
 			rTS := stateFirstNonEmpty(rf, "last_researched", "last_seen")
 			lTS := stateFirstNonEmpty(lf, "last_researched", "last_seen")
 			rAtt, lAtt := stateInt(rf["attempts"]), stateInt(lf["attempts"])

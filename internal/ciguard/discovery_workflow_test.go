@@ -34,9 +34,25 @@ func TestQualityAuditPositiveDiscoveryBoundary(t *testing.T) {
 		t.Fatal("quality audit trigger contract changed")
 	}
 	for name, job := range wf.Jobs {
-		if name != "alert-quality" && slices.Contains(job.Needs, "positive-discovery") {
+		if name != "alert-quality" && name != "persist-quality-state" && slices.Contains(job.Needs, "positive-discovery") {
 			t.Fatalf("%s depends on Discovery", name)
 		}
+	}
+	persist := wf.Jobs["persist-quality-state"]
+	if persist == nil || !slices.Contains(persist.Needs, "positive-discovery") || !maps.Equal(persist.Permissions, map[string]string{"contents": "write"}) {
+		t.Fatal("managed state persistence must consume optional Discovery with its existing write boundary")
+	}
+	persistDownload, enqueue := false, false
+	for _, step := range persist.Steps {
+		if strings.HasPrefix(step.Uses, "actions/download-artifact@") && step.With["name"] == "v42-known-shadow-${{ github.run_id }}" {
+			persistDownload = step.If == "needs.positive-discovery.result == 'success'" && step.ContinueErr
+		}
+		if step.Name == "Enqueue positive discovery findings" && strings.Contains(step.Run, "maint findings enqueue-positive-discovery") && strings.Contains(step.Run, "v42-findings-state.json") {
+			enqueue = true
+		}
+	}
+	if !persistDownload || !enqueue {
+		t.Fatal("managed state persistence must enqueue the optional discovery artifact before push")
 	}
 	alert := wf.Jobs["alert-quality"]
 	if alert == nil || !slices.Contains(alert.Needs, "positive-discovery") || !slices.Contains(alert.Needs, "persist-quality-state") ||
