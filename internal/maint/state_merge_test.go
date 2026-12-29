@@ -73,11 +73,12 @@ func TestMergeResearchStatesMonotonicCursorsTombstonesAndIdempotency(t *testing.
 		"updated_at":       "2026-12-10T10:00:00+00:00",
 		"discovery_cursor": 0,
 		"discovery_cursor_meta": map[string]any{
-			"cycle_generation": 2,
-			"processed_count":  100,
-			"index":            0,
-			"state_version":    5,
-			"updated_at":       "2026-12-10T10:00:00+00:00",
+			"cycle_generation":  2,
+			"processed_count":   100,
+			"index":             0,
+			"state_version":     5,
+			"updated_at":        "2026-12-10T10:00:00+00:00",
+			"last_discovery_at": "2026-12-09T10:00:00Z",
 		},
 		"research_cursor": 10,
 		"research_cursor_meta": map[string]any{
@@ -130,11 +131,12 @@ func TestMergeResearchStatesMonotonicCursorsTombstonesAndIdempotency(t *testing.
 		"updated_at":       "2026-12-10T09:30:00+00:00",
 		"discovery_cursor": 95,
 		"discovery_cursor_meta": map[string]any{
-			"cycle_generation": 1,
-			"processed_count":  95,
-			"index":            95,
-			"state_version":    4,
-			"updated_at":       "2026-12-10T09:30:00+00:00",
+			"cycle_generation":  1,
+			"processed_count":   95,
+			"index":             95,
+			"state_version":     4,
+			"updated_at":        "2026-12-10T09:30:00+00:00",
+			"last_discovery_at": "2026-12-10T09:00:00Z",
 		},
 		"research_cursor": 15,
 		"research_cursor_meta": map[string]any{
@@ -202,6 +204,9 @@ func TestMergeResearchStatesMonotonicCursorsTombstonesAndIdempotency(t *testing.
 	if got := stateInt(merged["discovery_cursor"]); got != 0 {
 		t.Fatalf("discovery_cursor = %d, want 0 (gen 2)", got)
 	}
+	if got := merged["discovery_cursor_meta"].(map[string]any)["last_discovery_at"]; got != "2026-12-10T09:00:00Z" {
+		t.Fatalf("last discovery timestamp regressed: %v", got)
+	}
 	if gen := stateInt(merged["discovery_cursor_meta"].(map[string]any)["cycle_generation"]); gen != 2 {
 		t.Fatalf("discovery cycle_generation = %d, want 2", gen)
 	}
@@ -247,6 +252,20 @@ func TestMergeResearchStatesMonotonicCursorsTombstonesAndIdempotency(t *testing.
 	bReMerged, _ := CanonicalStateBytes(reMerged)
 	if !bytes.Equal(bMerged, bReMerged) {
 		t.Fatalf("MergeResearchStates is not idempotent:\n%s\nvs\n%s", bMerged, bReMerged)
+	}
+}
+
+func TestMergeFindingsStatesPreservesConfirmedAgainstEnqueue(t *testing.T) {
+	base := map[string]any{"schema": findingsSchema, "state_version": 3, "updated_at": "2027-01-08T12:00:00Z", "findings": map[string]any{
+		"AS64501:NEW_PREFIXES_DETECTED": map[string]any{"key": "AS64501:NEW_PREFIXES_DETECTED", "status": "CONFIRMED", "last_seen": "2027-01-08T11:00:00Z", "last_researched": "2027-01-08T11:00:00Z", "attempts": 2, "first_seen": "2027-01-01T00:00:00Z", "pr_number": 9},
+	}, "corrective_actions": map[string]any{}, "incidents": []any{}}
+	enqueued := map[string]any{"schema": findingsSchema, "state_version": 4, "updated_at": "2027-01-08T13:00:00Z", "findings": map[string]any{
+		"AS64501:NEW_PREFIXES_DETECTED": map[string]any{"key": "AS64501:NEW_PREFIXES_DETECTED", "status": "RECHECK_PENDING", "last_seen": "2027-01-08T13:00:00Z", "last_researched": "", "attempts": 0, "first_seen": "2027-01-08T13:00:00Z"},
+	}, "corrective_actions": map[string]any{}, "incidents": []any{}}
+	merged := MergeFindingsStates(base, enqueued)
+	entry := merged["findings"].(map[string]any)["AS64501:NEW_PREFIXES_DETECTED"].(map[string]any)
+	if entry["status"] != "CONFIRMED" || stateInt(entry["pr_number"]) != 9 {
+		t.Fatalf("active confirmed finding regressed during state sync: %v", entry)
 	}
 }
 

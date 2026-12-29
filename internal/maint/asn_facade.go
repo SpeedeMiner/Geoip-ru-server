@@ -46,6 +46,10 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	return maintasn.RunASNAuditWithOptions(opts)
 }
 
+func EnqueuePositiveDiscovery(shadowPath, findingsPath, dataDir string, now time.Time) (int, error) {
+	return maintasn.EnqueuePositiveDiscovery(shadowPath, findingsPath, dataDir, now)
+}
+
 func readASNMonitorTargets(dataDir string) ([]asnMonitorTarget, map[uint32]bool, error) {
 	targets, guards, err := maintasn.ReadASNMonitorTargets(dataDir)
 	if err != nil {

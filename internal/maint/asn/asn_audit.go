@@ -326,33 +326,35 @@ func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards 
 // ASNAuditOptions configures advisory ASN monitoring, persistent discovery,
 // bounded research collection, findings reconciliation, and baseline updates.
 type ASNAuditOptions struct {
-	CAIDAASRel              string // Optional CAIDA relationship graph for advisory discovery.
-	CAIDAMinProviders       int    // Zero defaults to two for API callers.
-	ResearchImported        bool   // Only due imported candidates; skip discovery and monitoring.
-	FinalizeCoveredImported bool   // Explicit zero-gain shared disposition after advisory research.
-	StatePath               string // Managed research state (v42-asn-research-state.json)
-	FindingsStatePath       string // Managed findings state (v42-findings-state.json)
-	ResearchProgress        string // Isolated local ASN research progress copy
-	FindingsProgress        string // Isolated local findings progress copy
-	PreviousReportPath      string // Previous asn_audit_prev.json (defaults to dir(StatePath)/asn_audit_prev.json)
-	UpdateBaselinePath      string // Optional path to update asn_audit_prev.json
-	ReleaseDir              string
-	DataDir                 string // Defaults to ".github/data"
-	OutPath                 string
-	SummaryPath             string
-	MaxMonitor              int
-	MaxDiscoveryQueries     int // Defaults to 20 when SetMaxDiscoveryQueries is false and <= 0
-	SetMaxDiscovery         bool
-	MaxResearch             int
-	BudgetSeconds           int // Defaults to 1200 (20m) if <= 0
-	DueRecheck              bool
-	MaxDueItems             int
-	SetMaxDueItems          bool
-	AsOf                    string
-	DryRun                  bool
-	HTTPClient              *http.Client
-	Now                     func() time.Time
-	DueRecheckHandler       func(ASNAuditOptions) error
+	CAIDAASRel               string // Optional CAIDA relationship graph for advisory discovery.
+	CAIDAMinProviders        int    // Zero defaults to two for API callers.
+	ResearchImported         bool   // Only due imported candidates; skip discovery and monitoring.
+	FinalizeCoveredImported  bool   // Explicit zero-gain shared disposition after advisory research.
+	StatePath                string // Managed research state (v42-asn-research-state.json)
+	FindingsStatePath        string // Managed findings state (v42-findings-state.json)
+	ResearchProgress         string // Isolated local ASN research progress copy
+	FindingsProgress         string // Isolated local findings progress copy
+	PreviousReportPath       string // Previous asn_audit_prev.json (defaults to dir(StatePath)/asn_audit_prev.json)
+	UpdateBaselinePath       string // Optional path to update asn_audit_prev.json
+	ReleaseDir               string
+	DataDir                  string // Defaults to ".github/data"
+	OutPath                  string
+	SummaryPath              string
+	MaxMonitor               int
+	MaxDiscoveryQueries      int // Defaults to 20 when SetMaxDiscoveryQueries is false and <= 0
+	SetMaxDiscovery          bool
+	DiscoveryIdleInterval    time.Duration // Zero disables idle discovery throttling.
+	DiscoveryIdleIntervalSet bool
+	MaxResearch              int
+	BudgetSeconds            int // Defaults to 1200 (20m) if <= 0
+	DueRecheck               bool
+	MaxDueItems              int
+	SetMaxDueItems           bool
+	AsOf                     string
+	DryRun                   bool
+	HTTPClient               *http.Client
+	Now                      func() time.Time
+	DueRecheckHandler        func(ASNAuditOptions) error
 }
 
 func deriveASNAuditStatus(monitoring, discovery, research map[string]any) string {
@@ -513,6 +515,13 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	if maxDiscovery < 0 {
 		return fmt.Errorf("invalid max-discovery-queries")
 	}
+	idleInterval := opts.DiscoveryIdleInterval
+	if idleInterval == 0 && !opts.DiscoveryIdleIntervalSet {
+		idleInterval = 7 * 24 * time.Hour
+	}
+	if idleInterval < 0 {
+		return fmt.Errorf("invalid discovery-idle-interval")
+	}
 	if opts.FindingsStatePath != "" && opts.FindingsProgress != "" {
 		return fmt.Errorf("cannot combine --findings-state and --findings-progress")
 	}
@@ -562,6 +571,15 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	// helpers a destination during a dry run.
 	if opts.DryRun {
 		progressPath, findingPath = "", ""
+	}
+	nowFn := opts.Now
+	if nowFn == nil {
+		nowFn = func() time.Time { return time.Now().UTC() }
+	}
+	now := nowFn().UTC()
+	throttled, throttleReason := false, ""
+	if !opts.ResearchImported && progress != nil {
+		throttled, throttleReason = discoveryIdleThrottle(progress, findings, now, idleInterval)
 	}
 
 	allTargets := targets
@@ -618,12 +636,6 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 		client = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	fetch := auditFetcher(ctx, client)
-	nowFn := opts.Now
-	if nowFn == nil {
-		nowFn = func() time.Time { return time.Now().UTC() }
-	}
-	now := nowFn().UTC()
-
 	monitoring := map[string]any{"status": "SKIPPED", "total_targets": len(targets), "total_monitored": 0}
 	if !opts.ResearchImported {
 		monitoring = buildASNMonitoring(ctx, targets, guards, hard, previous, fetch)
@@ -670,6 +682,8 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 				return err
 			}
 		}
+	} else if throttled {
+		discovery = map[string]any{"status": "SKIPPED", "candidates": []map[string]any{}, "automatic_admission": false, "production_registry_mutation": false, "discovery_throttled": true, "throttle_reason": throttleReason}
 	} else if ctx.Err() == nil && monitoring["status"] != "PARTIAL_BUDGET" {
 		discovery, err = discoverASNSeedsPage(ctx, allTargets, guards, fetch, maxDiscovery, progressPath, progress, now)
 		if err != nil {
@@ -686,7 +700,7 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 			}
 		}
 	}
-	if opts.CAIDAASRel != "" && !opts.ResearchImported {
+	if opts.CAIDAASRel != "" && !opts.ResearchImported && !throttled {
 		seeds, err := ReadCAIDASeedProviders(filepath.Join(dataDir, "v41-priority-asns.txt"))
 		if err != nil {
 			return err
@@ -711,6 +725,17 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 			if err := saveResearchProgress(progressPath, progress, now); err != nil {
 				return err
 			}
+		}
+	}
+	if progress != nil && !opts.ResearchImported && !throttled && ctx.Err() == nil && discovery["status"] != "PARTIAL_BUDGET" && discovery["status"] != "SOURCE_UNAVAILABLE" && discovery["status"] != "PARTIAL_SOURCE_UNAVAILABLE" {
+		meta, _ := progress["discovery_cursor_meta"].(map[string]any)
+		if meta == nil {
+			meta = map[string]any{}
+		}
+		meta["last_discovery_at"] = now.UTC().Format(time.RFC3339)
+		progress["discovery_cursor_meta"] = meta
+		if err := saveResearchProgress(progressPath, progress, now); err != nil {
+			return err
 		}
 	}
 

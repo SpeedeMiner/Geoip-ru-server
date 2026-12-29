@@ -12,6 +12,42 @@ import (
 	"time"
 )
 
+func TestDiscoveryIdleThrottle(t *testing.T) {
+	now := time.Date(2027, 1, 8, 12, 0, 0, 0, time.UTC)
+	progress := map[string]any{"candidates": map[string]any{}, "discovery_cursor_meta": map[string]any{"last_discovery_at": "2027-01-08T00:00:00Z"}}
+	findings := map[string]any{"findings": map[string]any{}}
+	if ok, _ := discoveryIdleThrottle(progress, findings, now, 168*time.Hour); !ok {
+		t.Fatal("expected idle discovery throttle")
+	}
+	if ok, _ := discoveryIdleThrottle(progress, findings, now.Add(168*time.Hour), 168*time.Hour); ok {
+		t.Fatal("throttle survived its interval")
+	}
+	if ok, _ := discoveryIdleThrottle(progress, findings, now, 0); ok {
+		t.Fatal("zero interval did not disable throttle")
+	}
+	progress["candidates"].(map[string]any)["64501"] = map[string]any{"lifecycle_status": "NEW"}
+	if ok, _ := discoveryIdleThrottle(progress, findings, now, 168*time.Hour); ok {
+		t.Fatal("NEW candidate was throttled")
+	}
+	delete(progress["candidates"].(map[string]any), "64501")
+	findings["findings"].(map[string]any)["AS64501:NEW_PREFIXES_DETECTED"] = map[string]any{"status": "RECHECK_PENDING", "next_recheck": "2027-01-08T11:00:00Z"}
+	if ok, _ := discoveryIdleThrottle(progress, findings, now, 168*time.Hour); ok {
+		t.Fatal("due recheck was throttled")
+	}
+	findings["findings"].(map[string]any)["AS64501:NEW_PREFIXES_DETECTED"].(map[string]any)["next_recheck"] = "2027-01-09T11:00:00Z"
+	if ok, _ := discoveryIdleThrottle(progress, findings, now, 168*time.Hour); !ok {
+		t.Fatal("future recheck prevented idle throttle")
+	}
+}
+
+func TestAdvanceDiscoveryCursorPreservesLastDiscovery(t *testing.T) {
+	state := map[string]any{"state_version": 4, "discovery_cursor_meta": map[string]any{"last_discovery_at": "2027-01-08T00:00:00Z"}}
+	advanceDiscoveryCursor(state, []string{"A", "B"}, "hash", 0, 1, 1, time.Now())
+	if got := state["discovery_cursor_meta"].(map[string]any)["last_discovery_at"]; got != "2027-01-08T00:00:00Z" {
+		t.Fatalf("last discovery timestamp was lost: %v", got)
+	}
+}
+
 func discoveryFixtureSeed(handles ...string) map[string]any {
 	attrs := []any{}
 	for _, handle := range handles {
