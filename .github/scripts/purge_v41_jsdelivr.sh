@@ -27,7 +27,7 @@ purge_jsdelivr() {
       printf '::warning::jsDelivr purge request failed for %s (curl %s, attempt %s)\n' "$path" "$code" "$attempt"
     fi
     if (( attempt == 3 )); then return 1; fi
-    sleep 4
+    "${V41_CDN_SLEEP_CMD:-sleep}" 4
   done
   printf 'jsDelivr purge confirmed: %s\n' "$path"
 }
