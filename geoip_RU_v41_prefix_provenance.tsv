@@ -559,11 +559,9 @@ verified-service-overlay	verified-bgp-origin		verified-bgp-origin			62.144.45.0/
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			82.41.184.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			83.147.21.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			85.8.223.0/24
-verified-service-overlay	verified-bgp-origin		verified-bgp-origin			103.134.155.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			109.248.238.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			143.246.36.0/22
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			151.244.91.0/24
-verified-service-overlay	verified-bgp-origin		verified-bgp-origin			160.25.253.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			160.79.120.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			163.5.133.0/24
 verified-service-overlay	verified-bgp-origin		verified-bgp-origin			185.9.185.0/24
