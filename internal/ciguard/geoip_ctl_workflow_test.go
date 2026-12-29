@@ -158,11 +158,22 @@ func TestReviewAfterRenewalWorkflowIsBoundedAndSinglePR(t *testing.T) {
 	if daily.Outputs["review_after_renewable"] != "${{ steps.review_after.outputs.renewable_count }}" {
 		t.Fatal("missing renewable-count output")
 	}
-	if !maps.Equal(publish.Permissions, map[string]string{"contents": "write", "pull-requests": "write"}) {
+	if !maps.Equal(publish.Permissions, map[string]string{"contents": "read"}) {
 		t.Fatalf("unexpected review-after writer permissions: %v", publish.Permissions)
 	}
-	if !strings.Contains(publish.If, "refs/heads/main") || !strings.Contains(publish.If, "review_after_renewable > 0") {
-		t.Fatal("review-after publisher must be main-only and require renewable rows")
+	if !slices.Contains(publish.Needs, "build-ctl") || !slices.Contains(publish.Needs, "admission-authorization") || !slices.Contains(publish.Needs, "daily-maintenance") {
+		t.Fatalf("review-after publisher must depend on build, authorization, and maintenance: %v", publish.Needs)
+	}
+	for _, guard := range []string{
+		"refs/heads/main",
+		"needs.admission-authorization.outputs.token_ok == 'true'",
+		"needs.daily-maintenance.outputs.active_pr_locked != 'true'",
+		"needs.daily-maintenance.outputs.has_changes != 'true'",
+		"needs.daily-maintenance.outputs.review_after_renewable > 0",
+	} {
+		if !strings.Contains(publish.If, guard) {
+			t.Fatalf("review-after publisher is missing guard %q: %s", guard, publish.If)
+		}
 	}
 	dryRun, apply, artifactDownload, ctlDownload := false, false, false, false
 	for _, step := range daily.Steps {
@@ -171,6 +182,14 @@ func TestReviewAfterRenewalWorkflowIsBoundedAndSinglePR(t *testing.T) {
 		}
 	}
 	for _, step := range publish.Steps {
+		if strings.Contains(step.Run, "--apply=true") {
+			if !strings.Contains(step.Env["GH_TOKEN"], "secrets.AUTO_ADMISSION_TOKEN") {
+				t.Fatal("review-after PR operations must use AUTO_ADMISSION_TOKEN")
+			}
+			if !strings.Contains(step.Run, `if [[ -z "$GH_TOKEN" ]]`) {
+				t.Fatal("review-after PR operations must fail closed when GH_TOKEN is empty")
+			}
+		}
 		if strings.Contains(step.Run, "--apply=true") && strings.Contains(step.Run, "chore/v42-review-after-renewal") && strings.Contains(step.Run, "gh pr create") && strings.Contains(step.Run, "gh pr edit") {
 			apply = true
 		}

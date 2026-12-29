@@ -39,7 +39,6 @@ var (
 		"geoip-v41.yml/repair-generation":                   {"contents": "write", "actions": "read"},
 		"geoip-v41-cdn-repair.yml/repair":                   {"contents": "write"},
 		"v42-daily-maintenance.yml/persist-managed-state":   {"contents": "write"},
-		"v42-daily-maintenance.yml/publish-review-after-pr": {"contents": "write", "pull-requests": "write"},
 		"v42-asn-auto-admission.yml/persist-managed-state":  {"contents": "write"},
 		"v42-production-health.yml/recover-health":          {"contents": "read", "actions": "write"},
 		"v42-production-health.yml/alert-health":            {"contents": "read", "issues": "write"},
@@ -442,6 +441,9 @@ func TestManagedWriterBoundaries(t *testing.T) {
 		}
 		if !maps.Equal(wf.Jobs["publish-managed-pr"].Permissions, map[string]string{"contents": "read"}) {
 			t.Errorf("%s/publish-managed-pr: unexpected permissions", tc.wf)
+		}
+		if tc.wf == "v42-daily-maintenance.yml" && !maps.Equal(wf.Jobs["publish-review-after-pr"].Permissions, map[string]string{"contents": "read"}) {
+			t.Errorf("%s/publish-review-after-pr: unexpected permissions %v", tc.wf, wf.Jobs["publish-review-after-pr"].Permissions)
 		}
 		if !maps.Equal(wf.Jobs["persist-managed-state"].Permissions, map[string]string{"contents": "write"}) {
 			t.Errorf("%s/persist-managed-state: unexpected permissions", tc.wf)

@@ -125,6 +125,7 @@ jobs:
     timeout-minutes: 25
     outputs:
       has_changes: ${{ steps.plan.outputs.has_changes }}
+      active_pr_locked: ${{ steps.plan.outputs.active_pr_locked }}
       state_changed: ${{ steps.plan.outputs.state_changed }}
       review_after_renewable: ${{ steps.review_after.outputs.renewable_count }}
     steps:
@@ -351,10 +352,13 @@ jobs:
               --plan "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \
               --reason "$TOKEN_REASON"
           fi
+          active_pr_locked=false
           if [[ "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-maint-out/reconcile.json")" != "false" || "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-maint-out/reconcile_maintenance.json")" != "false" ]]; then
+            active_pr_locked=true
             echo "::notice::Managed PR active; competing changes locked"
             has_changes=false
           fi
+          echo "active_pr_locked=$active_pr_locked" >> "$GITHUB_OUTPUT"
           if [[ "$DRY_RUN" == "true" ]]; then
             has_changes=false
           fi
@@ -463,11 +467,10 @@ jobs:
           retention-days: 14
 
   publish-review-after-pr:
-    needs: [build-ctl, daily-maintenance]
-    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.daily-maintenance.outputs.review_after_renewable > 0
+    needs: [build-ctl, admission-authorization, daily-maintenance]
+    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.admission-authorization.outputs.token_ok == 'true' && needs.daily-maintenance.outputs.active_pr_locked != 'true' && needs.daily-maintenance.outputs.has_changes != 'true' && needs.daily-maintenance.outputs.review_after_renewable > 0
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -497,10 +500,14 @@ jobs:
 
       - name: Apply safe review-date renewals and update one PR
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.AUTO_ADMISSION_TOKEN || '' }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::AUTO_ADMISSION_TOKEN is required for review-after PR operations"
+            exit 1
+          fi
           branch=chore/v42-review-after-renewal
           git fetch origin main
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
