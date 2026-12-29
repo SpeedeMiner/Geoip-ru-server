@@ -207,6 +207,160 @@ func TestRunReviewAfterVerificationApplyRenewablesOnly(t *testing.T) {
 	}
 }
 
+func TestRenewRKNCheckedOnlyStillBlocked(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	path := filepath.Join(dir, "v41-reviewed-rkn-ip-records.tsv")
+	before, _ := os.ReadFile(path)
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{
+		DataDir: dir, WithinDays: 14, ExtendDays: 90, Apply: true, VerifyRKNSnapshot: true, RenewRKNChecked: true,
+		AsOf: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Fetcher: reviewAfterFixtureFetcher,
+		RKNSnapshotFetcher: func(context.Context, string) (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader(`{"2026-12-31":[{"ips":["192.0.6.10"]}]}`)), nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(path)
+	if string(before) == string(after) || !strings.Contains(string(after), "192.0.6.0/24\tDIRECT_IP_OR_SUBNET\t2027-01-01") || !strings.Contains(string(after), "192.0.7.0/24\tDIRECT_IP_OR_SUBNET\t2026-12-01") {
+		t.Fatalf("only old still-blocked row should change:\n%s", after)
+	}
+	if len(report.RKN.UnblockedCandidates) != 1 || report.RKN.UnblockedCandidates[0] != "192.0.7.0/24" {
+		t.Fatalf("unblocked candidate missing from report: %+v", report.RKN)
+	}
+}
+
+func TestRenewRKNCheckedSnapshotFailureDoesNotChangeFile(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	path := filepath.Join(dir, "v41-reviewed-rkn-ip-records.tsv")
+	before, _ := os.ReadFile(path)
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{
+		DataDir: dir, WithinDays: 14, ExtendDays: 90, Apply: true, VerifyRKNSnapshot: true, RenewRKNChecked: true,
+		RKNSnapshotFetcher: func(context.Context, string) (io.ReadCloser, error) { return nil, errors.New("offline") },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(path)
+	if string(before) != string(after) || report.RKN.SnapshotError != "offline" {
+		t.Fatalf("snapshot failure changed RKN file or report: %+v", report.RKN)
+	}
+}
+
+func writeAcknowledgementFixtures(t *testing.T, dir string) {
+	t.Helper()
+	auditDir := filepath.Join(filepath.Dir(dir), "audits")
+	if err := os.MkdirAll(auditDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"rpki-invalid-acknowledgements.tsv":  "PREFIX\tORIGIN_ASN\tROA_ASN\tREASON\tEXPIRES_ON\n192.0.2.0/24\t64500\t64501\tstill invalid\t2027-01-10\n",
+		"ru-blocked-fp-acknowledgements.tsv": "DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON\nexample.ru\t192.0.8.0/24\t64503\tstill routed\t2027-01-10\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(auditDir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRenewAcknowledgementsExactEvidence(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	writeAcknowledgementFixtures(t, dir)
+	dat := writeReviewAfterDAT(t, dir)
+	ru, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.8.0/24"), netip.MustParsePrefix("192.0.5.0/24")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, _ := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.10.0/24")})
+	datBytes, _ := emit.EncodeDAT(private, ru)
+	if err := os.WriteFile(dat, datBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	fetch := func(_ context.Context, endpoint string) ([]byte, error) {
+		u, _ := url.Parse(endpoint)
+		if strings.Contains(u.Path, "prefix-overview") {
+			return json.Marshal(map[string]any{"status": "ok", "data": map[string]any{"resource": "192.0.2.0/24", "asns": []any{map[string]any{"asn": 64500}}}})
+		}
+		if u.Query().Get("resource") == "64501" {
+			return json.Marshal(map[string]any{"status": "ok", "data": map[string]any{"status": "valid", "prefix": "192.0.2.0/24"}})
+		}
+		return json.Marshal(map[string]any{"status": "ok", "data": map[string]any{"status": "invalid_asn", "prefix": "192.0.2.0/24"}})
+	}
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dir, DATPath: dat, WithinDays: 14, ExtendDays: 90, Apply: true, RenewAcknowledgements: true, AsOf: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Fetcher: fetch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Renewable < 2 {
+		t.Fatalf("acknowledgements not reported renewable: %+v", report)
+	}
+	for _, name := range []string{"rpki-invalid-acknowledgements.tsv", "ru-blocked-fp-acknowledgements.tsv"} {
+		b, err := os.ReadFile(filepath.Join(filepath.Dir(dir), "audits", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), "2027-06-30") {
+			t.Fatalf("%s not extended by 180 days: %s", name, b)
+		}
+	}
+}
+
+func TestAcknowledgementSourceMismatchIsManualAndPreserved(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	writeAcknowledgementFixtures(t, dir)
+	path := filepath.Join(filepath.Dir(dir), "audits", "rpki-invalid-acknowledgements.tsv")
+	before, _ := os.ReadFile(path)
+	fetch := func(_ context.Context, endpoint string) ([]byte, error) {
+		if strings.Contains(endpoint, "prefix-overview") {
+			return json.Marshal(map[string]any{"status": "ok", "data": map[string]any{"resource": "192.0.2.0/24", "asns": []any{map[string]any{"asn": 64599}}}})
+		}
+		return nil, errors.New("source unavailable")
+	}
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dir, WithinDays: 14, ExtendDays: 90, Apply: true, RenewAcknowledgements: true, AsOf: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Fetcher: fetch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(path)
+	if string(before) != string(after) {
+		t.Fatal("manual-review acknowledgement was modified")
+	}
+	found := false
+	for _, e := range report.Entries {
+		if e.File == "rpki-invalid-acknowledgements.tsv" {
+			found = e.Status == "NEEDS_MANUAL_REVIEW" && strings.Contains(e.Reason, "origin changed")
+		}
+	}
+	if !found {
+		t.Fatalf("origin mismatch did not require manual review: %+v", report.Entries)
+	}
+}
+
+func TestAcknowledgementPrefixMismatchIsManual(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	writeAcknowledgementFixtures(t, dir)
+	path := filepath.Join(filepath.Dir(dir), "audits", "rpki-invalid-acknowledgements.tsv")
+	before, _ := os.ReadFile(path)
+	fetch := func(_ context.Context, endpoint string) ([]byte, error) {
+		if strings.Contains(endpoint, "prefix-overview") {
+			return json.Marshal(map[string]any{"status": "ok", "data": map[string]any{"resource": "192.0.99.0/24", "asns": []any{map[string]any{"asn": 64500}}}})
+		}
+		return nil, errors.New("source unavailable")
+	}
+	report, err := RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dir, WithinDays: 14, ExtendDays: 90, Apply: true, RenewAcknowledgements: true, AsOf: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), Fetcher: fetch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(path)
+	if string(before) != string(after) {
+		t.Fatal("prefix mismatch acknowledgement was modified")
+	}
+	for _, entry := range report.Entries {
+		if entry.File == "rpki-invalid-acknowledgements.tsv" && (entry.Status != "NEEDS_MANUAL_REVIEW" || !strings.Contains(entry.Reason, "response invalid")) {
+			t.Fatalf("prefix mismatch entry=%+v", entry)
+		}
+	}
+}
+
 func TestOperatorPrefixesDoNotUseRDAP(t *testing.T) {
 	dir := writeReviewAfterFixture(t)
 	var requests atomic.Int32
