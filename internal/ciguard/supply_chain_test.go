@@ -43,7 +43,7 @@ var (
 		"v42-production-health.yml/persist-health-state":   {"contents": "write"},
 		"v42-quality-audit.yml/persist-quality-state":      {"contents": "write"},
 		"v42-quality-audit.yml/alert-quality":              {"contents": "read", "issues": "write"},
-		"v42-fuzz-ipset.yml/alert-fuzz-failure":             {"contents": "read", "issues": "write"},
+		"v42-fuzz-ipset.yml/alert-fuzz-failure":            {"contents": "read", "issues": "write"},
 	}
 
 	sha1HexRe        = regexp.MustCompile(`^[0-9a-f]{40}$`)
