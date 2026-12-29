@@ -1,6 +1,6 @@
 SOURCE	LOCAL_FILE	FETCH_URL	SHA256	BYTES	STATUS
 TELEGRAM OFFICIAL CIDRS	telegram-official-cidrs.txt	https://core.telegram.org/resources/cidr.txt	3ecd072cedf72eceee6961b18a51e37f905d5ce4a656a5d24cf5fea63e6ec651	227	downloaded
-AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.afrinic.net/pub/stats/afrinic/delegated-afrinic-latest	b9aa579e6b98fdbf7d5692b48cc08c5c44e99922d9fe535edc5771ca02677731	498170	downloaded
+AFRINIC DELEGATED STATS	delegated-afrinic-latest	https://ftp.apnic.net/pub/stats/afrinic/delegated-afrinic-latest	98c7fa8052996cc78248fee5eb1622fa50c23e0663fddfcb351e78662da8bc7c	497830	downloaded
 APNIC DELEGATED STATS	delegated-apnic-latest	https://ftp.apnic.net/pub/stats/apnic/delegated-apnic-latest	ae3e0d20753badb7795017f88d1c3d909cc7c9a0da3c9674ba0435773f8205ba	4377657	downloaded
 ARIN DELEGATED STATS	delegated-arin-extended-latest	https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest	42c2994303a9e96c5f2d9d0449cd5e30ae68cffba7478591e14521d82bc78ef1	13013309	downloaded
 LACNIC DELEGATED STATS	delegated-lacnic-latest	https://ftp.lacnic.net/pub/stats/lacnic/delegated-lacnic-extended-latest	01773c199d0f66336156438160e92cedee84c5f9112e8397c866cfe1582cfc91	4623965	downloaded
