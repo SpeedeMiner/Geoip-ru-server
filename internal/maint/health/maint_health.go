@@ -29,9 +29,9 @@ var healthCDNFiles = []string{
 }
 
 var (
-	healthSHA40         = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	healthSHA256        = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	healthWorkflowRunRe = regexp.MustCompile(`/actions/runs/([1-9][0-9]*)$`)
+	healthSHA40   = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	healthSHA256  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	healthRunIDRe = regexp.MustCompile(`^[1-9][0-9]*$`)
 )
 
 const (
@@ -339,10 +339,31 @@ func healthRef(doc map[string]any) string {
 }
 
 func observeLockedInputsCAS(api HealthAPI, releaseSHA string, rawManifest []byte) string {
+	checkInProgress := func() string {
+		doc, _, err := api("/actions/workflows/locked-inputs-cas.yml/runs?branch=main&per_page=10")
+		if err != nil {
+			return "UNAVAILABLE"
+		}
+		runs, ok := doc["workflow_runs"].([]any)
+		if !ok {
+			return "UNAVAILABLE"
+		}
+		for _, item := range runs {
+			run, ok := item.(map[string]any)
+			if !ok {
+				return "UNAVAILABLE"
+			}
+			switch strings.ToLower(healthString(run, "status")) {
+			case "queued", "in_progress", "waiting", "pending", "requested":
+				return "IN_PROGRESS"
+			}
+		}
+		return "MISSING"
+	}
 	release, code, err := api("/releases/tags/locked-inputs-cas")
 	if err != nil {
 		if code == http.StatusNotFound {
-			return "MISSING"
+			return checkInProgress()
 		}
 		return "UNAVAILABLE"
 	}
@@ -366,10 +387,26 @@ func observeLockedInputsCAS(api HealthAPI, releaseSHA string, rawManifest []byte
 			}
 		}
 		if len(assets) < 100 {
-			return "MISSING"
+			return checkInProgress()
 		}
 	}
 	return "UNAVAILABLE"
+}
+
+func parseCASProductionRunID(repo, workflowRun string) (int64, error) {
+	prefix := "https://github.com/" + repo + "/actions/runs/"
+	suffix, ok := strings.CutPrefix(workflowRun, prefix)
+	if !ok {
+		return 0, fmt.Errorf("invalid workflow run URL")
+	}
+	if !healthRunIDRe.MatchString(suffix) {
+		return 0, fmt.Errorf("invalid workflow run ID")
+	}
+	runID, err := strconv.ParseInt(suffix, 10, 64)
+	if err != nil || runID <= 0 {
+		return 0, fmt.Errorf("invalid workflow run ID")
+	}
+	return runID, nil
 }
 
 // ComputeIncidentFingerprint computes the deterministic 16-hex incident fingerprint
@@ -1844,8 +1881,8 @@ func RunHealthRecover(opts HealthRecoverOptions) (HealthRecoverResult, error) {
 		if err != nil || freshGeneration.Token() != generation {
 			return res, fmt.Errorf("verified production generation changed: CAS reseed refused")
 		}
-		wantRunID, err := strconv.ParseInt(manifest.WorkflowRun, 10, 64)
-		if err != nil || wantRunID <= 0 || manifest.RunAttempt <= 0 {
+		wantRunID, err := parseCASProductionRunID(opts.Repo, manifest.WorkflowRun)
+		if err != nil || manifest.RunAttempt <= 0 {
 			return res, fmt.Errorf("release manifest lacks verified production run identity")
 		}
 		matched := false
@@ -1868,7 +1905,7 @@ func RunHealthRecover(opts HealthRecoverOptions) (HealthRecoverResult, error) {
 		if !matched {
 			return res, fmt.Errorf("verified production run/attempt is no longer current")
 		}
-		casProductionRunID = manifest.WorkflowRun
+		casProductionRunID = strconv.FormatInt(wantRunID, 10)
 		casProductionRunAttempt = strconv.Itoa(manifest.RunAttempt)
 	}
 

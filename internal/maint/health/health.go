@@ -216,7 +216,7 @@ type ProductionHealthInput struct {
 	IPv6GuardReason       string                    `json:"ipv6_guard_reason,omitempty"`
 	CDNRepairCountForGen  int                       `json:"cdn_repair_count_for_gen,omitempty"`
 	BuildRetryCountForRun int                       `json:"build_retry_count_for_run,omitempty"`
-	CASObservationStatus  string                    `json:"cas_observation_status,omitempty"` // SEEDED, MISSING, UNAVAILABLE
+	CASObservationStatus  string                    `json:"cas_observation_status,omitempty"` // SEEDED, MISSING, IN_PROGRESS, UNAVAILABLE
 	CASReseedCountForGen  int                       `json:"cas_reseed_count_for_gen,omitempty"`
 }
 
