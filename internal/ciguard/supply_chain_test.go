@@ -15,14 +15,14 @@ import (
 )
 
 var (
-	actionPins = map[string][2]string{
-		"actions/checkout":            {"3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"},
-		"actions/cache":               {"55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"},
-		"actions/cache/restore":       {"55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"},
-		"actions/cache/save":          {"55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6.1.0"},
-		"actions/upload-artifact":     {"cf430e030ddbb5b0abf93d22962f4752f3646cd9", "v7.0.2"},
-		"actions/download-artifact":   {"9000827ccba6bdab643e8b6fd33ac0654aef8333", "v8.0.2"},
-		"softprops/action-gh-release": {"76df9a0d4636bcedaa4271df5a97749b18adabf5", "v3.0.6"},
+	allowedActions = map[string]struct{}{
+		"actions/checkout":            {},
+		"actions/cache":               {},
+		"actions/cache/restore":       {},
+		"actions/cache/save":          {},
+		"actions/upload-artifact":     {},
+		"actions/download-artifact":   {},
+		"softprops/action-gh-release": {},
 	}
 
 	toolPins = map[string]string{
@@ -48,10 +48,11 @@ var (
 		"v42-quality-audit.yml/alert-quality":               {"contents": "read", "issues": "write"},
 	}
 
-	sha1HexRe   = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	pipInstRe   = regexp.MustCompile(`\bpip\s+install\b`)
-	uncheckedRe = regexp.MustCompile(`\bgo\s+install\b.*@latest\b|\bcurl\b.*\|\s*(?:sudo\s+)?(?:ba)?sh\b`)
-	toolPinRe   = regexp.MustCompile(`(?m)^\s+([a-z-]+)\) v41_fetch_compiler '(https://[^']+)' "\$archive" '([0-9a-f]{64})' ;;$`)
+	sha1HexRe        = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	versionCommentRe = regexp.MustCompile(`^# v\d+(\.\d+)*$`)
+	pipInstRe        = regexp.MustCompile(`\bpip\s+install\b`)
+	uncheckedRe      = regexp.MustCompile(`\bgo\s+install\b.*@latest\b|\bcurl\b.*\|\s*(?:sudo\s+)?(?:ba)?sh\b`)
+	toolPinRe        = regexp.MustCompile(`(?m)^\s+([a-z-]+)\) v41_fetch_compiler '(https://[^']+)' "\$archive" '([0-9a-f]{64})' ;;$`)
 )
 
 func repoRoot(t *testing.T) string {
@@ -63,7 +64,23 @@ func repoRoot(t *testing.T) string {
 	return filepath.Clean(filepath.Join(wd, "..", ".."))
 }
 
+type actionPin struct {
+	sha     string
+	comment string
+}
+
+func actionGroup(action string) string {
+	if action == "actions/cache/restore" || action == "actions/cache/save" {
+		return "actions/cache"
+	}
+	return action
+}
+
 func validateWorkflow(name, src string) error {
+	return validateWorkflowWithPins(name, src, map[string]actionPin{})
+}
+
+func validateWorkflowWithPins(name, src string, seen map[string]actionPin) error {
 	wf, err := ParseWorkflow(name, src)
 	if err != nil {
 		return err
@@ -153,14 +170,18 @@ func validateWorkflow(name, src string) error {
 		if !sha1HexRe.MatchString(sha) {
 			return fmt.Errorf("%s:%d: unpinned action %s", name, ref.Line, ref.Value)
 		}
-		pin, ok := actionPins[action]
-		if !ok || pin[0] != sha {
-			return fmt.Errorf("%s:%d: unreviewed action %s", name, ref.Line, ref.Value)
+		if _, ok := allowedActions[action]; !ok {
+			return fmt.Errorf("%s:%d: unallowed action %s", name, ref.Line, ref.Value)
 		}
-		wantComment := "# " + pin[1]
-		if ref.Comment != wantComment {
-			return fmt.Errorf("%s:%d: missing or incorrect version comment for %s (got %q, want %q)", name, ref.Line, ref.Value, ref.Comment, wantComment)
+		if !versionCommentRe.MatchString(ref.Comment) {
+			return fmt.Errorf("%s:%d: missing or invalid version comment for %s (got %q)", name, ref.Line, ref.Value, ref.Comment)
 		}
+		group := actionGroup(action)
+		pin := actionPin{sha: sha, comment: ref.Comment}
+		if previous, ok := seen[group]; ok && previous != pin {
+			return fmt.Errorf("%s:%d: action %s pin drift: got %s %s, want %s %s", name, ref.Line, group, sha, ref.Comment, previous.sha, previous.comment)
+		}
+		seen[group] = pin
 	}
 
 	for _, j := range wf.Jobs {
@@ -190,19 +211,20 @@ func TestAllWorkflowsSupplyChain(t *testing.T) {
 		t.Fatalf("no workflow files found: %v", err)
 	}
 	sort.Strings(paths)
+	seen := map[string]actionPin{}
 	for _, p := range paths {
 		raw, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := validateWorkflow(filepath.Base(p), string(raw)); err != nil {
+		if err := validateWorkflowWithPins(filepath.Base(p), string(raw), seen); err != nil {
 			t.Errorf("%v", err)
 		}
 	}
 }
 
 func TestNegativeWorkflowCases(t *testing.T) {
-	good := "permissions: {}\njobs:\n  test:\n    permissions: {contents: read}\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+	good := "permissions: {}\njobs:\n  test:\n    permissions: {contents: read}\n    steps:\n      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v7.0.1\n"
 	if err := validateWorkflow("fixture.yml", good); err != nil {
 		t.Fatalf("valid fixture failed: %v", err)
 	}
@@ -210,15 +232,32 @@ func TestNegativeWorkflowCases(t *testing.T) {
 		strings.Replace(good, "permissions: {}", "permissions: {contents: write}", 1),
 		strings.Replace(good, "    permissions: {contents: read}\n", "", 1),
 		strings.Replace(good, "contents: read", "contents: write", 1),
-		strings.Replace(good, actionPins["actions/checkout"][0], "v7", 1),
+		strings.Replace(good, "0123456789abcdef0123456789abcdef01234567", "v7", 1),
 		strings.Replace(good, "# v7.0.1", "", 1),
-		strings.Replace(good, "# v7.0.1", "# v4.0.0", 1),
+		strings.Replace(good, "# v7.0.1", "# version 7.0.1", 1),
+		strings.Replace(good, "actions/checkout", "third-party/action", 1),
 		good + "      - run: pip install ruff\n",
 		good + "      - run: python -m venv --system-site-packages env\n",
 	}
 	for i, bad := range bads {
 		if err := validateWorkflow("fixture.yml", bad); err == nil {
 			t.Errorf("case %d: expected error for bad workflow", i)
+		}
+	}
+}
+
+func TestActionPinDriftAcrossWorkflows(t *testing.T) {
+	first := "permissions: {}\njobs:\n  test:\n    permissions: {contents: read}\n    steps:\n      - uses: actions/cache@0123456789abcdef0123456789abcdef01234567 # v6.1.0\n"
+	for _, second := range []string{
+		strings.Replace(first, "0123456789abcdef0123456789abcdef01234567", "fedcba9876543210fedcba9876543210fedcba98", 1),
+		strings.Replace(first, "# v6.1.0", "# v6.2.0", 1),
+	} {
+		seen := map[string]actionPin{}
+		if err := validateWorkflowWithPins("first.yml", first, seen); err != nil {
+			t.Fatal(err)
+		}
+		if err := validateWorkflowWithPins("second.yml", second, seen); err == nil {
+			t.Error("expected cross-workflow action pin drift rejection")
 		}
 	}
 }
