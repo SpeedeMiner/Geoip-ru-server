@@ -216,6 +216,8 @@ type ProductionHealthInput struct {
 	IPv6GuardReason       string                    `json:"ipv6_guard_reason,omitempty"`
 	CDNRepairCountForGen  int                       `json:"cdn_repair_count_for_gen,omitempty"`
 	BuildRetryCountForRun int                       `json:"build_retry_count_for_run,omitempty"`
+	CASObservationStatus  string                    `json:"cas_observation_status,omitempty"` // SEEDED, MISSING, UNAVAILABLE
+	CASReseedCountForGen  int                       `json:"cas_reseed_count_for_gen,omitempty"`
 }
 
 // ProductionHealthReport is the deterministic evaluation output.
@@ -232,6 +234,8 @@ type ProductionHealthReport struct {
 	AllRequiredVerified     bool                        `json:"all_required_verified"`
 	UnavailableSourcesCount int                         `json:"unavailable_sources_count"`
 	UnavailableSources      []string                    `json:"unavailable_sources"`
+	CASObservationStatus    string                      `json:"cas_observation_status,omitempty"`
+	CASReseedCountForGen    int                         `json:"cas_reseed_count_for_gen,omitempty"`
 	OriginMismatches        []string                    `json:"origin_mismatches"`
 	CDNStaleFiles           []string                    `json:"cdn_stale_files"`
 	PendingSHA              string                      `json:"pending_sha"`
@@ -434,6 +438,25 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 		}
 	}
 
+	// An unavailable CAS API is not evidence that the verified snapshot is missing.
+	casStatus := strings.ToUpper(strings.TrimSpace(in.CASObservationStatus))
+	casUnavailableOnly := false
+	if casStatus == "UNAVAILABLE" || casStatus == "TIMEOUT" || casStatus == "ERROR" {
+		unavailSources = append(unavailSources, "locked_inputs_cas:"+strings.ToLower(casStatus))
+		issues = append(issues, "locked-inputs-cas observation unavailable")
+		if status == "HEALTHY" {
+			status = "SOURCE_UNAVAILABLE"
+			recoveryAction = "NONE"
+			casUnavailableOnly = true
+		}
+	} else if status == "HEALTHY" && casStatus == "MISSING" && in.SnapshotTag != "" && in.GenerationToken != "" {
+		status = "CAS_UNSEEDED"
+		issues = append(issues, "verified snapshot is missing from locked-inputs-cas: "+in.SnapshotTag)
+		if in.CASReseedCountForGen < 1 {
+			recoveryAction = "RESEED_CAS"
+		}
+	}
+
 	sort.Strings(unavailSources)
 	allRequiredVerified := len(expectedFiles) > 0 && len(unavailSources) == 0 && in.PendingSHA == "" && in.GenerationError == "" && (ipv6Status == "" || ipv6Status == "APPLIED")
 
@@ -447,7 +470,7 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 		}
 	case "SOURCE_UNAVAILABLE":
 		healthState = "UNKNOWN_UNAVAILABLE"
-	case "CDN_STALE", "RELEASE_STALE", "SCHEDULE_MISSING", "RUN_IN_PROGRESS", "RETRY_PENDING":
+	case "CDN_STALE", "RELEASE_STALE", "SCHEDULE_MISSING", "RUN_IN_PROGRESS", "RETRY_PENDING", "CAS_UNSEEDED":
 		healthState = "DEGRADED"
 	default:
 		healthState = "UNHEALTHY"
@@ -460,6 +483,11 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 		notifyOwner = true
 	case "CDN_STALE":
 		notifyOwner = in.CDNRepairCountForGen >= 1
+	case "CAS_UNSEEDED":
+		notifyOwner = in.CASReseedCountForGen >= 1
+	}
+	if casUnavailableOnly {
+		notifyOwner = false
 	}
 
 	pubState := "FAILED"
@@ -469,6 +497,8 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 	case in.PendingSHA != "" || len(originMismatches) > 0 || len(cdnStaleFiles) > 0:
 		pubState = "DEGRADED"
 	case healthState == "HEALTHY" && originHealthy && len(unavailSources) == 0:
+		pubState = "VERIFIED"
+	case status == "CAS_UNSEEDED" && originHealthy:
 		pubState = "VERIFIED"
 	case healthState == "UNKNOWN_UNAVAILABLE":
 		pubState = "UNKNOWN"
@@ -517,6 +547,8 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 		AllRequiredVerified:     allRequiredVerified,
 		UnavailableSourcesCount: len(unavailSources),
 		UnavailableSources:      unavailSources,
+		CASObservationStatus:    casStatus,
+		CASReseedCountForGen:    in.CASReseedCountForGen,
 		OriginMismatches:        originMismatches,
 		CDNStaleFiles:           cdnStaleFiles,
 		PendingSHA:              in.PendingSHA,

@@ -60,6 +60,7 @@ var healthValidStatuses = map[string]bool{
 	"SCHEDULE_MISSING":    true,
 	"RUN_IN_PROGRESS":     true,
 	"AUTHORIZATION_ERROR": true,
+	"CAS_UNSEEDED":        true,
 }
 
 var healthConfirmedTransientClasses = map[string]bool{
@@ -169,12 +170,13 @@ type HealthAlertResult struct {
 }
 
 type inspectHealthOpts struct {
-	State              map[string]any
-	PriorRetries       int
-	ExpectedGeneration string
-	RepairFailed       bool
-	FailedLog          string
-	FailedLogFetcher   func(runID int64) string
+	State                map[string]any
+	PriorRetries         int
+	ExpectedGeneration   string
+	RepairFailed         bool
+	FailedLog            string
+	FailedLogFetcher     func(runID int64) string
+	CASReseedCountForGen int
 }
 
 func healthFetchWithClient(client *http.Client, rawURL string, timeout time.Duration) ([]byte, error) {
@@ -334,6 +336,40 @@ func healthRef(doc map[string]any) string {
 		return ""
 	}
 	return sha
+}
+
+func observeLockedInputsCAS(api HealthAPI, releaseSHA string, rawManifest []byte) string {
+	release, code, err := api("/releases/tags/locked-inputs-cas")
+	if err != nil {
+		if code == http.StatusNotFound {
+			return "MISSING"
+		}
+		return "UNAVAILABLE"
+	}
+	releaseID := healthInt64(release["id"])
+	if releaseID <= 0 || healthString(release, "tag_name") != "locked-inputs-cas" || release["draft"] != false || release["prerelease"] != true {
+		return "UNAVAILABLE"
+	}
+	want := fmt.Sprintf("snapshot-%s-%s.json", releaseSHA, healthDigest(rawManifest))
+	for page := 1; page <= 1000; page++ {
+		assetsDoc, _, err := api(fmt.Sprintf("/releases/%d/assets?per_page=100&page=%d", releaseID, page))
+		if err != nil {
+			return "UNAVAILABLE"
+		}
+		assets, ok := assetsDoc["assets"].([]map[string]any)
+		if !ok {
+			return "UNAVAILABLE"
+		}
+		for _, asset := range assets {
+			if healthString(asset, "name") == want {
+				return "SEEDED"
+			}
+		}
+		if len(assets) < 100 {
+			return "MISSING"
+		}
+	}
+	return "UNAVAILABLE"
 }
 
 // ComputeIncidentFingerprint computes the deterministic 16-hex incident fingerprint
@@ -499,6 +535,8 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 	cdnUnavailable := []string{}
 	originHealthy := false
 	active := false
+	casUnavailableOnly := false
+	effectiveCASReseeds := opts.CASReseedCountForGen
 	effectiveCDNRetries := opts.PriorRetries
 
 	report := map[string]any{
@@ -522,9 +560,14 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 			notifyOwner = true
 		case "CDN_STALE":
 			notifyOwner = effectiveCDNRetries >= 1
+		case "CAS_UNSEEDED":
+			notifyOwner = effectiveCASReseeds >= 1
 		}
 		if g, ok := report["ipv6_guard"].(map[string]any); ok && healthString(g, "status") != "APPLIED" {
 			notifyOwner = true
+		}
+		if casUnavailableOnly {
+			notifyOwner = false
 		}
 
 		pubState := "FAILED"
@@ -568,6 +611,16 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 		}
 
 		report["status"] = status
+		healthState := "UNHEALTHY"
+		switch status {
+		case "HEALTHY":
+			healthState = "HEALTHY"
+		case "SOURCE_UNAVAILABLE":
+			healthState = "UNKNOWN_UNAVAILABLE"
+		case "CDN_STALE", "RELEASE_STALE", "SCHEDULE_MISSING", "RUN_IN_PROGRESS", "RETRY_PENDING", "CAS_UNSEEDED":
+			healthState = "DEGRADED"
+		}
+		report["health_state"] = healthState
 		report["recovery_action"] = recoveryAction
 		report["notify_owner"] = notifyOwner
 		report["active_run_in_progress"] = active
@@ -762,6 +815,8 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 		return report
 	}
 	report["snapshot_tag"] = tag
+	casStatus := observeLockedInputsCAS(api, relSHA, rawManifest)
+	report["cas_observation_status"] = casStatus
 	snapshotBase := "https://github.com/" + repo + "/releases/download/" + tag + "/"
 
 	gen, err := pubgen.ReadGeneration(repo, relSHA, tag, rawManifest, fetch, func(path string) (map[string]any, error) {
@@ -778,6 +833,14 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 		generationToken = gen.Token()
 		pubGenerationToken = generationToken
 	}
+	casReseedCount := opts.CASReseedCountForGen
+	if healthString(opts.State, "cas_reseed_generation") != generationToken {
+		casReseedCount = 0
+	} else if n := int(healthInt64(opts.State["cas_reseed_generation_count"])); n > casReseedCount {
+		casReseedCount = n
+	}
+	report["cas_reseed_count_for_gen"] = casReseedCount
+	effectiveCASReseeds = casReseedCount
 
 	rollingManifest, err := fetch(rollingBase+pubgen.ManifestName, 15*time.Second)
 	if err != nil {
@@ -971,6 +1034,19 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 			recoveryAction = "NONE"
 		}
 	}
+	if status == "HEALTHY" && casStatus == "MISSING" {
+		status = "CAS_UNSEEDED"
+		issues = append(issues, "verified snapshot is missing from locked-inputs-cas: "+tag)
+		if casReseedCount < 1 {
+			recoveryAction = "RESEED_CAS"
+		} else {
+			recoveryAction = "NONE"
+		}
+	} else if casStatus == "UNAVAILABLE" && status == "HEALTHY" {
+		status = "SOURCE_UNAVAILABLE"
+		issues = append(issues, "locked-inputs-cas observation unavailable")
+		casUnavailableOnly = true
+	}
 
 	return report
 }
@@ -1006,6 +1082,13 @@ func UpdateHealthState(state, report map[string]any, now time.Time, recoveryRunI
 		}
 		state["cdn_repair_generation"] = genToken
 		state["cdn_repair_generation_count"] = int(healthInt64(state["cdn_repair_generation_count"])) + 1
+	}
+	if action == "RESEED_CAS" && genToken != "" {
+		if healthString(state, "cas_reseed_generation") != genToken {
+			state["cas_reseed_generation_count"] = 0
+		}
+		state["cas_reseed_generation"] = genToken
+		state["cas_reseed_generation_count"] = int(healthInt64(state["cas_reseed_generation_count"])) + 1
 	}
 	if recoveryRunID > 0 {
 		state["last_cdn_repair_run_id"] = recoveryRunID
@@ -1379,6 +1462,14 @@ func RunHealthCheckWithOptions(opts HealthCheckOptions) error {
 	}
 	fetch := makeHealthFetcher(client, opts.RawBaseURL, opts.ReleasesBaseURL, opts.CDNBaseURL)
 	api := func(suffix string) (map[string]any, int, error) {
+		if strings.Contains(suffix, "/assets?") {
+			var assets []map[string]any
+			code, err := healthGitHubRequest(client, opts.APIBaseURL, http.MethodGet, opts.Repo, suffix, token, nil, &assets)
+			if err != nil {
+				return nil, code, err
+			}
+			return map[string]any{"assets": assets}, code, nil
+		}
 		var doc map[string]any
 		code, err := healthGitHubRequest(client, opts.APIBaseURL, http.MethodGet, opts.Repo, suffix, token, nil, &doc)
 		return doc, code, err
@@ -1503,7 +1594,7 @@ func validateHealthReportForRecovery(repo string, report map[string]any) (string
 	action := healthString(report, "recovery_action")
 	gen := healthString(report, "generation")
 	tag := healthString(report, "snapshot_tag")
-	if !healthValidStatuses[status] || (action != "NONE" && action != "REPAIR_CDN" && action != "RETRY_BUILD") {
+	if !healthValidStatuses[status] || (action != "NONE" && action != "REPAIR_CDN" && action != "RETRY_BUILD" && action != "RESEED_CAS") {
 		return "", "", "", fmt.Errorf("invalid health report status or recovery action")
 	}
 	activeInProgress, _ := report["active_run_in_progress"].(bool)
@@ -1531,7 +1622,26 @@ func validateHealthReportForRecovery(repo string, report map[string]any) (string
 			return "", "", "", fmt.Errorf("invalid retry decision in health report")
 		}
 	}
+	if action == "RESEED_CAS" {
+		if status != "CAS_UNSEEDED" || gen == "" || !pubgen.ValidTag(tag) || report["cas_observation_status"] != "MISSING" || healthInt64(report["cas_reseed_count_for_gen"]) != 0 {
+			return "", "", "", fmt.Errorf("invalid CAS reseed decision in health report")
+		}
+	}
 	return status, action, gen, nil
+}
+
+func casReseedDispatchPayload(runID string, runAttempt int) (map[string]any, error) {
+	parsed, err := strconv.ParseInt(runID, 10, 64)
+	if err != nil || parsed <= 0 || runAttempt <= 0 {
+		return nil, fmt.Errorf("invalid verified production run identity")
+	}
+	return map[string]any{
+		"ref": "main",
+		"inputs": map[string]any{
+			"production_run_id":      runID,
+			"production_run_attempt": strconv.Itoa(runAttempt),
+		},
+	}, nil
 }
 
 // RunHealthRecover revalidates live refs and authoritative retry budgets, dispatches
@@ -1638,6 +1748,7 @@ func RunHealthRecover(opts HealthRecoverOptions) (HealthRecoverResult, error) {
 		return res, err
 	}
 	priorInc, _ := prior["active_incident"].(map[string]any)
+	var casProductionRunID, casProductionRunAttempt string
 
 	if action == "REPAIR_CDN" {
 		if !pubgen.ValidRepairNonce(opts.Nonce) {
@@ -1700,6 +1811,65 @@ func RunHealthRecover(opts HealthRecoverOptions) (HealthRecoverResult, error) {
 		if !actual.IsConfirmedTransient || actual.FailureClass != healthString(info, "failure_class") {
 			return res, fmt.Errorf("live failure is not the confirmed transient failure (%s != %s)", actual.FailureClass, healthString(info, "failure_class"))
 		}
+	} else if action == "RESEED_CAS" {
+		localState, stateErr := loadProductionHealthStateMap(opts.StatePath)
+		if stateErr != nil || healthString(localState, "cas_reseed_generation") != generation ||
+			healthInt64(localState["cas_reseed_generation_count"]) != 1 || healthString(localState, "cas_reseed_dispatched_generation") == generation ||
+			(healthString(prior, "cas_reseed_generation") == generation && healthString(prior, "cas_reseed_dispatched_generation") == generation) ||
+			healthInt64(prior["cas_reseed_generation_count"]) > 1 {
+			return res, fmt.Errorf("CAS reseed budget exhausted or already dispatched")
+		}
+		var releaseRef map[string]any
+		if _, err := healthGitHubRequest(client, opts.APIBaseURL, http.MethodGet, opts.Repo, "/git/ref/heads/release", token, nil, &releaseRef); err != nil {
+			return res, fmt.Errorf("current production release ref unavailable: %w", err)
+		}
+		releaseSHA := healthRef(releaseRef)
+		if !healthSHA40.MatchString(releaseSHA) {
+			return res, fmt.Errorf("invalid current production release ref")
+		}
+		rawManifest, err := fetch("https://raw.githubusercontent.com/"+opts.Repo+"/"+releaseSHA+"/"+pubgen.ManifestName, 15*time.Second)
+		if err != nil || len(rawManifest) > replay.MaxManifestBytes {
+			return res, fmt.Errorf("current release manifest unavailable for CAS reseed")
+		}
+		var manifest replay.ReleaseManifest
+		if err := json.Unmarshal(rawManifest, &manifest); err != nil {
+			return res, fmt.Errorf("invalid current release manifest for CAS reseed: %w", err)
+		}
+		var markerRaw []byte
+		markerRaw, err = fetch("https://raw.githubusercontent.com/"+opts.Repo+"/"+releaseSHA+"/"+pubgen.MarkerName, 15*time.Second)
+		if err != nil || string(markerRaw) != healthString(report, "snapshot_tag")+"\n" {
+			return res, fmt.Errorf("verified production snapshot changed: CAS reseed refused")
+		}
+		freshGeneration, err := pubgen.ReadGeneration(opts.Repo, releaseSHA, healthString(report, "snapshot_tag"), rawManifest, fetch, pubAPI)
+		if err != nil || freshGeneration.Token() != generation {
+			return res, fmt.Errorf("verified production generation changed: CAS reseed refused")
+		}
+		wantRunID, err := strconv.ParseInt(manifest.WorkflowRun, 10, 64)
+		if err != nil || wantRunID <= 0 || manifest.RunAttempt <= 0 {
+			return res, fmt.Errorf("release manifest lacks verified production run identity")
+		}
+		matched := false
+		for _, run := range liveRuns {
+			id := healthInt64(run["id"])
+			if id == 0 {
+				id = healthInt64(run["databaseId"])
+			}
+			attempt := healthInt64(run["run_attempt"])
+			if attempt == 0 {
+				attempt = healthInt64(run["attempt"])
+			}
+			if id == wantRunID && attempt == int64(manifest.RunAttempt) &&
+				healthString(run, "head_branch") == "main" && healthString(run, "event") != "pull_request" &&
+				strings.EqualFold(healthString(run, "status"), "completed") && strings.EqualFold(healthString(run, "conclusion"), "success") {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return res, fmt.Errorf("verified production run/attempt is no longer current")
+		}
+		casProductionRunID = manifest.WorkflowRun
+		casProductionRunAttempt = strconv.Itoa(manifest.RunAttempt)
 	}
 
 	if opts.DryRun {
@@ -1709,6 +1879,32 @@ func RunHealthRecover(opts HealthRecoverOptions) (HealthRecoverResult, error) {
 	}
 
 	// 4. Execute bounded dispatch.
+	if action == "RESEED_CAS" {
+		attempt, _ := strconv.Atoi(casProductionRunAttempt)
+		dispatchPayload, err := casReseedDispatchPayload(casProductionRunID, attempt)
+		if err != nil {
+			return res, err
+		}
+		state, err := loadProductionHealthStateMap(opts.StatePath)
+		if err != nil {
+			return res, err
+		}
+		state["cas_reseed_dispatched_generation"] = generation
+		canon, err := CanonicalStateBytes(state)
+		if err != nil {
+			return res, err
+		}
+		if err := atomicWriteFile(opts.StatePath, canon, 0o600); err != nil {
+			return res, err
+		}
+		if _, err := healthGitHubRequest(client, opts.APIBaseURL, http.MethodPost, opts.Repo, "/actions/workflows/locked-inputs-cas.yml/dispatches", token, dispatchPayload, nil); err != nil {
+			return res, fmt.Errorf("dispatch CAS reseed failed: %w", err)
+		}
+		res.Dispatched = true
+		res.Reason = "dispatched_reseed_cas"
+		_ = appendSummaryText(opts.SummaryPath, "### Bounded Recovery\n\n- Dispatched `RESEED_CAS` for the verified production run on `main`.\n")
+		return res, nil
+	}
 	if action == "RETRY_BUILD" {
 		dispatchPayload := map[string]any{"ref": ref}
 		if _, err := healthGitHubRequest(client, opts.APIBaseURL, http.MethodPost, opts.Repo, "/actions/workflows/"+workflow+"/dispatches", token, dispatchPayload, nil); err != nil {
