@@ -62,14 +62,22 @@ v41_fetch_pinned_tool() {
 }
 
 install_v41_sing_box() {
-  local dest="$1" archive=sing-box-1.14.9-linux-amd64.tar.gz
+  local dest="$1" archive version
+  archive="$(sed -nE "s/.*sing-box\) v41_fetch_compiler '([^']+)'.*/\1/p" "${BASH_SOURCE[0]}")"
+  archive="$(basename "$archive")"
+  version="${archive#sing-box-}"
+  version="${version%-linux-amd64.tar.gz}"
+  [[ -n "$version" ]] || return 1
   v41_fetch_pinned_tool sing-box "$dest/$archive" || return
-  tar -xOzf "$dest/$archive" sing-box-1.14.9-linux-amd64/sing-box > "$dest/sing-box" || return
+  tar -xOzf "$dest/$archive" "sing-box-$version-linux-amd64/sing-box" > "$dest/sing-box" || return
   chmod 0755 "$dest/sing-box"
 }
 
 install_v41_mihomo() {
-  local dest="$1" archive=mihomo-linux-amd64-compatible-v1.19.35.gz
+  local dest="$1" archive
+  archive="$(sed -nE "s/.*mihomo\) v41_fetch_compiler '([^']+)'.*/\1/p" "${BASH_SOURCE[0]}")"
+  archive="$(basename "$archive")"
+  [[ "$archive" == mihomo-linux-amd64-compatible-v*.gz ]] || return 1
   v41_fetch_pinned_tool mihomo "$dest/$archive" || return
   gzip -dc "$dest/$archive" > "$dest/mihomo" || return
   chmod 0755 "$dest/mihomo"
@@ -78,9 +86,16 @@ install_v41_mihomo() {
 # The official actions/go-versions archive is independently digest-locked.
 # Do not execute the bundled setup script or use the runner toolcache.
 install_v41_go_sdk() {
-  local dest="$1" archive="$1/go-1.26.12-linux-x64.tar.gz" root
+  local dest="$1" version archive root
+  version="$(awk '$1 == "go" { print $2; exit }' go.mod)"
+  archive="$dest/go-$version-linux-x64.tar.gz"
   mkdir -p -- "$dest" || return
   v41_fetch_pinned_tool go-sdk "$archive" || return
+  version="$(basename "$archive" | sed -E 's/^go-(1\.26\.[0-9]+)-linux-x64\.tar\.gz$/\1/')"
+  if [[ ! "$version" =~ ^1\.26\.[0-9]+$ ]]; then
+    echo "ERROR: pinned Go SDK archive is outside the Go 1.26 patch line" >&2
+    return 1
+  fi
   root="$(mktemp -d "$dest/sdk.XXXXXX")" || return
   if ! tar -xzf "$archive" -C "$root"; then
     rm -rf -- "$root"
@@ -94,34 +109,62 @@ install_v41_go_sdk() {
     echo "ERROR: unexpected Go SDK archive layout" >&2
     return 1
   fi
-  if [[ "$(GOROOT="$root" GOTOOLCHAIN=local "$root/bin/go" version)" != "go version go1.26.12 linux/amd64" ]]; then
+  if [[ "$(GOROOT="$root" GOTOOLCHAIN=local "$root/bin/go" version)" != "go version go${version} linux/amd64" ]]; then
     echo "ERROR: unexpected Go SDK version" >&2
     return 1
   fi
   export PATH="$root/bin:$PATH" GOROOT="$root" GOTOOLCHAIN=local
-  printf '%s\n' "$root/bin" >> "$GITHUB_PATH"
-  printf 'GOROOT=%s\nGOTOOLCHAIN=local\n' "$root" >> "$GITHUB_ENV"
+  if [[ -n "${GITHUB_PATH:-}" ]]; then printf '%s\n' "$root/bin" >> "$GITHUB_PATH"; fi
+  if [[ -n "${GITHUB_ENV:-}" ]]; then printf 'GOROOT=%s\nGOTOOLCHAIN=local\n' "$root" >> "$GITHUB_ENV"; fi
 }
 
 # Discovery only: report the latest stable official asset without changing pins.
 # Usage: bash .github/scripts/install_v41_rule_compilers.sh --latest
 v41_latest_compiler() {
-  local tool="$1" repo release
+  local tool="$1" repo release endpoint go_minor go_patch
   case "$tool" in
     sing-box) repo=SagerNet/sing-box ;;
     mihomo) repo=MetaCubeX/mihomo ;;
+    xray) repo=XTLS/Xray-core ;;
+    go-sdk)
+      go_minor="$(awk '$1 == "go" { split($2, v, "."); print v[1] "." v[2]; exit }' go.mod)"
+      [[ "$go_minor" =~ ^1\.26$ ]] || { echo "ERROR: go.mod must pin the Go 1.26 line" >&2; return 1; }
+      endpoint='https://api.github.com/repos/actions/go-versions/releases?per_page=100'
+      release="$(curl --fail --silent --show-error --proto '=https' \
+        --connect-timeout 10 --max-time 30 --max-filesize 16777216 \
+        --header 'Accept: application/vnd.github+json' "$endpoint")" || return
+      jq -er --arg minor "$go_minor" '
+        [ .[] | select(.draft == false and .prerelease == false)
+          | .tag_name as $tag
+          | select($tag | type == "string" and test("^1\\.26\\.[0-9]+-[0-9]+$"))
+          | ($tag | capture("^(?<version>1\\.26\\.[0-9]+)-(?<build>[0-9]+)$")) as $v
+          | ($v.version | split(".")) as $parts
+          | select(($parts[0] + "." + $parts[1]) == $minor)
+          | ("go-" + $v.version + "-linux-x64.tar.gz") as $name
+          | [ .assets[] | select(.name == $name)
+              | select(.digest | type == "string" and test("^sha256:[0-9a-f]{64}$"))
+              | select(.browser_download_url == ("https://github.com/actions/go-versions/releases/download/" + $tag + "/" + $name)) ] as $assets
+          | select(($assets | length) == 1)
+          | {tag: $tag, version: $v.version, patch: ($parts[2] | tonumber), asset: $assets[0]} ]
+        | sort_by(.patch) | last
+        | ["go-sdk", .version, .asset.digest, .asset.browser_download_url] | @tsv
+      ' <<< "$release"
+      return
+      ;;
     *) return 1 ;;
   esac
+  endpoint="https://api.github.com/repos/$repo/releases/latest"
   release="$(curl --fail --silent --show-error --proto '=https' \
     --connect-timeout 10 --max-time 30 --max-filesize 4194304 \
     --header 'Accept: application/vnd.github+json' \
-    "https://api.github.com/repos/$repo/releases/latest")" || return
+    "$endpoint")" || return
   jq -er --arg tool "$tool" --arg repo "$repo" '
     select(.draft == false and .prerelease == false)
     | .tag_name as $tag
     | select($tag | type == "string" and test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
     | (if $tool == "sing-box" then "sing-box-" + ($tag | ltrimstr("v")) + "-linux-amd64.tar.gz"
-       else "mihomo-linux-amd64-compatible-" + $tag + ".gz" end) as $name
+       elif $tool == "mihomo" then "mihomo-linux-amd64-compatible-" + $tag + ".gz"
+       else "Xray-linux-64.zip" end) as $name
     | .assets | map(select(.name == $name)) | select(length == 1) | .[0]
     | select(.digest | type == "string" and test("^sha256:[0-9a-f]{64}$"))
     | select(.browser_download_url == ("https://github.com/" + $repo + "/releases/download/" + $tag + "/" + $name))
@@ -130,5 +173,6 @@ v41_latest_compiler() {
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" && "${1:-}" == --latest ]]; then
-  v41_latest_compiler sing-box && v41_latest_compiler mihomo
+  v41_latest_compiler sing-box && v41_latest_compiler mihomo &&
+    v41_latest_compiler xray && v41_latest_compiler go-sdk
 fi
