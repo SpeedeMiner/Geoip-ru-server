@@ -138,6 +138,54 @@ func TestPositiveDiscoveryQualityAlerts(t *testing.T) {
 	}
 }
 
+func TestExpiringAcknowledgementsAreAdvisory(t *testing.T) {
+	root := t.TempDir()
+	auditDir := filepath.Join(root, "audits")
+	if err := os.MkdirAll(auditDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	rpki := "PREFIX\tORIGIN_ASN\tROA_ASN\tREASON\tEXPIRES_ON\n192.0.2.0/24\t64500\t64501\treviewed\t2027-01-10\n"
+	ru := "DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON\nexample.ru\t192.0.3.0/24\t64502\treviewed\t2027-01-15\n"
+	for name, value := range map[string]string{"rpki-invalid-acknowledgements.tsv": rpki, "ru-blocked-fp-acknowledgements.tsv": ru} {
+		if err := os.WriteFile(filepath.Join(auditDir, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	findings, err := qualityExpiringAcknowledgements(filepath.Join(root, "data"), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), 14)
+	if err != nil || len(findings) != 2 {
+		t.Fatalf("findings=%+v err=%v", findings, err)
+	}
+	for _, finding := range findings {
+		if finding.Category != "EXPIRING_ACKNOWLEDGEMENT" {
+			t.Fatal(finding)
+		}
+	}
+	gotRPki, err := os.ReadFile(filepath.Join(auditDir, "rpki-invalid-acknowledgements.tsv"))
+	if err != nil || string(gotRPki) != rpki {
+		t.Fatalf("RPKI acknowledgement changed: %v", err)
+	}
+	gotRU, err := os.ReadFile(filepath.Join(auditDir, "ru-blocked-fp-acknowledgements.tsv"))
+	if err != nil || string(gotRU) != ru {
+		t.Fatalf("RU-BLOCKED acknowledgement changed: %v", err)
+	}
+}
+
+func TestQualityRKNReviewRequiresValidSnapshot(t *testing.T) {
+	report := qualityDoc(`{"rkn_freshness":{"snapshot_checked":true,"unblocked_candidates":["192.0.2.0/24"]}}`)
+	findings := qualityRKNReviewFindings(report)
+	if len(findings) != 1 || findings[0].Category != "RKN review" {
+		t.Fatalf("findings=%+v", findings)
+	}
+	report = qualityDoc(`{"rkn_freshness":{"snapshot_checked":false,"unblocked_candidates":["192.0.2.0/24"]}}`)
+	if got := qualityRKNReviewFindings(report); len(got) != 0 {
+		t.Fatalf("unverified snapshot alerted: %+v", got)
+	}
+	report = qualityDoc(`{"rkn_freshness":{"snapshot_checked":true,"unblocked_candidates":["not-a-prefix"]}}`)
+	if got := qualityRKNReviewFindings(report); len(got) != 0 {
+		t.Fatalf("invalid candidate alerted: %+v", got)
+	}
+}
+
 func TestQualityPolicyLiteralQuotes(t *testing.T) {
 	dir := t.TempDir()
 	data := "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\r\n" +

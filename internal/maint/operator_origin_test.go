@@ -1,9 +1,11 @@
 package maint
 
 import (
+	"encoding/json"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +40,72 @@ func TestReviewedOperatorRegistryOnDisk(t *testing.T) {
 		return
 	}
 	t.Fatal("missing operator review specification")
+}
+
+func TestOperatorOriginEnqueuesOnlyNewObservedASNs(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(dataDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"v41-global-infrastructure-asns.tsv", "v42-asn-research-state.json"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "data", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dataDir, name), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	statePath := filepath.Join(dataDir, "v42-asn-research-state.json")
+	known := uint32(0)
+	rows, _, err := readReviewAfterTSV(filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if len(row) > 0 {
+			if parsed, parseErr := strconv.ParseUint(strings.TrimPrefix(row[0], "AS"), 10, 32); parseErr == nil {
+				known = uint32(parsed)
+				break
+			}
+		}
+	}
+	if known == 0 {
+		t.Fatal("fixture has no known ASN")
+	}
+	report := map[string]any{"findings": []map[string]any{
+		{"kind": "ORIGIN_CHANGED", "observed_origins": []uint32{64512, known}},
+		{"kind": "EXACT_PREFIX_NOT_OBSERVED", "observed_origins": []uint32{64513}},
+	}}
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := enqueueOperatorOriginFindings(report, statePath, dataDir, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := report["enqueued_asns"].([]string); len(got) != 1 || got[0] != "AS64512" {
+		t.Fatalf("enqueued=%v", got)
+	}
+	state, err := loadResearchProgress(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := state["candidates"].(map[string]any)["64512"].(map[string]any)
+	if candidate["lifecycle_status"] != "NEW" || candidate["discovery_source"] != "operator_origin_audit" || candidate["automatic_admission"] != false {
+		t.Fatalf("candidate=%+v", candidate)
+	}
+	raw, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if err := enqueueOperatorOriginFindings(report, statePath, dataDir, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := report["enqueued_asns"].([]string); len(got) != 0 {
+		t.Fatalf("duplicate candidate enqueued: %v", got)
+	}
 }
 
 func TestOperatorRegistryFormats(t *testing.T) {

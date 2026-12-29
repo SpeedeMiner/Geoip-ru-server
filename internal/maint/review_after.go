@@ -54,14 +54,22 @@ type ReviewAfterEntry struct {
 }
 
 type ReviewAfterReport struct {
-	AsOf              string             `json:"as_of"`
-	WithinDays        int                `json:"within_days"`
-	ExtendDays        int                `json:"extend_days"`
-	Apply             bool               `json:"apply"`
-	Renewable         int                `json:"renewable"`
-	NeedsManualReview int                `json:"needs_manual_review"`
-	Entries           []ReviewAfterEntry `json:"entries"`
-	RKN               RKNFreshness       `json:"rkn_freshness"`
+	AsOf                     string                  `json:"as_of"`
+	WithinDays               int                     `json:"within_days"`
+	ExtendDays               int                     `json:"extend_days"`
+	Apply                    bool                    `json:"apply"`
+	Renewable                int                     `json:"renewable"`
+	NeedsManualReview        int                     `json:"needs_manual_review"`
+	Entries                  []ReviewAfterEntry      `json:"entries"`
+	RKN                      RKNFreshness            `json:"rkn_freshness"`
+	ExpiringAcknowledgements []AcknowledgementExpiry `json:"expiring_acknowledgements,omitempty"`
+}
+
+// AcknowledgementExpiry identifies a read-only advisory acknowledgement deadline.
+type AcknowledgementExpiry struct {
+	File      string `json:"file"`
+	Row       int    `json:"row"`
+	ExpiresOn string `json:"expires_on"`
 }
 
 type RKNFreshness struct {
@@ -138,6 +146,10 @@ func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (R
 		}
 	}
 	report := ReviewAfterReport{AsOf: opts.AsOf.UTC().Format(time.RFC3339), WithinDays: opts.WithinDays, ExtendDays: opts.ExtendDays, Apply: opts.Apply}
+	report.ExpiringAcknowledgements, err = FindExpiringAcknowledgements(opts.DataDir, opts.AsOf, 14)
+	if err != nil {
+		return report, err
+	}
 	var due []reviewAfterPending
 	for _, spec := range reviewAfterFiles {
 		path := filepath.Join(opts.DataDir, spec.name)
@@ -247,6 +259,72 @@ func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (R
 		return report.Entries[i].Row < report.Entries[j].Row
 	})
 	return report, nil
+}
+
+// FindExpiringAcknowledgements returns acknowledgement rows expiring within the
+// requested inclusive window. It only reads the files and never changes them.
+func FindExpiringAcknowledgements(dataDir string, asOf time.Time, withinDays int) ([]AcknowledgementExpiry, error) {
+	if withinDays < 0 {
+		return nil, fmt.Errorf("within-days must be non-negative")
+	}
+	if dataDir == "" {
+		dataDir = ".github/audits"
+	} else {
+		dataDir = filepath.Join(filepath.Dir(dataDir), "audits")
+	}
+	files := []struct{ name, header string }{
+		{"rpki-invalid-acknowledgements.tsv", "PREFIX\tORIGIN_ASN\tROA_ASN\tREASON\tEXPIRES_ON"},
+		{"ru-blocked-fp-acknowledgements.tsv", "DOMAIN\tPREFIX\tORIGIN_ASN\tREASON\tEXPIRES_ON"},
+	}
+	var out []AcknowledgementExpiry
+	start := asOf.UTC().Truncate(24 * time.Hour)
+	end := start.AddDate(0, 0, withinDays)
+	for _, file := range files {
+		path := filepath.Join(dataDir, file.name)
+		f, err := os.Open(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
+		}
+		r := csv.NewReader(f)
+		r.Comma = '\t'
+		r.FieldsPerRecord = 5
+		header, err := r.Read()
+		if err != nil || strings.Join(header, "\t") != file.header {
+			f.Close()
+			return nil, fmt.Errorf("invalid acknowledgement header in %s", file.name)
+		}
+		for rowNum := 2; ; rowNum++ {
+			row, readErr := r.Read()
+			if readErr == io.EOF {
+				break
+			}
+			if readErr != nil {
+				f.Close()
+				return nil, fmt.Errorf("%s row %d: %w", file.name, rowNum, readErr)
+			}
+			date, parseErr := time.Parse(time.DateOnly, row[4])
+			if parseErr != nil || date.Format(time.DateOnly) != row[4] {
+				f.Close()
+				return nil, fmt.Errorf("%s row %d: invalid EXPIRES_ON", file.name, rowNum)
+			}
+			if !date.Before(start) && !date.After(end) {
+				out = append(out, AcknowledgementExpiry{File: file.name, Row: rowNum, ExpiresOn: row[4]})
+			}
+		}
+		if err := f.Close(); err != nil {
+			return nil, err
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].File != out[j].File {
+			return out[i].File < out[j].File
+		}
+		return out[i].Row < out[j].Row
+	})
+	return out, nil
 }
 
 func reviewAfterSnapshotHTTPFetcher(client *http.Client) ReviewAfterSnapshotFetcher {
