@@ -5,7 +5,7 @@
 - **Production Health Monitor** ([`v42-production-health.yml`](../.github/workflows/v42-production-health.yml), `geoip-ctl maint health` / [`internal/maint/health/health.go`](../internal/maint/health/health.go));
 - **Daily Due Maintenance Cycle** ([`v42-daily-maintenance.yml`](../.github/workflows/v42-daily-maintenance.yml), `geoip-ctl maint asn-audit`, `actions from-reports` / [`internal/maint/daily_maintenance.go`](../internal/maint/daily_maintenance.go));
 - **Daily Quality & ASN Audit** ([`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml), `geoip-ctl maint dns-bgp-audit` / [`internal/maint/asn/asn_audit.go`](../internal/maint/asn/asn_audit.go), [`internal/maint/asn/findings.go`](../internal/maint/asn/findings.go));
-- **Automated ASN Research & Admission** ([`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml), `geoip-ctl maint asn-admission` / `admission-pr`, [`internal/maint/asn/asn_research.go`](../internal/maint/asn/asn_research.go), [`internal/maint/planning/admission_plan.go`](../internal/maint/planning/admission_plan.go), [`internal/maint/pr/pr_orchestrator.go`](../internal/maint/pr/pr_orchestrator.go));
+- **Automated ASN Research & Admission** (the separate `asn-auto-admission` job in [`v42-daily-maintenance.yml`](../.github/workflows/v42-daily-maintenance.yml), `geoip-ctl maint asn-admission` / `admission-pr`, [`internal/maint/asn/asn_research.go`](../internal/maint/asn/asn_research.go), [`internal/maint/planning/admission_plan.go`](../internal/maint/planning/admission_plan.go), [`internal/maint/pr/pr_orchestrator.go`](../internal/maint/pr/pr_orchestrator.go));
 - **Единое постоянное состояние** на служебной ветке `v42-maintenance-state` ([`internal/maint/state/merge.go`](../internal/maint/state/merge.go)).
 
 Контуры сопровождения изолированы от ежедневной production-сборки (`geoip-v41.yml`), но все изменения реестров защищены локальными pre-PR проверками и обязательными CI-проверками ветки `main`.
@@ -18,7 +18,7 @@ flowchart TD
     C2 -->|CDN_STALE bounded 1x repair| R1["geoip-v41-cdn-repair.yml"]
     C2 -->|Confirmed transient build 1x retry| C1
     C1 -->|Published release & DAT SHA-256| C3["3. Daily Quality Audit<br/>(v42-quality-audit.yml, 06:05 UTC)"]
-    C1 -->|Published release & DAT SHA-256| D1["4. Daily Due Maintenance<br/>(v42-daily-maintenance.yml, 05:15 UTC)"]
+    C1 -->|Published release & DAT SHA-256| D1["4. Daily Due Maintenance + ASN Admission<br/>(v42-daily-maintenance.yml, 05:45 UTC)"]
     C3 --> C4["ASN Discovery & Monitoring<br/>(geoip-ctl maint asn-audit)"]
     C4 --> C5["Automated Research<br/>(internal/maint/asn/asn_research.go, v42-auto-research-v2)"]
     C3 --> C7["Findings Lifecycle<br/>(internal/maint/asn/findings.go, v42-findings-v2)"]
@@ -43,16 +43,15 @@ flowchart TD
 | --- | --- | --- | --- |
 | Production Build & Publication | [`geoip-v41.yml`](../.github/workflows/geoip-v41.yml) | Ежедневно `45 3 * * *` (`push` на `main`, `pull_request`, `workflow_dispatch`) | Сборка RU/PRIVATE, Hard Policy Gate, Global Guard, публикация `release`, `cdn` и GitHub Releases; **не зависит** от исследовательских API |
 | Production Health Monitor | [`v42-production-health.yml`](../.github/workflows/v42-production-health.yml) | Ежедневно `30 4 * * *`, `workflow_dispatch` | Проверка сборок, возраста rolling-релиза (`<= 30ч`), 5 клиентских файлов и CDN-паритета; ограниченный 1x retry / CDN repair; alert issue с дедупликацией (`production-health`) |
-| Daily Due Maintenance Cycle | [`v42-daily-maintenance.yml`](../.github/workflows/v42-daily-maintenance.yml) | Ежедневно `15 5 * * *`, `workflow_dispatch` | Reconcile PR (`auto/v42-asn-admission`, `auto/v42-maintenance-actions`), due-recheck findings (`--due-recheck`), due-review 10 реестров (`--due-only`), планирование и публикация corrective PR |
+| Daily Due Maintenance and ASN Admission | [`v42-daily-maintenance.yml`](../.github/workflows/v42-daily-maintenance.yml) | Ежедневно `45 5 * * *`, `workflow_dispatch` | Один build и preflight; reconcile PR (`auto/v42-asn-admission`, `auto/v42-maintenance-actions`), due-recheck findings (`--due-recheck`), due-review 10 реестров (`--due-only`), ASN discovery/research and admission planning, serialized managed PR publication |
 | Daily Quality & ASN Audit | [`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml) | Ежедневно `5 6 * * *` (06:05 UTC), `workflow_dispatch` | Мониторинг 288 ASN (282 корпоративных + 6 overlay), discovery по ORG/MNT, DNS/BGP Recall & Precision (135 доменов из [реестра](../.github/data/v42-dns-audit-domains.tsv)), полный review schedule, запись в `v42-maintenance-state` |
-| Automated ASN Research & Admission | [`v42-asn-auto-admission.yml`](../.github/workflows/v42-asn-auto-admission.yml) | Ежедневно `45 6 * * *` (06:45 UTC), `workflow_dispatch` | Discovery + research (`v42-auto-research-v2`), планирование допуска (`max_batch_asns <= 25`), pre-PR Go tests, PR в `auto/v42-asn-admission` через `AUTO_ADMISSION_TOKEN` |
 | Nightly ipset fuzzing | [`v42-fuzz-ipset.yml`](../.github/workflows/v42-fuzz-ipset.yml) | Ежедневно `37 3 * * *` (03:37 UTC), `workflow_dispatch` | Fuzz-проверки операций и алгебры IPv4/IPv6 в `internal/ipset` |
 | Client CDN Repair | [`geoip-v41-cdn-repair.yml`](../.github/workflows/geoip-v41-cdn-repair.yml) | `workflow_dispatch` only | Ремонт ветки `cdn` по проверенному `release` (очередь `geoip-direct-ru-by-kz-v41-*`), с чтением readback |
 | Обязательные PR-проверки | `geoip-v41.yml`, `geoip-v41-lint.yml`, `v41-cdn-asn-evidence.yml` | `pull_request` (`main`) | Контексты branch protection: `build`, `lint`, `evidence`, `publish-preflight` (`strict: true`, `enforce_admins: true`, `allow_auto_merge: true`) |
 
 ### Контролируемый импорт внешних ASN (PR #221)
 
-Для уже импортированных кандидатов предусмотрен ручной режим `company_gap_research=true` в `v42-asn-auto-admission.yml`. `geoip-ctl maint asn-audit --state <checkpoint> --import-candidates <TSV>` проверяет формат таблицы и сохраняет происхождение записей (SHA-256 и исходный ряд) в существующей очереди. Повторный импорт идемпотентен, исследовательские свидетельства формируются из независимых источников. `--research-imported` обрабатывает только ожидающие проверки импортированные ASN, с лимитом 1–50 в workflow и бюджетом 1200 секунд. Состояние сохраняется после каждого кандидата; публикация состояния использует штатный CAS/semantic merge на `main`. Режим `dry_run=true` позволяет проверить исследование на ветке PR без записи управляемого состояния. В этом режиме формирования admission PR нет. Обычный admission planner также удерживает импортированные записи для отдельного ручного допуска. Явный `--research-imported --finalize-covered-imported --max-research 0` сохраняет `ALREADY_COVERED` для подтверждённой SHARED_INFRA с точным нулевым приростом и назначает повторную проверку через 14 дней. [Отчёт и воспроизводимые команды в PR #222](https://github.com/SpeedeMiner/Geoip-ru-server/pull/222).
+Для уже импортированных кандидатов предусмотрен ручной режим `company_gap_research=true` в `v42-daily-maintenance.yml`. `geoip-ctl maint asn-audit --state <checkpoint> --import-candidates <TSV>` проверяет формат таблицы и сохраняет происхождение записей (SHA-256 и исходный ряд) в существующей очереди. Повторный импорт идемпотентен, исследовательские свидетельства формируются из независимых источников. `--research-imported` обрабатывает только ожидающие проверки импортированные ASN, с лимитом 1–50 в workflow и бюджетом 1200 секунд. Состояние сохраняется после каждого кандидата; публикация состояния использует штатный CAS/semantic merge на `main`. Режим `dry_run=true` позволяет проверить исследование на ветке PR без записи управляемого состояния. В этом режиме формирования admission PR нет. Обычный admission planner также удерживает импортированные записи для отдельного ручного допуска. Явный `--research-imported --finalize-covered-imported --max-research 0` сохраняет `ALREADY_COVERED` для подтверждённой SHARED_INFRA с точным нулевым приростом и назначает повторную проверку через 14 дней. [Отчёт и воспроизводимые команды в PR #222](https://github.com/SpeedeMiner/Geoip-ru-server/pull/222).
 
 ## 3. Постоянное состояние (`v42-maintenance-state`) и бюджеты
 
@@ -168,7 +167,7 @@ stateDiagram-v2
   1. Создайте новый Fine-Grained PAT в GitHub с доступом **только** к репозиторию `SpeedeMiner/Geoip-ru-server`.
   2. Выдайте минимальные права репозитория: `Contents: Read and write` и `Pull requests: Read and write`.
   3. Обновите секрет `AUTO_ADMISSION_TOKEN` в `Settings -> Secrets and variables -> Actions`.
-  4. Запустите `v42-asn-auto-admission.yml` или `v42-daily-maintenance.yml` вручную с `dry_run=true` и убедитесь, что `auth_preflight.json` возвращает `{"token_ok": true, "reason": "ok"}`.
+  4. Запустите `v42-daily-maintenance.yml` или `v42-daily-maintenance.yml` вручную с `dry_run=true` и убедитесь, что `auth_preflight.json` возвращает `{"token_ok": true, "reason": "ok"}`.
 
 ## 9. Подтверждённые автоматические возможности и границы
 
@@ -176,7 +175,7 @@ stateDiagram-v2
   - Ежедневная сборка и публикация 5 клиентских файлов (`geoip-v41.yml`).
   - Ежедневный мониторинг Production Health (`v42-production-health.yml`: `HEALTHY`, сверка 5 файлов, дедупликация issue).
   - Quality Audit (`v42-quality-audit.yml`): текущий список содержит 288 ASN и 135 DNS/BGP доменов. Ранее подтверждены `AS24638 -> EXPECTED`, `AS9123`/`AS48282`/`AS57724` `EXPECTED_POLICY_OVERLAP`, `AS197695`/`AS51115` `RESOLVED` и DNS/BGP 47/47 `PASS` на прежней контрольной группе.
-  - Последовательные запуски `v42-asn-auto-admission.yml` с сохранением очереди и продвижением курсоров в `v42-maintenance-state`. Живое создание PR через `AUTO_ADMISSION_TOKEN` подтверждено [PR #286](https://github.com/SpeedeMiner/Geoip-ru-server/pull/286) на `auto/v42-asn-admission`.
+  - Последовательные запуски `v42-daily-maintenance.yml` с сохранением очереди и продвижением курсоров в `v42-maintenance-state`. Живое создание PR через `AUTO_ADMISSION_TOKEN` подтверждено [PR #286](https://github.com/SpeedeMiner/Geoip-ru-server/pull/286) на `auto/v42-asn-admission`.
   - Автоматический due-пересмотр (включая `as_of=2027-02-05` для Yandex Turkey `AS212066`) и сохранение `HISTORICAL_REVIEW_COMPLETED` для 6 legacy retention записей.
 - **Подтверждено модульными/интеграционными тестами (без провокации реальной аварии в production):**
   - Ограничение retry budget (`max 1`), отказ от авто-повторов при `POLICY_VIOLATION`/`AUTHORIZATION_ERROR`, обнаружение утечки `mandatory_hard` на `CORE_CORPORATE`, восстановление повреждённого JSON из git-истории, блокировка дублирующих PR и устаревшего `baseRefOid`, все 10 `REGISTRY_INVESTIGATORS` и 11 `MAINTENANCE_ACTION_TYPES`.

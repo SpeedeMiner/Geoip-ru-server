@@ -10,7 +10,7 @@ import (
 )
 
 func TestV42MaintenanceCtlArtifactReuse(t *testing.T) {
-	for _, name := range []string{"v42-daily-maintenance", "v42-quality-audit", "v42-asn-auto-admission"} {
+	for _, name := range []string{"v42-daily-maintenance", "v42-quality-audit"} {
 		t.Run(name, func(t *testing.T) {
 			raw, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", name+".yml"))
 			if err != nil {
@@ -67,6 +67,62 @@ func TestV42MaintenanceCtlArtifactReuse(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDailyMaintenanceOwnsScheduledASNAdmission(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "v42-daily-maintenance.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	if strings.ContainsRune(src, '\r') {
+		t.Fatal("workflow must use LF line endings")
+	}
+	wf, err := ParseWorkflow("v42-daily-maintenance.yml", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, job := range []string{"build-ctl", "admission-authorization", "daily-maintenance", "asn-auto-admission", "publish-admission-pr", "publish-review-after-pr", "persist-managed-state"} {
+		if wf.Jobs[job] == nil {
+			t.Errorf("merged maintenance workflow missing job %q", job)
+		}
+	}
+	for _, input := range []string{"dry_run", "company_gap_research", "max_discovery_queries", "max_research", "max_batch_asns", "as_of", "max_due_items", "max_review_items"} {
+		if !strings.Contains(src, "      "+input+":") {
+			t.Errorf("merged maintenance workflow missing dispatch input %q", input)
+		}
+	}
+	if !strings.Contains(src, "group: v42-maintenance-state-push") || !strings.Contains(src, "--workflow v42-daily-maintenance") {
+		t.Fatal("merged workflow must preserve serialized state pushes and workflow identity")
+	}
+	releaseInputsReused := false
+	for _, step := range wf.Jobs["asn-auto-admission"].Steps {
+		if strings.Contains(step.Run, "maint admission-pr reconcile ") || strings.Contains(step.Run, "maint admission-pr reconcile-maintenance ") {
+			t.Fatal("ASN admission must reuse the daily reconciliation")
+		}
+		if strings.HasPrefix(step.Uses, "actions/download-artifact@") && step.With["name"] == "v42-daily-release-inputs-${{ github.run_id }}" {
+			releaseInputsReused = true
+		}
+		if strings.Contains(step.Name, "Fetch latest published release inputs") {
+			t.Fatal("ASN admission must reuse the verified daily release inputs")
+		}
+	}
+	if !releaseInputsReused {
+		t.Fatal("ASN admission must download the verified daily release inputs")
+	}
+	planHasReviewLock := false
+	for _, step := range wf.Jobs["daily-maintenance"].Steps {
+		if step.ID == "plan" && strings.Contains(step.Run, "chore/v42-review-after-renewal") && strings.Contains(step.Run, "active_pr_locked=true") {
+			planHasReviewLock = true
+		}
+	}
+	if !planHasReviewLock {
+		t.Fatal("daily maintenance must lock admission when an existing review-after PR is open")
+	}
+	if _, err := os.Stat(filepath.Join(root, ".github", "workflows", "v42-asn-auto-admission.yml")); !os.IsNotExist(err) {
+		t.Fatal("separate ASN auto-admission workflow must be removed")
 	}
 }
 

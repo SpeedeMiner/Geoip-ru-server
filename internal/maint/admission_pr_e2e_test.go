@@ -524,7 +524,7 @@ func TestManagedPRPublish_AdmissionCreateUpdateRollbackLockAndAuthBlocked(t *tes
 		Repo:         "SpeedeMiner/Geoip-ru-server",
 		Branch:       "v42-maintenance-state",
 		StateDir:     stateDir,
-		Workflow:     "v42-asn-auto-admission",
+		Workflow:     "v42-daily-maintenance",
 		RemoteURL:    bareDir,
 		NoRetryDelay: true,
 	}); err != nil {

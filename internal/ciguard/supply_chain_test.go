@@ -30,21 +30,20 @@ var (
 	}
 
 	writeScopes = map[string]map[string]string{
-		"v42-dependabot-automerge.yml/automerge":           {"contents": "write", "pull-requests": "write"},
-		"locked-inputs-cas.yml/seed":                       {"contents": "write"},
-		"geoip-v41.yml/publish":                            {"contents": "write", "actions": "read"},
-		"geoip-v41.yml/dispatch-cas":                       {"actions": "write"},
-		"geoip-v41.yml/dispatch-health":                    {"actions": "write"},
-		"geoip-v41.yml/repair-generation":                  {"contents": "write", "actions": "read"},
-		"geoip-v41-cdn-repair.yml/repair":                  {"contents": "write"},
-		"v42-daily-maintenance.yml/persist-managed-state":  {"contents": "write"},
-		"v42-asn-auto-admission.yml/persist-managed-state": {"contents": "write"},
-		"v42-production-health.yml/recover-health":         {"contents": "read", "actions": "write"},
-		"v42-production-health.yml/alert-health":           {"contents": "read", "issues": "write"},
-		"v42-production-health.yml/persist-health-state":   {"contents": "write"},
-		"v42-quality-audit.yml/persist-quality-state":      {"contents": "write"},
-		"v42-quality-audit.yml/alert-quality":              {"contents": "read", "issues": "write"},
-		"v42-fuzz-ipset.yml/alert-fuzz-failure":            {"contents": "read", "issues": "write"},
+		"v42-dependabot-automerge.yml/automerge":          {"contents": "write", "pull-requests": "write"},
+		"locked-inputs-cas.yml/seed":                      {"contents": "write"},
+		"geoip-v41.yml/publish":                           {"contents": "write", "actions": "read"},
+		"geoip-v41.yml/dispatch-cas":                      {"actions": "write"},
+		"geoip-v41.yml/dispatch-health":                   {"actions": "write"},
+		"geoip-v41.yml/repair-generation":                 {"contents": "write", "actions": "read"},
+		"geoip-v41-cdn-repair.yml/repair":                 {"contents": "write"},
+		"v42-daily-maintenance.yml/persist-managed-state": {"contents": "write"},
+		"v42-production-health.yml/recover-health":        {"contents": "read", "actions": "write"},
+		"v42-production-health.yml/alert-health":          {"contents": "read", "issues": "write"},
+		"v42-production-health.yml/persist-health-state":  {"contents": "write"},
+		"v42-quality-audit.yml/persist-quality-state":     {"contents": "write"},
+		"v42-quality-audit.yml/alert-quality":             {"contents": "read", "issues": "write"},
+		"v42-fuzz-ipset.yml/alert-fuzz-failure":           {"contents": "read", "issues": "write"},
 	}
 
 	sha1HexRe        = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -553,7 +552,6 @@ func TestManagedWriterBoundaries(t *testing.T) {
 		wf      string
 		compute string
 	}{
-		{"v42-asn-auto-admission.yml", "asn-auto-admission"},
 		{"v42-daily-maintenance.yml", "daily-maintenance"},
 	} {
 		raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", tc.wf))
@@ -569,6 +567,9 @@ func TestManagedWriterBoundaries(t *testing.T) {
 		}
 		if !maps.Equal(wf.Jobs["publish-managed-pr"].Permissions, map[string]string{"contents": "read"}) {
 			t.Errorf("%s/publish-managed-pr: unexpected permissions", tc.wf)
+		}
+		if !maps.Equal(wf.Jobs["publish-admission-pr"].Permissions, map[string]string{"contents": "read"}) {
+			t.Errorf("%s/publish-admission-pr: unexpected permissions", tc.wf)
 		}
 		if tc.wf == "v42-daily-maintenance.yml" && !maps.Equal(wf.Jobs["publish-review-after-pr"].Permissions, map[string]string{"contents": "read"}) {
 			t.Errorf("%s/publish-review-after-pr: unexpected permissions %v", tc.wf, wf.Jobs["publish-review-after-pr"].Permissions)

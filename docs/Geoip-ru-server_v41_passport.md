@@ -30,7 +30,7 @@ flowchart TD
 
     subgraph MAINT["Autonomous Maintenance & Quality"]
         C3["3. Daily Quality Audit<br/>(v42-quality-audit.yml, 06:05 UTC)"]
-        D1["4. Daily Due Maintenance<br/>(v42-daily-maintenance.yml, 05:15 UTC)"]
+        D1["4. Daily Due Maintenance + ASN Admission<br/>(v42-daily-maintenance.yml, 05:45 UTC)"]
         C4["ASN Discovery & Monitoring<br/>(geoip-ctl maint asn-audit)"]
         C5["Automated Research<br/>(v42-auto-research-v2)"]
         C6["Persistent State<br/>(v42-maintenance-state)"]
@@ -61,7 +61,7 @@ flowchart TD
 - Quality Audit (`v42-quality-audit.yml`) и Daily Due Maintenance (`v42-daily-maintenance.yml`) синхронизируют постоянную очередь, lifecycle предупреждений ([`internal/maint/asn/findings.go`](../internal/maint/asn/findings.go)), результаты пересмотра 10 реестров ([`internal/maint/review_investigate.go`](../internal/maint/review_investigate.go)) и очередь corrective actions (`geoip-ctl maint actions`) в изолированную служебную ветку `v42-maintenance-state` (без триггера production-сборки на `main`).
 - Production Health (`v42-production-health.yml`) ежедневно контролирует статус сборки/публикации, возраст релиза (`<= 30ч`) и SHA-256 всех 5 клиентских файлов на GitHub Release, ветках `release`/`cdn` и `cdn.jsdelivr.net/@cdn` с ограниченным 1x автовосстановлением.
 - `DNS/BGP Recall & Precision` проверяет именно опубликованный `geoip_RU.dat` из ветки `release` (предварительно сверяя SHA-256 с `geoip_RU_v41_release_manifest.json`).
-- Новые кандидаты ASN (`v42-asn-auto-admission.yml`) и корректирующие действия (`v42-daily-maintenance.yml`) проходят детерминированную валидацию и передаются в PR-контур (`geoip-ctl maint admission-pr`, [`internal/maint/pr/pr_orchestrator.go`](../internal/maint/pr/pr_orchestrator.go)) с обязательными PR checks и `AUTO_ADMISSION_TOKEN`; при недоступности или истечении токена состояние сохраняется в `BLOCKED_AUTHORIZATION` без потери очереди.
+- Новые кандидаты ASN (`v42-daily-maintenance.yml`) и корректирующие действия (`v42-daily-maintenance.yml`) проходят детерминированную валидацию и передаются в PR-контур (`geoip-ctl maint admission-pr`, [`internal/maint/pr/pr_orchestrator.go`](../internal/maint/pr/pr_orchestrator.go)) с обязательными PR checks и `AUTO_ADMISSION_TOKEN`; при недоступности или истечении токена состояние сохраняется в `BLOCKED_AUTHORIZATION` без потери очереди.
 
 ## Источники данных, сборка и порядок политики
 
