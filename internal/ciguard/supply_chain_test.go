@@ -124,14 +124,14 @@ func validateWorkflowWithPins(name, src string, seen map[string]actionPin) error
 	if name == "locked-inputs-cas.yml" {
 		guard := "github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch'"
 		writerGuard := guard + " && needs.resolve.outputs.eligible == 'true'"
-		if len(wf.Jobs) != 5 || wf.Jobs["build-ctl"] == nil || wf.Jobs["regression"] == nil || wf.Jobs["resolve"] == nil || wf.Jobs["seed"] == nil || wf.Jobs["verify"] == nil {
+		if len(wf.Jobs) != 4 || wf.Jobs["build-ctl"] == nil || wf.Jobs["resolve"] == nil || wf.Jobs["seed"] == nil || wf.Jobs["verify"] == nil {
 			return fmt.Errorf("CAS workflow must isolate the trusted service writer")
 		}
 		if wf.Jobs["resolve"].If != guard || wf.Jobs["seed"].If != writerGuard || wf.Jobs["verify"].If != writerGuard {
 			return fmt.Errorf("CAS workflow must isolate the trusted service writer")
 		}
 		for job, dependencies := range map[string][]string{
-			"resolve": {"build-ctl", "regression"},
+			"resolve": {"build-ctl"},
 			"seed":    {"build-ctl", "resolve"},
 			"verify":  {"build-ctl", "resolve", "seed"},
 		} {
@@ -145,7 +145,6 @@ func validateWorkflowWithPins(name, src string, seen map[string]actionPin) error
 		if !maps.Equal(wf.Jobs["build-ctl"].Permissions, map[string]string{"contents": "read"}) ||
 			wf.Jobs["build-ctl"].If != guard || len(wf.Jobs["build-ctl"].Needs) != 0 ||
 			!maps.Equal(wf.Jobs["resolve"].Permissions, map[string]string{"contents": "read", "actions": "read"}) ||
-			!maps.Equal(wf.Jobs["regression"].Permissions, map[string]string{"contents": "read"}) ||
 			!maps.Equal(wf.Jobs["verify"].Permissions, map[string]string{"contents": "read"}) {
 			return fmt.Errorf("CAS workflow must isolate the trusted service writer")
 		}

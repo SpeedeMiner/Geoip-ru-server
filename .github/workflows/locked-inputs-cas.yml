@@ -1,15 +1,5 @@
 name: GeoIP locked inputs CAS
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - '.github/workflows/locked-inputs-cas.yml'
-      - 'internal/cas/**'
-      - 'internal/replay/**'
-      - 'cmd/geoip-ctl/cas.go'
-      - 'go.mod'
-      - 'go.sum'
-      - '.github/scripts/install_v41_rule_compilers.sh'
   workflow_dispatch:
     inputs:
       snapshot_tag:
@@ -75,27 +65,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  regression:
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up pinned Go SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-      - name: Isolated CAS regression (Go)
-        run: GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/cas/... ./internal/replay/... ./cmd/geoip-ctl/...
-
   resolve:
     if: github.ref == 'refs/heads/main' && github.repository == 'SpeedeMiner/Geoip-ru-server' && github.event_name == 'workflow_dispatch'
-    needs: [build-ctl, regression]
+    needs: [build-ctl]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

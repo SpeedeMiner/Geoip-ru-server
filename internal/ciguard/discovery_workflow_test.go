@@ -29,8 +29,9 @@ func TestQualityAuditPositiveDiscoveryBoundary(t *testing.T) {
 		!maps.Equal(discovery.Permissions, map[string]string{"contents": "read"}) {
 		t.Fatal("Discovery must be a read-only job depending only on the CLI build")
 	}
-	if !strings.Contains(qualityAudit, "cron: '55 5 * * *'") ||
-		!slices.Contains(wf.Triggers, "schedule") || !slices.Contains(wf.Triggers, "workflow_dispatch") {
+	if !strings.Contains(qualityAudit, "cron: '30 7 * * *'") ||
+		!slices.Contains(wf.Triggers, "schedule") || !slices.Contains(wf.Triggers, "workflow_dispatch") ||
+		!slices.Contains(wf.Triggers, "workflow_run") {
 		t.Fatal("quality audit trigger contract changed")
 	}
 	for name, job := range wf.Jobs {

@@ -1,4 +1,4 @@
-name: Nightly ipset fuzzing
+name: Weekly ipset fuzzing
 
 on:
   schedule:
@@ -16,7 +16,7 @@ on:
 
 concurrency:
   group: v42-fuzz-ipset-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
@@ -44,9 +44,9 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: v42-fuzz-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}
+          key: v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}
           restore-keys: |
-            v42-fuzz-go-${{ runner.os }}-${{ runner.arch }}-
+            v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Run all four internal/ipset fuzz targets
         shell: bash
