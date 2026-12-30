@@ -24,9 +24,16 @@ func TestV42MaintenanceCtlArtifactReuse(t *testing.T) {
 				t.Fatal(err)
 			}
 			build := wf.Jobs["build-ctl"]
-			if build == nil || len(build.Needs) != 0 || !maps.Equal(build.Permissions, map[string]string{"contents": "read"}) ||
+			wantPermissions := map[string]string{"contents": "read"}
+			if name == "v42-quality-audit" {
+				wantPermissions["actions"] = "read"
+			}
+			if build == nil || len(build.Needs) != 0 || !maps.Equal(build.Permissions, wantPermissions) ||
 				build.Outputs["artifact_id"] != "${{ steps.tool_upload.outputs.artifact-id }}" {
 				t.Fatal("missing read-only build job")
+			}
+			if name == "v42-quality-audit" && build.Outputs["should_run"] != "${{ steps.gate.outputs.should_run }}" {
+				t.Fatal("quality audit build job must expose the fallback schedule gate")
 			}
 			artifact := name + "-geoip-ctl-${{ github.run_id }}-${{ github.run_attempt }}"
 			uploads, builds := 0, 0
