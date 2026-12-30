@@ -100,6 +100,6 @@ jobs:
           elif [[ "${{ needs.fuzz.result }}" == failure ]]; then
             gh issue create --repo "$REPO" --title 'Weekly ipset fuzz regression' --body "$marker"$'\n\n'"$message"
           elif [[ "${{ needs.fuzz.result }}" == success && -n "$issue_number" ]]; then
-            gh issue comment "$issue_number" --repo "$REPO" --body "Weekly ipset fuzzing passed.\n\nRun: $RUN_URL"
+            gh issue comment "$issue_number" --repo "$REPO" --body "$(printf 'Weekly ipset fuzzing passed.\n\nRun: %s' "$RUN_URL")"
             gh issue close "$issue_number" --repo "$REPO"
           fi

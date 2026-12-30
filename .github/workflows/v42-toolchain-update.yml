@@ -184,22 +184,20 @@ jobs:
               gh issue create --repo "$REPO" --title 'Scheduled toolchain update failed' --body "$marker"$'\n\n'"$message"
             fi
           elif [[ "${{ needs.check-and-pr.result }}" == success && -n "$issue_number" ]]; then
-            gh issue comment "$issue_number" --repo "$REPO" --body "Scheduled pinned toolchain update passed.\n\nRun: $RUN_URL"
+            gh issue comment "$issue_number" --repo "$REPO" --body "$(printf 'Scheduled pinned toolchain update passed.\n\nRun: %s' "$RUN_URL")"
             gh issue close "$issue_number" --repo "$REPO"
           fi
           notice_marker='<!-- v42-toolchain-go-minor-notice -->'
           notice_number="$(gh issue list --repo "$REPO" --state open --search '"v42-toolchain-go-minor-notice" in:body' --json number --jq '.[0].number // empty')"
           if [[ "${{ needs.check-and-pr.result }}" == success && "${{ needs.check-and-pr.outputs.go_minor_skipped }}" == true ]]; then
-            notice="${notice_marker}
-
-A Go major/minor update was skipped by the pinned toolchain updater. Review the run for the detected versions: ${RUN_URL}"
+            notice="$(printf '%s\n\nA Go major/minor update was skipped by the pinned toolchain updater. Review the run for the detected versions: %s' "$notice_marker" "$RUN_URL")"
             if [[ -n "$notice_number" ]]; then
               gh issue comment "$notice_number" --repo "$REPO" --body "$notice"
             else
               gh issue create --repo "$REPO" --title 'Go major/minor update skipped' --body "$notice"
             fi
           elif [[ "${{ needs.check-and-pr.result }}" == success && -n "$notice_number" ]]; then
-            gh issue comment "$notice_number" --repo "$REPO" --body "The scheduled toolchain check no longer skips a Go major/minor update.\n\nRun: $RUN_URL"
+            gh issue comment "$notice_number" --repo "$REPO" --body "$(printf 'The scheduled toolchain check no longer skips a Go major/minor update.\n\nRun: %s' "$RUN_URL")"
             gh issue close "$notice_number" --repo "$REPO"
           fi
 
