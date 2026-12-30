@@ -927,7 +927,9 @@ func TestV42DailyMaintenanceDateGuardAndStateFallback(t *testing.T) {
 	persist := wf.Jobs["persist-managed-state"]
 	if persist == nil || !strings.Contains(persist.If, "needs.daily-maintenance.result == 'success'") ||
 		!strings.Contains(persist.If, "needs.asn-auto-admission.result != 'cancelled'") ||
-		strings.Contains(persist.If, "needs.asn-auto-admission.result == 'success'") {
+		strings.Contains(persist.If, "needs.asn-auto-admission.result == 'success'") ||
+		!strings.Contains(persist.If, "needs.publish-managed-pr.result == 'failure'") ||
+		!strings.Contains(persist.If, "needs.publish-admission-pr.result == 'failure'") {
 		t.Fatalf("persist-managed-state must run after daily maintenance when admission fails: %+v", persist)
 	}
 	fallbackDaily, fallbackManaged, admissionDownloads := false, false, 0
@@ -936,17 +938,19 @@ func TestV42DailyMaintenanceDateGuardAndStateFallback(t *testing.T) {
 			continue
 		}
 		if step.With["name"] == "v42-daily-maintenance-state-${{ github.run_id }}" {
-			fallbackDaily = strings.Contains(step.If, "needs.asn-auto-admission.result != 'success'") &&
-				strings.Contains(step.If, "needs.publish-managed-pr.outputs.state_updated != 'true'")
+			fallbackDaily = strings.Contains(step.If, "steps.download-managed-post.outcome == 'failure'")
 		}
 		if step.With["name"] == "v42-daily-maintenance-state-post-${{ github.run_id }}" {
-			fallbackManaged = strings.Contains(step.If, "needs.asn-auto-admission.result != 'success'") &&
-				strings.Contains(step.If, "needs.publish-managed-pr.outputs.state_updated == 'true'")
+			fallbackManaged = (strings.Contains(step.If, "needs.publish-managed-pr.result == 'success'") || strings.Contains(step.If, "needs.publish-managed-pr.result == 'failure'")) && step.ContinueErr
 		}
 		if strings.Contains(step.With["name"], "asn-auto-admission") {
 			admissionDownloads++
-			if !strings.Contains(step.If, "needs.asn-auto-admission.result == 'success'") {
-				t.Errorf("ASN download %q must only run after successful admission: %q", step.With["name"], step.If)
+			if strings.Contains(step.With["name"], "-post-") {
+				if !strings.Contains(step.If, "needs.publish-admission-pr.result == 'success'") || !strings.Contains(step.If, "needs.publish-admission-pr.result == 'failure'") || !step.ContinueErr || strings.Contains(step.If, "outputs.state_updated") {
+					t.Errorf("post-publish ASN download %q must be failure-safe and independent of job outputs: %q", step.With["name"], step.If)
+				}
+			} else if !strings.Contains(step.If, "needs.asn-auto-admission.result == 'success'") || !strings.Contains(step.If, "steps.download-admission-post.outcome == 'failure'") {
+				t.Errorf("ASN fallback download %q must cover a missing post-publish artifact after successful admission: %q", step.With["name"], step.If)
 			}
 		}
 	}
