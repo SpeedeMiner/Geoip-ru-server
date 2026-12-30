@@ -425,8 +425,8 @@ func TestManagedCorrectiveRemovalPublishAutoMerge(t *testing.T) {
 				policyAfter += "AS64500\tCORE_CORPORATE\tOther\tmanual row\n"
 			}
 			actions := []any{
-				map[string]any{"action_type": "REMOVE_STALE_RULE", "source": "findings", "target_file": companyPlanFile, "subject_asn": "AS64496", "reason": "Remove AS64496 due to OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP", "execution_status": "MANUAL_REVIEW"},
-				map[string]any{"action_type": "REMOVE_STALE_RULE", "source": "findings", "target_file": policyPlanFile, "subject_asn": "AS64496", "reason": "Remove policy AS64496 due to OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP", "execution_status": "MANUAL_REVIEW"},
+				map[string]any{"action_type": "REMOVE_STALE_RULE", "source": "findings", "target_file": companyPlanFile, "subject_asn": 64496, "reason": "Remove AS64496 due to OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP", "execution_status": "MANUAL_REVIEW"},
+				map[string]any{"action_type": "REMOVE_STALE_RULE", "source": "findings", "target_file": policyPlanFile, "subject_asn": 64496, "reason": "Remove policy AS64496 due to OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP", "execution_status": "MANUAL_REVIEW"},
 			}
 			plan := map[string]any{
 				"has_changes": true, "batch_id": "corrective-test", "base_sha": base,

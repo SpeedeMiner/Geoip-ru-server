@@ -1320,14 +1320,11 @@ func maintenanceCorrectiveRemovalsOnly(target, before, after string, actions []m
 		if actionTarget != name && !(name == filepath.Base(companyTXTPlanFile) && actionTarget == companyPlanFile) {
 			continue
 		}
-		asn := strings.TrimSpace(researchText(action["subject_asn"]))
-		if asn == "" {
+		asnNum, ok := planningASN(action["subject_asn"])
+		if !ok {
 			continue
 		}
-		if !strings.HasPrefix(asn, "AS") {
-			asn = "AS" + asn
-		}
-		allowed[asn] = true
+		allowed[fmt.Sprintf("AS%d", asnNum)] = true
 	}
 	if len(allowed) == 0 {
 		return false
