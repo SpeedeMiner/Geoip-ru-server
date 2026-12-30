@@ -94,22 +94,22 @@
   "last_healthy_release": {
     "expected_hashes": {
       "geoip_PRIVATE.srs": "b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4",
-      "geoip_RU.dat": "f778c7353ed11b342613c392ef7c89d1885335614e8db3ecd4a6383df35db360",
-      "geoip_RU.mrs": "b54b9beb4e1f8e4b50bd9fe878f9723261ab9b6c4b0d7c6b14a23fd785be7e58",
-      "geoip_RU.mrs.sha256sum": "9165057b10382dce6237288289e847e2effeb9a08e2986958a47ca4223875daf",
-      "geoip_RU.srs": "71b6587b2ecf76fb58cfe396cb5956645929d385c2a5c1ff10d18bc1ef0a24b0",
-      "geoip_RU.txt": "36f11aaea9c5a1e93832772126f17a818727c88cdf1060932d1941d8b276a926",
-      "geoip_RU.txt.sha256sum": "6caa66999ea8956418022f7658519ba3785d61c66c18d63c670ed4dadd816077",
-      "geoip_RU_v4.txt": "9cb08b6d23d3a4eaeb7942a2559fb62c0afaf08dec2af2033232ed04691afd3c",
-      "geoip_RU_v4.txt.sha256sum": "5fafa8a5739e787263000556ee07a3164c662af2766841909a382bdb58d9a66c",
+      "geoip_RU.dat": "e1eca211e385490eeaeb0c6c523c9e1c069c304af5b35d1304fe3223e4e5c8df",
+      "geoip_RU.mrs": "19d193ba2640c83c9d25675d34933ec30adf22f3b50a5b0b99b894c9f87020e1",
+      "geoip_RU.mrs.sha256sum": "ae464681fe869723f9b6a04dc0f5dc216c1a2a5eae031b4e1c67a1c70c331815",
+      "geoip_RU.srs": "548e800ba6215e2df24f6172f1e6b620ca67664839a79afdfc2abc82510e537a",
+      "geoip_RU.txt": "8f2c52de710123185c247fcb4826920bd468f48dcd2ecac22e1ddda335993027",
+      "geoip_RU.txt.sha256sum": "3c5a97e1b22647856144ea7b0da5de4fd7a9bbe099da9e788f15e505dac61e3b",
+      "geoip_RU_v4.txt": "3be69df5bd9ca5dd9df4d04fe757079d4a12433e4da7eba409d41e397450c24e",
+      "geoip_RU_v4.txt.sha256sum": "951ef9301e4f0a960d5744bff72599e8f81f82497f1466c83d4d829ff27b5b10",
       "geoip_RU_v6.txt": "d974d60bea49e7df616b8f3e155fe32ced0d5aa3fce2e79302f85310dd4ff43f",
       "geoip_RU_v6.txt.sha256sum": "644ee20255c6005c739ebcd6825166992de398bf3c48a749ba6dc8a4c68fd905"
     },
-    "generation": "f2feb44a9955b9f904c60114a40c0e4b3d513a51:f2543fa4d656a66a4a789721e57dc9f6707fdb11a9078420f7978044387d8a4e:52576283816:1:geoip-v41-snapshot-52576283816.1",
-    "snapshot_tag": "geoip-v41-snapshot-52576283816.1",
-    "verified_at": "2026-12-29T17:41:43Z"
+    "generation": "470e6606eb02ffc918136d57f1bc751c0eea9bc0:a90f8fbf7ee20499a7fbd34b894aba89aefd959d9a18584f42115c8f6422f3da:52698163220:1:geoip-v41-snapshot-52698163220.1",
+    "snapshot_tag": "geoip-v41-snapshot-52698163220.1",
+    "verified_at": "2026-12-30T06:58:35Z"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 32,
-  "updated_at": "2026-12-29T17:41:43Z"
+  "state_version": 33,
+  "updated_at": "2026-12-30T06:58:35Z"
 }
