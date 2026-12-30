@@ -116,3 +116,41 @@ func mustJSON(t *testing.T, value any) []byte {
 	}
 	return raw
 }
+
+func TestReviewAfterDateColumnsAbsoluteDataDirAndMissingColumn(t *testing.T) {
+	root := t.TempDir()
+	dataDir := filepath.Join(root, ".github", "data")
+	if err := os.MkdirAll(dataDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dataDir, "v41-static-overrides.tsv")
+	contents := "cidr\tasn\treason\tadded_date\treview_after\n192.0.2.0/24\tAS64500\tfixture\t2026-01-01\t2027-01-01\n"
+	if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("config", "user.name", "review-after-test")
+	git("config", "user.email", "review-after@example.invalid")
+	git("add", ".")
+	git("commit", "-qm", "baseline")
+	if err := os.WriteFile(path, []byte(strings.Replace(contents, "2027-01-01", "2027-04-01", 1)), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReviewAfterDateOnlyDiff(context.Background(), dataDir, "HEAD"); err != nil {
+		t.Fatalf("date-only change with absolute data dir rejected: %v", err)
+	}
+
+	if err := os.WriteFile(path, []byte("cidr\tasn\treason\tadded_date\n192.0.2.0/24\tAS64500\tfixture\t2026-01-01\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	columns := reviewAfterDateColumns(root, dataDir)
+	if _, ok := columns[filepath.ToSlash(filepath.Join(".github", "data", "v41-static-overrides.tsv"))]; ok {
+		t.Fatal("file with missing review_after column was included")
+	}
+}
