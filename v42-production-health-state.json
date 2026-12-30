@@ -15,7 +15,7 @@
     "recovery_run_id": 52739667213,
     "retry_count": 0,
     "status": "CDN_STALE",
-    "updated_at": "2026-12-30T11:24:12Z"
+    "updated_at": "2026-12-30T12:06:37Z"
   },
   "cdn_repair_generation": "7f1ecfb6d972c2ae1493273a9bdf9ec990237a1d:f20cfecd23613d2efdf6bb7097ef3ffb19c820f176591f55ab789f6bcb13ac4b:52738490301:1:geoip-v41-snapshot-52738490301.1",
   "cdn_repair_generation_count": 1,
@@ -127,6 +127,6 @@
     "verified_at": "2026-12-30T06:58:35Z"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 36,
-  "updated_at": "2026-12-30T11:24:12Z"
+  "state_version": 37,
+  "updated_at": "2026-12-30T12:06:37Z"
 }
