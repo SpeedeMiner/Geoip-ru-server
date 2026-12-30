@@ -108,6 +108,30 @@ func qualityRKNReviewFindings(report map[string]any) []QualityAlertFinding {
 	return []QualityAlertFinding{{Category: "RKN review", Detail: fmt.Sprintf("%d previously reviewed address(es) are absent from the valid RKN snapshot: %s", len(valid), strings.Join(valid, ", "))}}
 }
 
+func qualityReviewAfterManualFindings(report map[string]any) []QualityAlertFinding {
+	entries, ok := report["entries"].([]any)
+	if !ok {
+		return nil
+	}
+	var items []string
+	for _, raw := range entries {
+		entry, ok := raw.(map[string]any)
+		if !ok || healthString(entry, "status") != "NEEDS_MANUAL_REVIEW" {
+			continue
+		}
+		item := fmt.Sprintf("%s row %d", healthString(entry, "file"), healthInt64(entry["row"]))
+		if reason := healthString(entry, "reason"); reason != "" {
+			item += ": " + reason
+		}
+		items = append(items, item)
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	sort.Strings(items)
+	return []QualityAlertFinding{{Category: "Review-after manual review", Detail: strings.Join(items, "; ")}}
+}
+
 func qualityExpiringAcknowledgements(dataDir string, asOf time.Time, withinDays int) ([]QualityAlertFinding, error) {
 	auditDir := filepath.Join(".github", "audits")
 	if dataDir != "" {
@@ -860,6 +884,7 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("Review date verification unavailable: %v", err))
 		} else {
 			additionalFindings = append(additionalFindings, qualityRKNReviewFindings(reviewDates)...)
+			additionalFindings = append(additionalFindings, qualityReviewAfterManualFindings(reviewDates)...)
 		}
 	}
 	expiring, err := qualityExpiringAcknowledgements(opts.DataDir, time.Now().UTC(), 14)

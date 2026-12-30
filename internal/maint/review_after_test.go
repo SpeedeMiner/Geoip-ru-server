@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -204,6 +205,94 @@ func TestRunReviewAfterVerificationApplyRenewablesOnly(t *testing.T) {
 	}
 	if !strings.Contains(string(coverage), "2026-12-31\t2027-05-17") || !strings.Contains(string(coverage), "2027-02-16") {
 		t.Fatal("coverage candidate same-origin renewal/API failure behavior is incorrect")
+	}
+}
+
+func TestApplyReviewAfterReportUsesRecordedPlanAndRejectsStaleRows(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	reportPath := filepath.Join(t.TempDir(), "report.json")
+	writeReport := func(old, next string) {
+		t.Helper()
+		report := ReviewAfterReport{Entries: []ReviewAfterEntry{{File: "v41-reviewed-operator-prefixes.tsv", Row: 2, ReviewAfter: old, ProposedReviewAfter: next, Status: "RENEWABLE"}}}
+		raw, err := json.Marshal(report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(reportPath, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeReport("2027-02-11", "2027-05-12")
+	if _, err := ApplyReviewAfterReport(dir, reportPath); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "v41-reviewed-operator-prefixes.tsv"))
+	if err != nil || !strings.Contains(string(data), "2026-11-13\t2027-05-12") {
+		t.Fatalf("recorded date change not applied: %v\n%s", err, data)
+	}
+	writeReport("2027-02-11", "2027-06-01")
+	if _, err := ApplyReviewAfterReport(dir, reportPath); err == nil || !strings.Contains(err.Error(), "stale or invalid") {
+		t.Fatalf("stale report accepted: %v", err)
+	}
+}
+
+func TestReviewAfterClosedPRCooldown(t *testing.T) {
+	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	active, err := ReviewAfterClosedPRCooldown([]ClosedReviewAfterPR{{ClosedAt: now.Add(-23 * time.Hour).Format(time.RFC3339)}}, now)
+	if err != nil || !active {
+		t.Fatalf("recent unmerged PR cooldown active=%v err=%v", active, err)
+	}
+	active, err = ReviewAfterClosedPRCooldown([]ClosedReviewAfterPR{{ClosedAt: now.Add(-25 * time.Hour).Format(time.RFC3339)}}, now)
+	if err != nil || active {
+		t.Fatalf("expired cooldown active=%v err=%v", active, err)
+	}
+	active, err = ReviewAfterClosedPRCooldown([]ClosedReviewAfterPR{{ClosedAt: now.Add(-time.Hour).Format(time.RFC3339), MergedAt: now.Format(time.RFC3339)}}, now)
+	if err != nil || active {
+		t.Fatalf("merged PR activated cooldown=%v err=%v", active, err)
+	}
+}
+
+func TestReviewAfterDateOnlyDiff(t *testing.T) {
+	work := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", work}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	dataDir := filepath.Join(work, ".github", "data")
+	if err := os.MkdirAll(dataDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dataDir, "v41-static-overrides.tsv")
+	baseline := "cidr\tasn\treason\tadded_date\treview_after\n192.0.2.0/24\tAS64500\tfixture\t2026-01-01\t2027-01-01\n"
+	if err := os.WriteFile(path, []byte(baseline), 0600); err != nil {
+		t.Fatal(err)
+	}
+	git("config", "user.name", "review-after-test")
+	git("config", "user.email", "review-after@example.invalid")
+	git("add", ".")
+	git("commit", "-qm", "baseline")
+	previous, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(work); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(previous) })
+	if err := os.WriteFile(path, []byte(strings.Replace(baseline, "2027-01-01", "2027-04-01", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReviewAfterDateOnlyDiff(context.Background(), ".github/data", "HEAD"); err != nil {
+		t.Fatalf("date-only change rejected: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(baseline, "fixture", "changed", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReviewAfterDateOnlyDiff(context.Background(), ".github/data", "HEAD"); err == nil || !strings.Contains(err.Error(), "non-date") {
+		t.Fatalf("non-date field change accepted: %v", err)
 	}
 }
 

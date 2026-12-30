@@ -77,7 +77,7 @@ jobs:
 
   alert-fuzz-failure:
     needs: fuzz
-    if: failure() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: always() && !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -95,8 +95,11 @@ jobs:
           marker='<!-- v42-ipset-fuzz-alert -->'
           issue_number="$(gh issue list --repo "$REPO" --state open --search '"v42-ipset-fuzz-alert" in:body' --json number --jq '.[0].number // empty')"
           message="$(printf 'Weekly ipset fuzzing failed.\n\nRun: %s\n\nCounterexample artifact (when uploaded): %s' "$RUN_URL" "$ARTIFACT_URL")"
-          if [[ -n "$issue_number" ]]; then
+          if [[ "${{ needs.fuzz.result }}" == failure && -n "$issue_number" ]]; then
             gh issue comment "$issue_number" --repo "$REPO" --body "$message"
-          else
+          elif [[ "${{ needs.fuzz.result }}" == failure ]]; then
             gh issue create --repo "$REPO" --title 'Weekly ipset fuzz regression' --body "$marker"$'\n\n'"$message"
+          elif [[ "${{ needs.fuzz.result }}" == success && -n "$issue_number" ]]; then
+            gh issue comment "$issue_number" --repo "$REPO" --body "Weekly ipset fuzzing passed.\n\nRun: $RUN_URL"
+            gh issue close "$issue_number" --repo "$REPO"
           fi

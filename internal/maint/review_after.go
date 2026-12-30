@@ -67,6 +67,66 @@ type ReviewAfterReport struct {
 	ExpiringAcknowledgements []AcknowledgementExpiry `json:"expiring_acknowledgements,omitempty"`
 }
 
+// ApplyReviewAfterReport applies only renewable date changes from a previously
+// computed report. It performs no network requests and rejects stale row data.
+func ApplyReviewAfterReport(dataDir, reportPath string) (ReviewAfterReport, error) {
+	if dataDir == "" {
+		dataDir = ".github/data"
+	}
+	raw, err := os.ReadFile(reportPath)
+	if err != nil {
+		return ReviewAfterReport{}, err
+	}
+	var report ReviewAfterReport
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return report, fmt.Errorf("decode review-after report: %w", err)
+	}
+	type fieldSpec struct{ path, column string }
+	allowed := map[string]fieldSpec{}
+	for _, f := range reviewAfterFiles {
+		allowed[f.name] = fieldSpec{filepath.Join(dataDir, f.name), f.date}
+	}
+	allowed["v41-reviewed-rkn-ip-records.tsv"] = fieldSpec{filepath.Join(dataDir, "v41-reviewed-rkn-ip-records.tsv"), "CHECKED_ON"}
+	allowed["rpki-invalid-acknowledgements.tsv"] = fieldSpec{filepath.Join(filepath.Dir(dataDir), "audits", "rpki-invalid-acknowledgements.tsv"), "EXPIRES_ON"}
+	allowed["ru-blocked-fp-acknowledgements.tsv"] = fieldSpec{filepath.Join(filepath.Dir(dataDir), "audits", "ru-blocked-fp-acknowledgements.tsv"), "EXPIRES_ON"}
+	byFile := map[string][]ReviewAfterEntry{}
+	for _, entry := range report.Entries {
+		if entry.Status == "RENEWABLE" {
+			if _, ok := allowed[entry.File]; !ok {
+				return report, fmt.Errorf("unsupported renewable review-after file %q", entry.File)
+			}
+			byFile[entry.File] = append(byFile[entry.File], entry)
+		}
+	}
+	for name, entries := range byFile {
+		spec := allowed[name]
+		rows, header, err := readReviewAfterTSV(spec.path)
+		if err != nil {
+			return report, err
+		}
+		idx := reviewAfterHeaderIndex(header)
+		col, ok := idx[spec.column]
+		if !ok {
+			return report, fmt.Errorf("%s missing date column %s", name, spec.column)
+		}
+		seen := map[int]bool{}
+		for _, entry := range entries {
+			row := entry.Row - 2
+			oldDate, oldErr := time.Parse(time.DateOnly, entry.ReviewAfter)
+			newDate, newErr := time.Parse(time.DateOnly, entry.ProposedReviewAfter)
+			if row < 0 || row >= len(rows) || seen[row] || oldErr != nil || newErr != nil || newDate.Before(oldDate) || rows[row][col] != entry.ReviewAfter {
+				return report, fmt.Errorf("stale or invalid renewable row %s:%d", name, entry.Row)
+			}
+			seen[row] = true
+			rows[row][col] = entry.ProposedReviewAfter
+		}
+		if err := writeReviewAfterTSV(spec.path, header, rows); err != nil {
+			return report, err
+		}
+	}
+	return report, nil
+}
+
 // AcknowledgementExpiry identifies a read-only advisory acknowledgement deadline.
 type AcknowledgementExpiry struct {
 	File      string `json:"file"`

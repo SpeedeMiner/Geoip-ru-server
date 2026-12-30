@@ -231,38 +231,21 @@ func TestReviewAfterRenewalWorkflowIsBoundedAndSinglePR(t *testing.T) {
 			t.Fatalf("review-after publisher is missing guard %q: %s", guard, publish.If)
 		}
 	}
-	dryRun, apply, artifactDownload, ctlDownload := false, false, false, false
+	dryRun, publisherFound, artifactDownload, ctlDownload := false, false, false, false
 	for _, step := range daily.Steps {
 		if step.ID == "review_after" && strings.Contains(step.Run, "--dat") && strings.Contains(step.Run, "--within-days 14") && strings.Contains(step.Run, "--apply=false") {
 			dryRun = true
 		}
 	}
 	for _, step := range publish.Steps {
-		if strings.Contains(step.Run, "--apply=true") {
-			if !strings.Contains(step.Env["GH_TOKEN"], "secrets.AUTO_ADMISSION_TOKEN") {
-				t.Fatal("review-after PR operations must use AUTO_ADMISSION_TOKEN")
+		if strings.Contains(step.Run, "maint publish-review-after-pr") {
+			if !strings.Contains(step.Env["GH_TOKEN"], "secrets.AUTO_ADMISSION_TOKEN") || !strings.Contains(step.Run, "--report") {
+				t.Fatal("review-after publisher must use the authorized token and uploaded report")
 			}
-			if !strings.Contains(step.Run, `if [[ -z "$GH_TOKEN" ]]`) {
-				t.Fatal("review-after PR operations must fail closed when GH_TOKEN is empty")
+			if strings.Contains(step.Run, "check_date_only") || strings.Contains(step.Run, "gh pr create") {
+				t.Fatal("review-after PR logic must be implemented by geoip-ctl")
 			}
-		}
-		if strings.Contains(step.Run, "--apply=true") && strings.Contains(step.Run, "chore/v42-review-after-renewal") && strings.Contains(step.Run, "gh pr create") && strings.Contains(step.Run, "gh pr edit") {
-			apply = true
-		}
-		if strings.Contains(step.Run, "gh pr merge") {
-			run := step.Run
-			mergeAt := strings.Index(run, `gh pr merge --auto --squash "$pr_num"`)
-			gateAt := strings.Index(run, `if [[ "$manual_count" == "0" ]]`)
-			manualCountAt := strings.Index(run, `manual_count="$(jq -r '[.entries[] | select(.status == "NEEDS_MANUAL_REVIEW")] | length'`)
-			if mergeAt < 0 || gateAt < 0 || manualCountAt < 0 || manualCountAt > gateAt || gateAt > mergeAt {
-				t.Fatal("review-after auto-merge must be gated by zero NEEDS_MANUAL_REVIEW entries")
-			}
-			if strings.Contains(run, "--admin") {
-				t.Fatal("review-after auto-merge must never use --admin")
-			}
-			if !strings.Contains(run, `pr_num="$open_pr"`) || !strings.Contains(run, `pr_num="${created_pr##*/}"`) {
-				t.Fatal("review-after PR number must be captured on edit and create paths")
-			}
+			publisherFound = true
 		}
 		if strings.HasPrefix(step.Uses, "actions/download-artifact@") && step.With["name"] == "v42-review-after-${{ github.run_id }}" {
 			artifactDownload = true
@@ -271,8 +254,8 @@ func TestReviewAfterRenewalWorkflowIsBoundedAndSinglePR(t *testing.T) {
 			ctlDownload = true
 		}
 	}
-	if !dryRun || !apply || !artifactDownload || !ctlDownload {
-		t.Fatalf("workflow missing required dry-run/apply/artifact path: dry=%v apply=%v artifact=%v ctl=%v", dryRun, apply, artifactDownload, ctlDownload)
+	if !dryRun || !publisherFound || !artifactDownload || !ctlDownload {
+		t.Fatalf("workflow missing required dry-run/publish/artifact path: dry=%v publish=%v artifact=%v ctl=%v", dryRun, publisherFound, artifactDownload, ctlDownload)
 	}
 }
 

@@ -218,6 +218,21 @@ func TestQualityRKNReviewRequiresValidSnapshot(t *testing.T) {
 	}
 }
 
+func TestQualityReviewAfterManualReviewAlertResolves(t *testing.T) {
+	manual := qualityDoc(`{"entries":[{"file":"v41-reviewed-operator-prefixes.tsv","row":4,"status":"NEEDS_MANUAL_REVIEW","reason":"origin changed"}]}`)
+	findings := qualityReviewAfterManualFindings(manual)
+	if len(findings) != 1 || findings[0].Category != "Review-after manual review" || !strings.Contains(findings[0].Detail, "row 4: origin changed") {
+		t.Fatalf("manual review findings=%+v", findings)
+	}
+	clean := qualityDoc(`{"entries":[{"file":"v41-reviewed-operator-prefixes.tsv","row":4,"status":"RENEWABLE"}]}`)
+	if got := qualityReviewAfterManualFindings(clean); len(got) != 0 {
+		t.Fatalf("resolved manual review still alerts: %+v", got)
+	}
+	if got := qualityReviewAfterManualFindings(qualityDoc(`{"entries":[]}`)); len(got) != 0 {
+		t.Fatalf("empty report alerts: %+v", got)
+	}
+}
+
 func TestQualityPolicyLiteralQuotes(t *testing.T) {
 	dir := t.TempDir()
 	data := "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\r\n" +
