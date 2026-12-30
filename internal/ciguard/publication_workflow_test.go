@@ -133,13 +133,14 @@ func TestV41PullRequestsUseLintForRaceTests(t *testing.T) {
 		t.Fatal(err)
 	}
 	tests := wf.Jobs["tests"]
-	if tests == nil || !strings.Contains(tests.If, "github.event_name != 'pull_request'") {
-		t.Fatalf("v41 tests job must skip pull requests: %#v", tests)
+	if tests == nil || !strings.Contains(tests.If, "github.event_name != 'pull_request'") ||
+		!strings.Contains(tests.If, "github.event_name != 'schedule'") {
+		t.Fatalf("v41 tests job must skip pull requests and redundant schedules: %#v", tests)
 	}
 	build := wf.Jobs["build"]
 	if build == nil || !strings.Contains(build.Steps[0].Run, "TESTS_RESULT") ||
-		!strings.Contains(build.Steps[0].Run, "GITHUB_EVENT_NAME\" == pull_request && \"$TESTS_RESULT\" == skipped") {
-		t.Fatal("build must accept skipped tests only on pull requests")
+		!strings.Contains(build.Steps[0].Run, "GITHUB_EVENT_NAME\" == pull_request || \"$GITHUB_EVENT_NAME\" == schedule") {
+		t.Fatal("build must accept skipped tests only on pull requests and redundant schedules")
 	}
 	lintRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41-lint.yml"))
 	if err != nil {

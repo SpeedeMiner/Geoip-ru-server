@@ -39,27 +39,41 @@ func runReviewCommand(ctx context.Context, dir, name string, args ...string) err
 	return nil
 }
 
-func reviewAfterDateColumns(dataDir string) map[string]int {
+func reviewAfterDateColumns(repoRoot, dataDir string) map[string]int {
 	columns := map[string]int{}
+	addColumn := func(path, colName string, header []string) {
+		col, ok := reviewAfterHeaderIndex(header)[colName]
+		if !ok {
+			return
+		}
+		absPath, err := filepath.Abs(path)
+		if err != nil {
+			return
+		}
+		relPath, err := filepath.Rel(repoRoot, absPath)
+		if err == nil {
+			columns[filepath.ToSlash(relPath)] = col
+		}
+	}
 	for _, f := range reviewAfterFiles {
 		path := filepath.Join(dataDir, f.name)
 		rows, header, err := readReviewAfterTSV(path)
 		if err == nil && len(rows) >= 0 {
-			columns[path] = reviewAfterHeaderIndex(header)[f.date]
+			addColumn(path, f.date, header)
 		}
 	}
 	for name, column := range map[string]string{"v41-reviewed-rkn-ip-records.tsv": "CHECKED_ON"} {
 		path := filepath.Join(dataDir, name)
 		rows, header, err := readReviewAfterTSV(path)
 		if err == nil && len(rows) >= 0 {
-			columns[path] = reviewAfterHeaderIndex(header)[column]
+			addColumn(path, column, header)
 		}
 	}
 	for _, name := range []string{"rpki-invalid-acknowledgements.tsv", "ru-blocked-fp-acknowledgements.tsv"} {
 		path := filepath.Join(filepath.Dir(dataDir), "audits", name)
 		rows, header, err := readReviewAfterTSV(path)
 		if err == nil && len(rows) >= 0 {
-			columns[filepath.Join(".github", "audits", name)] = reviewAfterHeaderIndex(header)["EXPIRES_ON"]
+			addColumn(path, "EXPIRES_ON", header)
 		}
 	}
 	return columns
@@ -79,12 +93,12 @@ func ReviewAfterDateOnlyDiff(ctx context.Context, dataDir, baseRef string) error
 	if baseRef == "" {
 		baseRef = "origin/main"
 	}
-	columns := reviewAfterDateColumns(dataDir)
 	rootOut, err := commandOutput(ctx, dataDir, "git", "rev-parse", "--show-toplevel")
 	if err != nil {
 		return fmt.Errorf("find review-after repository root: %w: %s", err, rootOut)
 	}
 	root := strings.TrimSpace(string(rootOut))
+	columns := reviewAfterDateColumns(root, dataDir)
 	changedOut, err := commandOutput(ctx, root, "git", "diff", "--name-only", baseRef, "--")
 	if err != nil {
 		return fmt.Errorf("list review-after changes: %w: %s", err, changedOut)
@@ -214,8 +228,13 @@ func PublishReviewAfterPR(ctx context.Context, opts ReviewAfterPublishOptions) e
 	if err := runReviewCommand(ctx, ".", "git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"); err != nil {
 		return err
 	}
-	paths := make([]string, 0, len(reviewAfterDateColumns(opts.DataDir)))
-	for path := range reviewAfterDateColumns(opts.DataDir) {
+	rootOut, err := commandOutput(ctx, ".", "git", "rev-parse", "--show-toplevel")
+	if err != nil {
+		return fmt.Errorf("find review-after repository root: %w: %s", err, strings.TrimSpace(string(rootOut)))
+	}
+	dateColumns := reviewAfterDateColumns(strings.TrimSpace(string(rootOut)), opts.DataDir)
+	paths := make([]string, 0, len(dateColumns))
+	for path := range dateColumns {
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
