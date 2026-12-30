@@ -6,9 +6,9 @@ Inclusion policy: CORE_CORPORATE and LOCAL_CLOUD retain admission; ordinary SHAR
 Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.
 Per-ASN evidence and prefix counts: geoip_RU_company_asn_manifest.tsv
 
-Generated UTC: 2026-12-29T00:00:00Z
+Generated UTC: 2026-12-30T00:00:00Z
 ipverse aggregated.json files: 97772
-RIR delegated-stats registered RU ASNs: 5798
+RIR delegated-stats registered RU ASNs: 5796
 RIR delegated-stats registered BY/KZ ASNs: 391
 Curated Russian-company ASN allowlist entries: 294
 Selected RIR-RU/BY/KZ or company ASNs with ipverse BGP data: 5357
