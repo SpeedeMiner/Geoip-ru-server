@@ -134,5 +134,3 @@ The daily [Production Health Monitor](../.github/workflows/v42-production-health
 
 - If origin (`release`, GitHub Release, and rolling assets) is healthy and within the 30-hour age window, but `cdn` or `cdn.jsdelivr.net/@cdn` is stale (`CDN_STALE`), the monitor dispatches at most **one** bounded run of `geoip-v41.yml` per incident through its `repair-generation` job, passing `repair_identity` and `repair_nonce` (`cdn_repair_count < 1`, skipped if a build is already in progress), followed by `--readback` verification.
 - If the repair budget is exhausted, or if origin/manifest/hashes disagree (`DELIVERY_MISMATCH`, `SOURCE_UNAVAILABLE`, `POLICY_VIOLATION`), automated repair stops and opens or updates a single deduplicated issue labeled `production-health` (automatically closed once health returns to `HEALTHY`).
-
-[Cutover runbook](archive/v41/cdn/V41_CDN_CUTOVER_RUNBOOK.md) · [Publication journal](archive/v41/cdn/V41_CDN_PUBLICATION_JOURNAL_20261115.md).
