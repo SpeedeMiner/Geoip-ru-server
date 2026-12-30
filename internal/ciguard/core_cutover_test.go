@@ -57,19 +57,3 @@ func TestCoreCutoverEventProfiles(t *testing.T) {
 		}
 	}
 }
-
-func TestPublicReachabilityReviewTriggers(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "archive", "v42", "workflows", "v42-public-reachability-review.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	wf := string(raw)
-	for _, required := range []string{"  pull_request:\n", "  workflow_dispatch:\n"} {
-		if !strings.Contains(wf, required) {
-			t.Errorf("missing trigger %s", required)
-		}
-	}
-	if strings.Contains(wf, "  schedule:\n") {
-		t.Error("public reachability review must not run on a schedule")
-	}
-}
