@@ -335,7 +335,11 @@ jobs:
           fi
           require_success assemble "$ASSEMBLE_RESULT"
           require_success candidate "$CANDIDATE_RESULT"
-          require_success tests "$TESTS_RESULT"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$TESTS_RESULT" == skipped ]]; then
+            echo 'PR race tests are covered by the required geoip-v41-lint check'
+          else
+            require_success tests "$TESTS_RESULT"
+          fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             require_success pr-baseline "$BASELINE_RESULT"
             require_success pr-evidence "$EVIDENCE_RESULT"
@@ -345,7 +349,7 @@ jobs:
   tests:
     timeout-minutes: 35
     needs: changes
-    if: ${{ needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true') && (github.event_name != 'pull_request' || needs.changes.outputs.relevant == 'true') }}
+    if: ${{ github.event_name != 'pull_request' && needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

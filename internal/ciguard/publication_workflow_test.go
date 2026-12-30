@@ -122,6 +122,39 @@ func TestPublishStepOrderingAndAggregateGates(t *testing.T) {
 	}
 }
 
+func TestV41PullRequestsUseLintForRaceTests(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, err := ParseWorkflow("geoip-v41.yml", string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := wf.Jobs["tests"]
+	if tests == nil || !strings.Contains(tests.If, "github.event_name != 'pull_request'") {
+		t.Fatalf("v41 tests job must skip pull requests: %#v", tests)
+	}
+	build := wf.Jobs["build"]
+	if build == nil || !strings.Contains(build.Steps[0].Run, "TESTS_RESULT") ||
+		!strings.Contains(build.Steps[0].Run, "GITHUB_EVENT_NAME\" == pull_request && \"$TESTS_RESULT\" == skipped") {
+		t.Fatal("build must accept skipped tests only on pull requests")
+	}
+	lintRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41-lint.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseWorkflow("geoip-v41-lint.yml", string(lintRaw)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(lintRaw), "go test -mod=readonly -race -count=1 ./internal/... ./cmd/...") ||
+		!strings.Contains(string(lintRaw), "BASE_SHA...HEAD") ||
+		!strings.Contains(string(lintRaw), "go_changed == 'true'") {
+		t.Fatal("required lint job must scope the full race suite to Go changes")
+	}
+}
+
 func TestV41PushPathFilterAndProductionJobGates(t *testing.T) {
 	root := repoRoot(t)
 	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41.yml"))

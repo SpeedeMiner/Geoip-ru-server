@@ -36,7 +36,6 @@ var (
 		"geoip-v41.yml/dispatch-cas":                       {"actions": "write"},
 		"geoip-v41.yml/dispatch-health":                    {"actions": "write"},
 		"geoip-v41.yml/repair-generation":                  {"contents": "write", "actions": "read"},
-		"geoip-v41-cdn-repair.yml/repair":                  {"contents": "write"},
 		"v42-daily-maintenance.yml/persist-managed-state":  {"contents": "write"},
 		"v42-production-health.yml/recover-health":         {"contents": "read", "actions": "write"},
 		"v42-production-health.yml/alert-health":           {"contents": "read", "issues": "write"},
@@ -477,31 +476,12 @@ func TestCDNWorkflowsOrderingAndReleaseNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "geoip-v41-cdn-repair.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	prod, err := ParseWorkflow("geoip-v41.yml", string(prodRaw))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := ParseWorkflow("geoip-v41-cdn-repair.yml", string(repRaw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rep.Concurrency["group"] != prod.Concurrency["group"] ||
-		rep.Concurrency["queue"] != "max" ||
-		rep.Concurrency["cancel-in-progress"] != false {
-		t.Fatalf("CDN repair and production must share a non-replacing queue: prod=%v rep=%v", prod.Concurrency, rep.Concurrency)
-	}
-	if len(rep.Triggers) != 1 || rep.Triggers[0] != "workflow_dispatch" || len(rep.Jobs) != 1 {
-		t.Fatalf("CDN repair must be a manual-only job: triggers=%v jobs=%d", rep.Triggers, len(rep.Jobs))
-	}
-	rJob := rep.Jobs["repair"]
-	if rJob == nil || rJob.If != "github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'" ||
-		!maps.Equal(rJob.Permissions, map[string]string{"contents": "write"}) ||
-		!maps.Equal(rep.Permissions, map[string]string{"contents": "read"}) {
-		t.Fatal("CDN repair write permissions are not limited to the main job")
+	if prod.Jobs["repair-generation"] == nil {
+		t.Fatal("production workflow must retain its guarded CDN repair-generation job")
 	}
 	pub := prod.Jobs["publish"]
 	shipIdx, cdnIdx := -1, -1
@@ -589,7 +569,7 @@ func TestManagedWriterBoundaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !maps.Equal(qwf.Jobs["quality-audit"].Permissions, map[string]string{"contents": "read"}) ||
+	if !maps.Equal(qwf.Jobs["quality-audit"].Permissions, map[string]string{"contents": "read", "actions": "read"}) ||
 		!maps.Equal(qwf.Jobs["persist-quality-state"].Permissions, map[string]string{"contents": "write"}) {
 		t.Fatal("v42-quality-audit.yml writer boundary mismatch")
 	}

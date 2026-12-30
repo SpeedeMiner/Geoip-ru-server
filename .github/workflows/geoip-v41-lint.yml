@@ -14,6 +14,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+      - name: Determine Go test scope
+        id: scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          changed="$(git diff --name-only "$BASE_SHA...HEAD")"
+          go_changed=false
+          github_changed=false
+          while IFS= read -r path; do
+            case "$path" in
+              *.go|go.mod|go.sum|.github/scripts/install_v41_rule_compilers.sh) go_changed=true ;;
+            esac
+            case "$path" in
+              .github/*) github_changed=true ;;
+            esac
+          done <<< "$changed"
+          echo "go_changed=$go_changed" >> "$GITHUB_OUTPUT"
+          echo "github_changed=$github_changed" >> "$GITHUB_OUTPUT"
       - name: Setup Go
         shell: bash
         run: |
@@ -43,7 +63,7 @@ jobs:
           go version
           shellcheck --version
 
-      - name: Run root Go internal/cmd race tests and vet
+      - name: Run formatting, module verification, and vet
         shell: bash
         run: |
           set -euo pipefail
@@ -55,4 +75,13 @@ jobs:
           fi
           GOTOOLCHAIN=local go mod verify
           GOTOOLCHAIN=local go vet ./...
-          GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/... ./cmd/...
+
+      - name: Run ciguard tests for GitHub changes
+        if: steps.scope.outputs.github_changed == 'true'
+        shell: bash
+        run: GOTOOLCHAIN=local go test ./internal/ciguard/...
+
+      - name: Run root Go internal/cmd race tests
+        if: steps.scope.outputs.go_changed == 'true'
+        shell: bash
+        run: GOTOOLCHAIN=local go test -mod=readonly -race -count=1 ./internal/... ./cmd/...

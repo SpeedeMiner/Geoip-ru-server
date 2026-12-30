@@ -46,7 +46,6 @@ flowchart TD
 | Daily Due Maintenance and ASN Admission | [`v42-daily-maintenance.yml`](../.github/workflows/v42-daily-maintenance.yml) | Ежедневно `5 5 * * *` (05:05 UTC), `workflow_dispatch` | Один build и preflight; reconcile PR (`auto/v42-asn-admission`, `auto/v42-maintenance-actions`), due-recheck findings (`--due-recheck`), due-review 10 реестров (`--due-only`), ASN discovery/research and admission planning, serialized managed PR publication |
 | Daily Quality & ASN Audit | [`v42-quality-audit.yml`](../.github/workflows/v42-quality-audit.yml) | Ежедневно `55 5 * * *` (05:55 UTC), `workflow_dispatch` | Мониторинг 288 ASN (282 корпоративных + 6 overlay), discovery по ORG/MNT, DNS/BGP Recall & Precision (135 доменов из [реестра](../.github/data/v42-dns-audit-domains.tsv)), полный review schedule, запись в `v42-maintenance-state`; запуск после due maintenance |
 | Nightly ipset fuzzing | [`v42-fuzz-ipset.yml`](../.github/workflows/v42-fuzz-ipset.yml) | Ежедневно `37 3 * * *` (03:37 UTC), `workflow_dispatch` | Fuzz-проверки операций и алгебры IPv4/IPv6 в `internal/ipset` |
-| Client CDN Repair | [`geoip-v41-cdn-repair.yml`](../.github/workflows/geoip-v41-cdn-repair.yml) | `workflow_dispatch` only | Ремонт ветки `cdn` по проверенному `release` (очередь `geoip-direct-ru-by-kz-v41-*`), с чтением readback |
 | Обязательные PR-проверки | `geoip-v41.yml`, `geoip-v41-lint.yml` | `pull_request` (`main`) | Контексты branch protection: `build`, `lint`, `publish-preflight` (`strict: true`, `enforce_admins: true`, `allow_auto_merge: true`); CDN ASN evidence workflow архивирован |
 
 ### Контролируемый импорт внешних ASN (PR #221)
@@ -152,7 +151,7 @@ stateDiagram-v2
 
 | Условие | Действие и лимит | Условие остановки / эскалация |
 | --- | --- | --- |
-| `CDN_STALE` (origin здоров, `cdn` или jsDelivr устарел) | Максимум **1** автоматический dispatch `geoip-v41.yml` (`repair-generation` с `repair_identity` и `repair_nonce`) + обязательный `--readback`; `geoip-v41-cdn-repair.yml` доступен только как ручной аварийный fallback через `workflow_dispatch` | Если `cdn_repair_count >= 1` или идёт активная сборка -> остановка (`NONE`), `notify_owner=true`, issue с меткой `production-health` |
+| `CDN_STALE` (origin здоров, `cdn` или jsDelivr устарел) | Максимум **1** автоматический dispatch `geoip-v41.yml` (`repair-generation` с `repair_identity` и `repair_nonce`) + обязательный `--readback` | Если `cdn_repair_count >= 1` или идёт активная сборка -> остановка (`NONE`), `notify_owner=true`, issue с меткой `production-health` |
 | Подтверждённый временный сбой сборки (`NETWORK_TIMEOUT`, `UPSTREAM_HTTP_TRANSIENT`, `UPSTREAM_TEMPORARY_UNAVAILABLE`) | Максимум **1** повтор `geoip-v41.yml` (`RETRY_PENDING` -> `RETRY_BUILD`) | Если `retry_count >= 1` или идёт активный run -> `BUILD_FAILED`, `NONE`, `notify_owner=true` |
 | `POLICY_VIOLATION`, `AUTHORIZATION_ERROR`, `PUBLISH_FAILED`, `UNKNOWN_FAILURE` | **Никаких** автоматических повторов и обходов (`recovery_action=NONE`) | Немедленное уведомление владельца (1 дедуплицированное issue с меткой `production-health`, закрывается автоматически при возврате `HEALTHY`) |
 
