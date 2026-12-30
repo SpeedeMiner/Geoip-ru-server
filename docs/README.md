@@ -18,7 +18,6 @@
 - [Production workflow](../.github/workflows/geoip-v41.yml) — ежедневная сборка и публикация (`V42_PIPELINE_MODE=v42`).
 - [Усиление целостности релиза](V41_RELEASE_HARDENING.md) — проверка источников, пороги публикации и инварианты релиза.
 - [Наблюдаемость и диагностика PR](V41_OBSERVABILITY_REVIEW.md) — диагностические отчёты на pull request.
-- [Точечная проверка доступности через RU VPN](../.github/reachability/EXACT_PROBE.md) — ручной изолированный probe-workflow для 1–6 IPv4.
 
 ## 4. Quality Audit и автономное сопровождение
 

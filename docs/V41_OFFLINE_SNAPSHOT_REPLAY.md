@@ -83,7 +83,7 @@ original UTC date for the RIR reference checks. This tool does not run the
 historical source or binaries itself. For the published example the date
 was 2026-11-15. See the
 [historical build workflow](https://github.com/SpeedeMiner/Geoip-ru-server/blob/c0d2a01ba1fb5f5c0e48965d614945348083a900/.github/workflows/geoip-v41.yml)
-and the [reconstruction procedure](https://github.com/SpeedeMiner/Geoip-ru-server/blob/bfc1e1608b48235f9b8ab776eb02030329d39963/docs/V41_PUBLIC_SNAPSHOT_RECONSTRUCTION_20261116.md).
+and follow the input restoration and local replay procedure described in this document.
 
 ```bash
 geoip-ctl restore-snapshot \
