@@ -9,7 +9,7 @@
 | Файл | GitHub Release | jsDelivr |
 | --- | --- | --- |
 | `geoip_RU.mrs` | [MRS](https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU.mrs) | [MRS](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.mrs) |
-| `geoip_RU.mrs.sha256sum` | [SHA-256](https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU.mrs.sha256sum) | [SHA-256](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.mrs.sha256sum) |
+| `geoip_RU.mrs.sha256sum` | [SHA-256](https://github.com/SpeedeMiner/Geoip-ru-server/releases/download/latest-geoip-client-v41/geoip_RU.mrs.sha256sum) | — |
 
 Для подключения см. [пример mihomo в README](../README.md#4-порядок-правил-в-xray-sing-box-и-mihomo).
 Правило `GEOIP,PRIVATE,DIRECT,no-resolve` использует `PRIVATE` из штатного

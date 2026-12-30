@@ -106,7 +106,7 @@ if readback pinned; then
     status="public_unconfirmed"
   fi
   IFS= read -r purge < "$tmp/purge-status"
-  case "$purge" in skipped|confirmed|'not confirmed') ;; *) exit 1 ;; esac
+  case "$purge" in skipped|confirmed|'not confirmed'|throttled) ;; *) exit 1 ;; esac
 fi
 
 case "$status" in

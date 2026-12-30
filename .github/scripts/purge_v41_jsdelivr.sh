@@ -4,8 +4,7 @@ set -euo pipefail
 [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
 source "$(dirname "${BASH_SOURCE[0]}")/v41_cdn_files.sh"
 
-# CDN cache refresh is best effort. Check each response for the requested
-# path, and report partial failure only after all compatibility URLs were tried.
+# CDN cache refresh is best effort. Stop immediately when jsDelivr throttles.
 purge_jsdelivr() {
   local path="$1"
   local key="/gh/${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY (owner/repo)}@cdn/${path}"
@@ -20,6 +19,10 @@ purge_jsdelivr() {
         (.paths[$key].providers | type == "object" and length > 0 and all(.[]; . == true))
       ' >/dev/null <<< "$response"; then
         break
+      fi
+      if jq -e --arg key "$key" '.paths[$key].throttled == true' >/dev/null <<< "$response"; then
+        printf '::warning::jsDelivr purge throttled for %s; stopping purge requests for this run\n' "$path"
+        return 3
       fi
       printf '::warning::jsDelivr did not confirm purge for %s (attempt %s)\n' "$path" "$attempt"
     else
@@ -66,7 +69,15 @@ for path in "${selected[@]}"; do
   if purge_jsdelivr "$path"; then
     success=$((success + 1))
   else
+    code=$?
     failed+=("$path")
+    if (( code == 3 )); then
+      for remaining in "${selected[@]}"; do
+        [[ "$remaining" == "$path" ]] && seen=1
+        if [[ "${seen:-0}" == 1 && "$remaining" != "$path" ]]; then failed+=("$remaining"); fi
+      done
+      break
+    fi
   fi
 done
 
@@ -81,5 +92,6 @@ if (( ${#failed[@]} )); then
   done
   report ""
   report "Use the run-specific GitHub Release and its SHA-256 sidecars if a rolling CDN URL is stale."
+  [[ "${code:-1}" != 3 ]] || exit 3
   exit 1
 fi

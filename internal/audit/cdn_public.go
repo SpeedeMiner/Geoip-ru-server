@@ -21,9 +21,7 @@ import (
 
 const (
 	CDNRUMRS          = "geoip_RU.mrs"
-	CDNMRSSidecar     = "geoip_RU.mrs.sha256sum"
 	CDNRUTxt          = "geoip_RU.txt"
-	CDNRUTxtSidecar   = "geoip_RU.txt.sha256sum"
 	CDNSnapshotMarker = "geoip_RU_ipverse_snapshot_tag.txt"
 	CDNManifestName   = "geoip_RU_v41_manifest.json"
 	CDNAssetSize      = 8 * 1024 * 1024
@@ -32,7 +30,7 @@ const (
 
 var (
 	CDNBinaries  = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt", "geoip_RU_v4.txt", "geoip_RU_v6.txt"}
-	CDNFiles     = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", CDNRUTxt, CDNRUTxtSidecar, "geoip_RU_v4.txt", "geoip_RU_v6.txt"}
+	CDNFiles     = []string{"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", CDNRUTxt, "geoip_RU_v4.txt", "geoip_RU_v6.txt"}
 	CDNCanonical = []string{"cdn.jsdelivr.net"}
 	CDNEdges     = []string{"cdn.jsdelivr.net", "fastly.jsdelivr.net", "gcore.jsdelivr.net"}
 
@@ -289,18 +287,6 @@ func ValidateReleaseLinks(content, repo string) error {
 	return nil
 }
 
-func verifyClientSidecars(inv map[string]CDNInventoryItem) error {
-	for _, pair := range [][2]string{{CDNRUMRS, CDNMRSSidecar}, {CDNRUTxt, CDNRUTxtSidecar}} {
-		asset := inv[pair[0]]
-		expected := []byte(fmt.Sprintf("%s  %s\n", hex.EncodeToString(asset.Digest[:]), pair[0]))
-		want := CDNInventoryItem{Size: len(expected), Digest: sha256.Sum256(expected)}
-		if inv[pair[1]] != want {
-			return fmt.Errorf("CDN sidecar does not match %s", pair[0])
-		}
-	}
-	return nil
-}
-
 type cdnDownloadSource struct {
 	base string
 	desc string
@@ -338,13 +324,6 @@ func verifyCDNReleaseAssets(repo, release string, sources []cdnDownloadSource, e
 				return
 			}
 			expectedSC := []byte(fmt.Sprintf("%s  %s\n", hex.EncodeToString(sum[:]), name))
-			if expect != nil && name == CDNRUMRS {
-				wantSC := CDNInventoryItem{Size: len(expectedSC), Digest: sha256.Sum256(expectedSC)}
-				if wantSC != expect[CDNMRSSidecar] {
-					setErr(fmt.Errorf("promoted release checksum differs from CDN: %s", name))
-					return
-				}
-			}
 			scData, err := fetch(releaseBase+"/"+name+".sha256sum", 512)
 			if err != nil || !bytes.Equal(scData, expectedSC) {
 				setErr(fmt.Errorf("promoted release checksum differs: %s", name))
@@ -498,9 +477,6 @@ func AuditCDN(repo, commit string, hosts []string, releaseCommit, versionedTag s
 		if flat[k] != v {
 			return nil, fmt.Errorf("tree and flat jsDelivr inventories disagree")
 		}
-	}
-	if err := verifyClientSidecars(tree); err != nil {
-		return nil, err
 	}
 	if verifyGitTree {
 		if err := VerifyCDNGitTree(repo, commit, tree, fetch); err != nil {
@@ -686,9 +662,6 @@ func DiagnoseCDNPlanes(repo, commit string, hosts []string, releaseCommit, versi
 				return nil, fmt.Errorf("pinned GitHub Raw bytes do not match Git blob: %s", name)
 			}
 			ref[name] = CDNInventoryItem{Size: len(data), Digest: sha256.Sum256(data)}
-		}
-		if err := verifyClientSidecars(ref); err != nil {
-			return nil, err
 		}
 		return ref, nil
 	}

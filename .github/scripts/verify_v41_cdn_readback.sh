@@ -49,29 +49,48 @@ sleep_for() {
   "${V41_CDN_SLEEP_CMD:-sleep}" "$1"
 }
 
+purge_rounds=0
+purge_stopped=0
+purge_targets() {
+  local status=0
+  (( purge_stopped )) && return 3
+  (( purge_rounds < 2 )) || return 1
+  purge_rounds=$((purge_rounds + 1))
+  if bash "$(dirname "${BASH_SOURCE[0]}")/purge_v41_jsdelivr.sh" --selected "${targets[@]}"; then
+    return 0
+  else
+    status=$?
+  fi
+  if (( status == 3 )); then purge_stopped=1; fi
+  return "$status"
+}
+
 # One shared retry schedule per phase. Successfully verified files leave the
 # pending queue immediately. Targeted delivery uses the first failure set.
 verify_pending() {
   local base="$1" phase="$2" delay file retry=0
   shift 2
-  local next=() should_purge
+  local next=() should_purge status
   for delay in "$@"; do
     # A stale HTTP 200 can poison the public edge cache. Purge only the files
     # that returned mismatched bytes before asking the alias again.
     should_purge=0
-    if (( retry )); then should_purge=1; else
-      for file in "${pending[@]}"; do
-        if [[ "${last_kind[$file]:-}" == mismatch ]]; then should_purge=1; break; fi
-      done
-    fi
+    # retry==0 always performs a read-back first. This avoids acting on a
+    # mismatch recorded before the caller's just-completed purge.
+    if (( retry )) && (( ! purge_stopped )) && (( purge_rounds < 2 )); then should_purge=1; fi
     if (( should_purge )); then
       targets=()
       for file in "${pending[@]}"; do
         [[ "${last_kind[$file]:-}" == mismatch ]] && targets+=("$file")
       done
       if (( ${#targets[@]} )); then
-        bash "$(dirname "${BASH_SOURCE[0]}")/purge_v41_jsdelivr.sh" --selected "${targets[@]}" || \
+        if purge_targets; then
+          :
+        else
+          status=$?
+          (( status == 3 )) && purge_stopped=1
           echo "::warning::jsDelivr mismatch re-purge not confirmed"
+        fi
       fi
     fi
     if (( delay )); then sleep_for "$delay"; fi
@@ -131,15 +150,16 @@ if [[ "$mode" == public-targeted ]]; then
       done
     fi
   done
-  purge_targets() {
-    if bash "$(dirname "${BASH_SOURCE[0]}")/purge_v41_jsdelivr.sh" --selected "${targets[@]}"; then
+  do_targeted_purge() {
+    if purge_targets; then
       printf 'confirmed\n' > "$purge_status"
     else
-      printf 'not confirmed\n' > "$purge_status"
+      local status=$?
+      if (( status == 3 )); then printf 'throttled\n' > "$purge_status"; else printf 'not confirmed\n' > "$purge_status"; fi
       echo "::warning::jsDelivr targeted purge not confirmed"
     fi
   }
-  if (( ${#targets[@]} )); then purge_targets; fi
+  if (( ${#targets[@]} )); then do_targeted_purge; fi
   if verify_pending "$cdn" public 5 15; then exit 0; fi
   for _ in 1 2; do
     targets=()
@@ -153,7 +173,8 @@ if [[ "$mode" == public-targeted ]]; then
       fi
     done
     if (( ${#targets[@]} == 0 )); then break; fi
-    purge_targets
+    (( purge_rounds < 2 )) && (( ! purge_stopped )) || break
+    do_targeted_purge
     if verify_pending "$cdn" public 5 15; then exit 0; fi
   done
   delays=(30 60 120)
