@@ -30,20 +30,21 @@ var (
 	}
 
 	writeScopes = map[string]map[string]string{
-		"v42-dependabot-automerge.yml/automerge":          {"contents": "write", "pull-requests": "write"},
-		"locked-inputs-cas.yml/seed":                      {"contents": "write"},
-		"geoip-v41.yml/publish":                           {"contents": "write", "actions": "read"},
-		"geoip-v41.yml/dispatch-cas":                      {"actions": "write"},
-		"geoip-v41.yml/dispatch-health":                   {"actions": "write"},
-		"geoip-v41.yml/repair-generation":                 {"contents": "write", "actions": "read"},
-		"geoip-v41-cdn-repair.yml/repair":                 {"contents": "write"},
-		"v42-daily-maintenance.yml/persist-managed-state": {"contents": "write"},
-		"v42-production-health.yml/recover-health":        {"contents": "read", "actions": "write"},
-		"v42-production-health.yml/alert-health":          {"contents": "read", "issues": "write"},
-		"v42-production-health.yml/persist-health-state":  {"contents": "write"},
-		"v42-quality-audit.yml/persist-quality-state":     {"contents": "write"},
-		"v42-quality-audit.yml/alert-quality":             {"contents": "read", "issues": "write"},
-		"v42-fuzz-ipset.yml/alert-fuzz-failure":           {"contents": "read", "issues": "write"},
+		"v42-dependabot-automerge.yml/automerge":           {"contents": "write", "pull-requests": "write"},
+		"locked-inputs-cas.yml/seed":                       {"contents": "write"},
+		"geoip-v41.yml/publish":                            {"contents": "write", "actions": "read"},
+		"geoip-v41.yml/dispatch-cas":                       {"actions": "write"},
+		"geoip-v41.yml/dispatch-health":                    {"actions": "write"},
+		"geoip-v41.yml/repair-generation":                  {"contents": "write", "actions": "read"},
+		"geoip-v41-cdn-repair.yml/repair":                  {"contents": "write"},
+		"v42-daily-maintenance.yml/persist-managed-state":  {"contents": "write"},
+		"v42-production-health.yml/recover-health":         {"contents": "read", "actions": "write"},
+		"v42-production-health.yml/alert-health":           {"contents": "read", "issues": "write"},
+		"v42-production-health.yml/persist-health-state":   {"contents": "write"},
+		"v42-quality-audit.yml/persist-quality-state":      {"contents": "write"},
+		"v42-quality-audit.yml/alert-quality":              {"contents": "read", "issues": "write"},
+		"v42-fuzz-ipset.yml/alert-fuzz-failure":            {"contents": "read", "issues": "write"},
+		"v42-toolchain-update.yml/alert-toolchain-failure": {"contents": "read", "issues": "write"},
 	}
 
 	sha1HexRe        = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -797,12 +798,19 @@ func TestV42ToolchainUpdateWorkflowBoundary(t *testing.T) {
 		!maps.Equal(wf.Jobs["check-and-pr"].Permissions, map[string]string{"contents": "read"}) {
 		t.Fatalf("unexpected toolchain updater boundary: triggers=%v concurrency=%v job=%+v", wf.Triggers, wf.Concurrency, wf.Jobs["check-and-pr"])
 	}
+	alert := wf.Jobs["alert-toolchain-failure"]
+	if alert == nil || !slices.Equal(alert.Needs, []string{"check-and-pr"}) ||
+		alert.If != "failure() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'" ||
+		!maps.Equal(alert.Permissions, map[string]string{"contents": "read", "issues": "write"}) {
+		t.Fatalf("unexpected toolchain failure alert boundary: %+v", alert)
+	}
 	for _, want := range []string{
 		"cron: '15 2 1 * *'", "workflow_dispatch:", "dry_run:",
 		"concurrency:", "group: v42-toolchain-update", "cancel-in-progress: false",
 		"if: github.ref == 'refs/heads/main'", "AUTO_ADMISSION_TOKEN",
 		"sha256sum --check --status", "chore/v42-toolchain-update",
 		"gh pr merge --repo \"$REPOSITORY\" \"$pr\" --auto --squash",
+		"<!-- v42-toolchain-update-alert -->", "Skipped Go major/minor update: $old -> $version",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("workflow missing required marker %q", want)
@@ -812,6 +820,136 @@ func TestV42ToolchainUpdateWorkflowBoundary(t *testing.T) {
 		if strings.Contains(src, forbidden) {
 			t.Errorf("workflow must not contain out-of-scope marker %q", forbidden)
 		}
+	}
+}
+
+func TestWorkflowArtifactDownloadsHaveUploads(t *testing.T) {
+	root := repoRoot(t)
+	paths, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		name := filepath.Base(path)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wf, err := ParseWorkflow(name, string(raw))
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		uploads := map[string]bool{}
+		for _, job := range wf.Jobs {
+			for _, step := range job.Steps {
+				if strings.HasPrefix(step.Uses, "actions/upload-artifact@") && step.With["name"] != "" {
+					uploads[step.With["name"]] = true
+				}
+			}
+		}
+		for jobName, job := range wf.Jobs {
+			for _, step := range job.Steps {
+				if strings.HasPrefix(step.Uses, "actions/download-artifact@") && step.With["name"] != "" && !uploads[step.With["name"]] {
+					t.Errorf("%s/%s downloads artifact %q without an upload of the same name", name, jobName, step.With["name"])
+				}
+			}
+		}
+	}
+}
+
+func TestV42DailyMaintenanceDateGuardAndStateFallback(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "v42-daily-maintenance.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	start := strings.Index(src, "          check_date_only() {")
+	if start < 0 {
+		t.Fatal("check_date_only function not found")
+	}
+	end := strings.Index(src[start:], "\n          }")
+	if end < 0 {
+		t.Fatal("check_date_only function is not terminated")
+	}
+	function := src[start : start+end+len("\n          }")]
+	lines := strings.Split(function, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimPrefix(lines[i], "          ")
+	}
+	if !strings.Contains(function, "if git diff --quiet -- \"$file\"; then") {
+		t.Fatal("check_date_only must skip an unchanged file")
+	}
+
+	work := t.TempDir()
+	cmd := exec.Command("git", "init", "-q", work)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	file := filepath.Join(work, "review.tsv")
+	if err := os.WriteFile(file, []byte("key\tdate\nrow\t2025-01-01\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"-C", work, "config", "user.name", "ciguard"}, {"-C", work, "config", "user.email", "ciguard@example.invalid"}, {"-C", work, "add", "review.tsv"}, {"-C", work, "commit", "-qm", "baseline"}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	script := strings.Join(lines, "\n") + "\ncheck_date_only review.tsv 2\n"
+	cmd = exec.Command("bash", "-c", script)
+	cmd.Dir = work
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("unchanged file should pass check_date_only: %v: %s", err, out)
+	}
+	if err := os.WriteFile(file, []byte("key\tdate\nrow\t2025-02-01\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command("bash", "-c", script)
+	cmd.Dir = work
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("date-only change should pass check_date_only: %v: %s", err, out)
+	}
+	if err := os.WriteFile(file, []byte("key\tdate\nchanged\t2025-02-01\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command("bash", "-c", script)
+	cmd.Dir = work
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("non-date change must fail check_date_only: %s", out)
+	}
+
+	wf, err := ParseWorkflow("v42-daily-maintenance.yml", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	persist := wf.Jobs["persist-managed-state"]
+	if persist == nil || !strings.Contains(persist.If, "needs.daily-maintenance.result == 'success'") ||
+		!strings.Contains(persist.If, "needs.asn-auto-admission.result != 'cancelled'") ||
+		strings.Contains(persist.If, "needs.asn-auto-admission.result == 'success'") {
+		t.Fatalf("persist-managed-state must run after daily maintenance when admission fails: %+v", persist)
+	}
+	fallbackDaily, fallbackManaged, admissionDownloads := false, false, 0
+	for _, step := range persist.Steps {
+		if !strings.HasPrefix(step.Uses, "actions/download-artifact@") {
+			continue
+		}
+		if step.With["name"] == "v42-daily-maintenance-state-${{ github.run_id }}" {
+			fallbackDaily = strings.Contains(step.If, "needs.asn-auto-admission.result != 'success'") &&
+				strings.Contains(step.If, "needs.publish-managed-pr.outputs.state_updated != 'true'")
+		}
+		if step.With["name"] == "v42-daily-maintenance-state-post-${{ github.run_id }}" {
+			fallbackManaged = strings.Contains(step.If, "needs.asn-auto-admission.result != 'success'") &&
+				strings.Contains(step.If, "needs.publish-managed-pr.outputs.state_updated == 'true'")
+		}
+		if strings.Contains(step.With["name"], "asn-auto-admission") {
+			admissionDownloads++
+			if !strings.Contains(step.If, "needs.asn-auto-admission.result == 'success'") {
+				t.Errorf("ASN download %q must only run after successful admission: %q", step.With["name"], step.If)
+			}
+		}
+	}
+	if !fallbackDaily || !fallbackManaged || admissionDownloads != 2 {
+		t.Fatalf("maintenance fallback or ASN success guards missing: daily=%v post-publish=%v ASN downloads=%d", fallbackDaily, fallbackManaged, admissionDownloads)
 	}
 }
 

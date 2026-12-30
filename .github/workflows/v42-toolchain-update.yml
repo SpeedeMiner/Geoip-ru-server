@@ -86,6 +86,9 @@ jobs:
             fi
             if [[ "$old" != "$version" ]] && ! bump_allowed "$tool" "$old" "$version"; then
               echo "$tool: latest $version is not an allowed forward patch/minor update from $old; skipping"
+              if [[ "$tool" == go-sdk ]]; then
+                echo "Skipped Go major/minor update: $old -> $version" >> "$GITHUB_STEP_SUMMARY"
+              fi
               continue
             fi
             archive="$RUNNER_TEMP/$(basename "$url")"
@@ -149,4 +152,29 @@ jobs:
               --body 'Updates pinned compiler and Go SDK archives after release digest verification. Auto-merge waits for the required production parity and race-test workflow.')"
           fi
           gh pr merge --repo "$REPOSITORY" "$pr" --auto --squash
+
+  alert-toolchain-failure:
+    needs: check-and-pr
+    if: failure() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Reconcile toolchain update issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          marker='<!-- v42-toolchain-update-alert -->'
+          issue_number="$(gh issue list --repo "$REPO" --state open --search '"v42-toolchain-update-alert" in:body' --json number --jq '.[0].number // empty')"
+          message="$(printf 'Scheduled pinned toolchain update failed.\n\nRun: %s' "$RUN_URL")"
+          if [[ -n "$issue_number" ]]; then
+            gh issue comment "$issue_number" --repo "$REPO" --body "$message"
+          else
+            gh issue create --repo "$REPO" --title 'Scheduled toolchain update failed' --body "$marker"$'\n\n'"$message"
+          fi
 
