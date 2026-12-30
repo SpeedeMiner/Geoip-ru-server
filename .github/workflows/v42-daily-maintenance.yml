@@ -2,7 +2,7 @@ name: v42 Daily Maintenance
 
 on:
   schedule:
-    - cron: '45 5 * * *'
+    - cron: '5 5 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
