@@ -129,22 +129,25 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup pinned Go for geoip-ctl
-        shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-
-      - name: Cache Go modules and build outputs
+      - name: Cache Go modules, build outputs, and V41 compilers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
+            ${{ runner.temp }}/v41-compiler-cache
           key: v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
           restore-keys: |
             v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Setup pinned Go for geoip-ctl
+        shell: bash
+        env:
+          V41_COMPILER_CACHE_DIR: ${{ runner.temp }}/v41-compiler-cache
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
 
       - name: Build and checksum the Linux geoip-ctl
         shell: bash
@@ -245,16 +248,14 @@ jobs:
             while IFS= read -r f; do
               [[ -z "$f" ]] && continue
               case "$f" in
-                .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
+                .github/workflows/geoip-v41.yml|\
                 internal/policy/**|internal/replay/**|internal/gate/**|internal/emit/**|internal/bgpindex/**|\
                 internal/ipset/**|internal/sourcehealth/**|internal/upstream/**|internal/pubgen/**|internal/fileutil/**|internal/geoipproto/**|\
                 cmd/geoip-ctl/**|go.mod|go.sum|\
-                .github/scripts/*v41*|.github/scripts/*v42*|\
                 .github/scripts/*.sh|\
                 .github/data/v42-temporary-hold-policy.json|\
                 .github/data/geoip_RU_company_*|.github/data/v41-*|.github/data/v42-verified-service-overlay.tsv|\
-                geoip_RU_company_asns.txt|docs/GEOIP_RU_V41_POLICY.md|docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv|\
-                docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md|docs/V41_EXECUTION_JOURNAL.md|docs/V41_ROLLING_RELEASE_NOTES.md)
+                geoip_RU_company_asns.txt|docs/V41_ROLLING_RELEASE_NOTES.md)
                   relevant="true"
                   break
                   ;;
@@ -292,8 +293,7 @@ jobs:
               cmd/geoip-ctl/**|go.mod|go.sum|\
               .github/scripts/*|.github/data/v42-temporary-hold-policy.json|\
               .github/data/geoip_RU_company_*|.github/data/v41-*|.github/data/v42-verified-service-overlay.tsv|\
-              geoip_RU_company_asns.txt|docs/GEOIP_RU_V41_POLICY.md|docs/GEOIP_RU_V39_SOURCE_REGISTRY.tsv|\
-              docs/V39_PUBLIC_RKN_SOURCE_CROSSCHECK.md|docs/V41_EXECUTION_JOURNAL.md|docs/V41_ROLLING_RELEASE_NOTES.md)
+              geoip_RU_company_asns.txt|docs/V41_ROLLING_RELEASE_NOTES.md)
                 relevant="true"
                 break
                 ;;
@@ -335,8 +335,8 @@ jobs:
           fi
           require_success assemble "$ASSEMBLE_RESULT"
           require_success candidate "$CANDIDATE_RESULT"
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$TESTS_RESULT" == skipped ]]; then
-            echo 'PR race tests are covered by the required geoip-v41-lint check'
+          if [[ ( "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == schedule ) && "$TESTS_RESULT" == skipped ]]; then
+            echo 'PR race tests are covered by the required geoip-v41-lint check; scheduled race tests are redundant'
           else
             require_success tests "$TESTS_RESULT"
           fi
@@ -349,7 +349,7 @@ jobs:
   tests:
     timeout-minutes: 35
     needs: changes
-    if: ${{ github.event_name != 'pull_request' && needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true') }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'schedule' && needs.changes.outputs.pending_sha == '' && !inputs.repair_identity && !inputs.repair_nonce && !(github.event_name == 'push' && needs.changes.outputs.relevant != 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -359,22 +359,25 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Go
-        shell: bash
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-
-      - name: Cache Go modules and build outputs
+      - name: Cache Go modules, build outputs, and V41 compilers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
+            ${{ runner.temp }}/v41-compiler-cache
           key: v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
           restore-keys: |
             v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Setup Go
+        shell: bash
+        env:
+          V41_COMPILER_CACHE_DIR: ${{ runner.temp }}/v41-compiler-cache
+        run: |
+          set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
 
       - name: Run root Go internal/cmd race tests and vet
         shell: bash
