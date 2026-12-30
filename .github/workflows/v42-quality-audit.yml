@@ -133,18 +133,61 @@ jobs:
           [[ "$rel_sha" =~ ^[0-9a-f]{40}$ ]]
           echo "sha=$rel_sha" >> "$GITHUB_OUTPUT"
           fetch_helper="$GITHUB_WORKSPACE/.github/scripts/fetch_v41_release_file.sh"
-          for name in geoip_RU_v41_release_manifest.json geoip_RU.dat geoip_RU_v41_manifest.json; do
-            bash "$fetch_helper" "$GITHUB_REPOSITORY" "$rel_sha" "$name" \
-              "$RUNNER_TEMP/v42-release/$name" 60 134217728 false
-          done
+          manifest="$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json"
+          bash "$fetch_helper" "$GITHUB_REPOSITORY" "$rel_sha" geoip_RU_v41_release_manifest.json "$manifest" 60 134217728 false
+          daily_run=''
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            daily_run="${{ github.event.workflow_run.id }}"
+          elif [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            daily_run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v42-daily-maintenance.yml/runs?event=schedule&status=success&per_page=1" --jq '.workflow_runs[0].id // empty' 2>/dev/null || true)"
+            if [[ "$daily_run" =~ ^[1-9][0-9]*$ ]]; then
+              daily_created_at="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$daily_run" --jq '.created_at // empty' 2>/dev/null || true)"
+              if ! jq -en --arg created_at "$daily_created_at" '((now - ($created_at | fromdateiso8601)) >= 0 and (now - ($created_at | fromdateiso8601)) <= 7200)' >/dev/null 2>&1; then
+                daily_run=''
+              fi
+            fi
+          fi
+          reused_release=false
+          reuse_dir="$RUNNER_TEMP/v42-daily-release-reuse"
+          if [[ "$daily_run" =~ ^[1-9][0-9]*$ ]] &&
+            gh run download "$daily_run" --repo "$GITHUB_REPOSITORY" --name "v42-daily-release-inputs-$daily_run" --dir "$reuse_dir" >/dev/null 2>&1 &&
+            cmp -s "$manifest" "$reuse_dir/geoip_RU_v41_release_manifest.json"; then
+            verified=true
+            names=(geoip_RU.dat geoip_RU_v41_manifest.json)
+            if jq -e '.assets["v41-riswhois-inputs.tar.gz"] != null' "$manifest" >/dev/null; then
+              names+=(v41-riswhois-inputs.tar.gz)
+            fi
+            if [[ -f "$reuse_dir/v41-block-inputs.tar.gz" ]]; then
+              names+=(v41-block-inputs.tar.gz)
+            fi
+            for name in "${names[@]}"; do
+              expected_sha="$(jq -er --arg name "$name" '.assets[$name].sha256 | select(test("^[0-9a-f]{64}$"))' "$manifest" 2>/dev/null || true)"
+              if [[ -z "$expected_sha" || ! -f "$reuse_dir/$name" ]] || ! echo "$expected_sha  $reuse_dir/$name" | sha256sum -c - >/dev/null; then
+                verified=false
+                break
+              fi
+            done
+            if [[ "$verified" == true ]]; then
+              for name in "${names[@]}"; do cp "$reuse_dir/$name" "$RUNNER_TEMP/v42-release/$name"; done
+              reused_release=true
+              echo 'Reused verified daily release inputs' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          if [[ "$reused_release" != true ]]; then
+            for name in geoip_RU.dat geoip_RU_v41_manifest.json; do
+              bash "$fetch_helper" "$GITHUB_REPOSITORY" "$rel_sha" "$name" \
+                "$RUNNER_TEMP/v42-release/$name" 60 134217728 false
+            done
+          fi
           for name in v41-block-inputs.tar.gz geoip_RU_blocked_ip_exact_and_legacy_hard.txt geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
-            bash "$fetch_helper" "$GITHUB_REPOSITORY" "$rel_sha" "$name" \
-              "$RUNNER_TEMP/v42-release/$name" 60 134217728 true
+            if [[ ! -f "$RUNNER_TEMP/v42-release/$name" ]]; then
+              bash "$fetch_helper" "$GITHUB_REPOSITORY" "$rel_sha" "$name" \
+                "$RUNNER_TEMP/v42-release/$name" 60 134217728 true
+            fi
           done
           ris_name=v41-riswhois-inputs.tar.gz
-          if jq -e --arg name "$ris_name" '.assets[$name] != null' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json" > /dev/null; then
-            ris_sha="$(jq -er --arg name "$ris_name" '.assets[$name].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
-            manifest="$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json"
+          if [[ "$reused_release" != true ]] && jq -e --arg name "$ris_name" '.assets[$name] != null' "$manifest" > /dev/null; then
+            ris_sha="$(jq -er --arg name "$ris_name" '.assets[$name].sha256' "$manifest")"
             run_url="$(jq -er '.workflow_run' "$manifest")"
             run_id="${run_url##*/}"
             attempt="$(jq -er '.run_attempt' "$manifest")"
@@ -324,11 +367,12 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_run ]]; then
             if [[ "$DAILY_RUN" =~ ^[1-9][0-9]*$ ]]; then
               reuse_dir="$RUNNER_TEMP/v42-daily-reuse"
-              if gh run download "$DAILY_RUN" --repo "$GITHUB_REPOSITORY" \
-                --name "v42-daily-maintenance-$DAILY_RUN" --dir "$reuse_dir" >/dev/null 2>&1 &&
+              if { [[ -f "$reuse_dir/daily/telegram_cidr_audit.json" ]] ||
+                gh run download "$DAILY_RUN" --repo "$GITHUB_REPOSITORY" \
+                  --name "v42-daily-maintenance-$DAILY_RUN" --dir "$reuse_dir/daily" >/dev/null 2>&1; } &&
                 jq -e '.schema == "v42-telegram-cidr-audit-v1" and (.status | IN("PASS", "DRIFT", "DRIFT_DETECTED", "SOURCE_UNAVAILABLE")) and ((now - (.generated_at | fromdateiso8601)) >= 0 and (now - (.generated_at | fromdateiso8601)) <= 7200)' \
-                  "$reuse_dir/telegram_cidr_audit.json" >/dev/null; then
-                cp "$reuse_dir/telegram_cidr_audit.json" "$RUNNER_TEMP/v42-quality-out/telegram_cidr_audit.json"
+                  "$reuse_dir/daily/telegram_cidr_audit.json" >/dev/null; then
+                cp "$reuse_dir/daily/telegram_cidr_audit.json" "$RUNNER_TEMP/v42-quality-out/telegram_cidr_audit.json"
                 echo 'Reused the successful daily Telegram CIDR audit report' >> "$GITHUB_STEP_SUMMARY"
                 reused=true
               fi

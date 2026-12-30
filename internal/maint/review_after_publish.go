@@ -237,22 +237,16 @@ func PublishReviewAfterPR(ctx context.Context, opts ReviewAfterPublishOptions) e
 	if err := runReviewCommand(ctx, ".", "git", "push", "--force-with-lease="+remoteRef+":"+remoteSHA, "origin", "HEAD:"+opts.Branch); err != nil {
 		return err
 	}
-	manual := 0
 	var details []string
 	for _, entry := range report.Entries {
 		if entry.Status == "NEEDS_MANUAL_REVIEW" {
-			manual++
 			details = append(details, fmt.Sprintf("- `%s` row %d: %s", entry.File, entry.Row, entry.Reason))
 		}
 	}
 	if len(details) == 0 {
 		details = []string{"- None"}
 	}
-	mergeNote := "Auto-merge enabled when required checks pass"
-	if manual > 0 {
-		mergeNote = "Auto-merge disabled: NEEDS_MANUAL_REVIEW present"
-	}
-	body := fmt.Sprintf("Automated review-after renewal based on the verified daily-maintenance report.\n\nRenewable rows: %d\n\nNEEDS_MANUAL_REVIEW:\n%s\n\nIPv4/IPv6 coverage: unchanged. %s.", report.Renewable, strings.Join(details, "\n"), mergeNote)
+	body := fmt.Sprintf("Automated review-after renewal based on the verified daily-maintenance report.\n\nRenewable rows: %d\n\nNEEDS_MANUAL_REVIEW (tracked separately in the quality-alert issue and does not block renewal auto-merge):\n%s\n\nIPv4/IPv6 coverage: unchanged. Auto-merge enabled when required checks pass.", report.Renewable, strings.Join(details, "\n"))
 	prRaw, err := commandOutput(ctx, ".", "gh", "pr", "list", "--repo", opts.Repo, "--base", "main", "--head", opts.Repo[:strings.IndexByte(opts.Repo, '/')]+":"+opts.Branch, "--state", "open", "--json", "number")
 	if err != nil {
 		return fmt.Errorf("find open review-after PR: %w: %s", err, prRaw)
@@ -269,9 +263,6 @@ func PublishReviewAfterPR(ctx context.Context, opts ReviewAfterPublishOptions) e
 		if err := runReviewCommand(ctx, ".", "gh", "pr", "edit", prNumber, "--repo", opts.Repo, "--title", "chore(maint): renew verified review-after dates", "--body", body); err != nil {
 			return err
 		}
-		if manual > 0 {
-			_, _ = commandOutput(ctx, ".", "gh", "pr", "merge", "--repo", opts.Repo, prNumber, "--disable-auto")
-		}
 	} else {
 		created, err := commandOutput(ctx, ".", "gh", "pr", "create", "--repo", opts.Repo, "--base", "main", "--head", opts.Branch, "--title", "chore(maint): renew verified review-after dates", "--body", body)
 		if err != nil {
@@ -279,10 +270,8 @@ func PublishReviewAfterPR(ctx context.Context, opts ReviewAfterPublishOptions) e
 		}
 		prNumber = filepath.Base(strings.TrimSpace(string(created)))
 	}
-	if manual == 0 {
-		if err := runReviewCommand(ctx, ".", "gh", "pr", "merge", "--repo", opts.Repo, prNumber, "--auto", "--squash"); err != nil {
-			return fmt.Errorf("enable review-after auto-merge: %w", err)
-		}
+	if err := runReviewCommand(ctx, ".", "gh", "pr", "merge", "--repo", opts.Repo, prNumber, "--auto", "--squash"); err != nil {
+		return fmt.Errorf("enable review-after auto-merge: %w", err)
 	}
 	return writeReviewAfterPublishOutput(opts.OutputPath, "pr_updated=true\n")
 }
