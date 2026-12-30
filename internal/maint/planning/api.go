@@ -7,8 +7,8 @@ import (
 	maintasn "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/asn"
 )
 
-func RulesVersion() string                 { return planningRules }
-func CompanyASNTextFile() string           { return companyTXTPlanFile }
+func RulesVersion() string { return planningRules }
+
 func PlanningASN(value any) (uint32, bool) { return planningASN(value) }
 func PlanningRowKeys() map[string]string {
 	out := make(map[string]string, len(planningRowKeys))
@@ -40,9 +40,7 @@ func PlanningDecode[T any](value any) (T, error) { return planningDecode[T](valu
 func ValidateTelegramSyncAction(action map[string]any, now time.Time) error {
 	return validateTelegramSyncAction(action, now)
 }
-func CompanyRegistryFile() string               { return companyPlanFile }
-func PolicyRegistryFile() string                { return policyPlanFile }
-func OverlayRegistryFile() string               { return overlayPlanFile }
+
 func Freshness(stamp any, now time.Time) string { return planningFresh(stamp, now) }
 func LoadAdmissionResearchState(path string) (map[string]any, error) {
 	return loadAdmissionResearchState(path)
@@ -84,9 +82,7 @@ func PlanningFixtureMasks(rows map[string][]string) (maintasn.ResearchCoverageMa
 	masks, err := planningFixtureMasks(rows)
 	return asnMasks(masks), err
 }
-func BYOIPFile() string     { return planningBYOIPFile }
-func RetentionFile() string { return planningRetentionFile }
-func RegionalFile() string  { return planningRegionalFile }
+
 func ReviewSpecs() []ReviewSpec {
 	out := make([]ReviewSpec, len(reviewSpecs))
 	for i, s := range reviewSpecs {

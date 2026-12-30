@@ -76,12 +76,7 @@ func toIntSlice(value any) []int {
 		return nil
 	}
 }
-func admissionReconcileNow(now time.Time) time.Time {
-	if now.IsZero() {
-		return time.Now().UTC()
-	}
-	return now
-}
+
 func maintenanceTelegramActions(plan map[string]any) []map[string]any {
 	return maintpr.MaintenanceTelegramActions(plan)
 }

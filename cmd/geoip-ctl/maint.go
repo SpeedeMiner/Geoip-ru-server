@@ -14,7 +14,7 @@ import (
 
 func runMaint(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|quality-alert|review-schedule|verify-review-dates|apply-review-after-report|publish-review-after-pr|dns-bgp-audit|ru-blocked-fp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|quality-alert|review-schedule|verify-review-dates|publish-review-after-pr|dns-bgp-audit|ru-blocked-fp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -388,26 +388,6 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			VerifyRKNSnapshot: *verifyRKNSnapshot, RKNSnapshotURL: *rknSnapshotURL,
 			RenewRKNChecked: *renewRKNChecked, RenewAcknowledgements: *renewAcknowledgements,
 		})
-		if err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		if err := json.NewEncoder(stdout).Encode(report); err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		return exitOK
-
-	case "apply-review-after-report":
-		fs := flag.NewFlagSet("maint apply-review-after-report", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		dataDir := fs.String("data-dir", ".github/data", "data directory containing review registries")
-		reportPath := fs.String("report", "", "previously computed review-after report JSON")
-		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || *reportPath == "" {
-			fmt.Fprintln(stderr, "ERROR: --report is required")
-			return exitIOError
-		}
-		report, err := maint.ApplyReviewAfterReport(*dataDir, *reportPath)
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError

@@ -3,7 +3,6 @@ package emit
 import (
 	"bytes"
 	"compress/zlib"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/netip"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/policy"
-	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 func makeTestSpace(t *testing.T, cidrs ...string) ipset.Space {
@@ -147,104 +145,6 @@ func TestEmitAllDoubleRunAndRejectPrivateMRS(t *testing.T) {
 	}
 	if err := RejectPrivateMRS(badDir); err == nil {
 		t.Fatal("expected RejectPrivateMRS to fail closed")
-	}
-}
-
-func TestVerifyParityAgainst_PassAndOneBitFail(t *testing.T) {
-	res := makeTestBuildResult(t)
-	dGo := t.TempDir()
-	dRef := t.TempDir()
-	if _, err := EmitAll(res, EmitOptions{OutDir: dGo, SkipMRS: true}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := EmitAll(res, EmitOptions{OutDir: dRef, SkipMRS: true}); err != nil {
-		t.Fatal(err)
-	}
-	// Stage synthetic matching geoip_RU.mrs + sidecar to exercise full client-file parity.
-	fakeMRS := []byte{0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x01}
-	for _, dir := range []string{dGo, dRef} {
-		if err := os.WriteFile(filepath.Join(dir, "geoip_RU.mrs"), fakeMRS, 0644); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := writeChecksumSidecar(dir, "geoip_RU.mrs", fakeMRS); err != nil {
-			t.Fatal(err)
-		}
-	}
-	stages := make(map[string][]string)
-	for name, sp := range res.Stages {
-		stages[name] = []string{}
-		for _, prefix := range append(sp.V4.ToCIDRs(), sp.V6.ToCIDRs()...) {
-			stages[name] = append(stages[name], prefix.String())
-		}
-	}
-	stagesPath := filepath.Join(dRef, "stages.json")
-	stageBytes, err := json.Marshal(stages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(stagesPath, stageBytes, 0644); err != nil {
-		t.Fatal(err)
-	}
-	rep, err := VerifyParityAgainst(dGo, dRef, res)
-	if err != nil {
-		t.Fatalf("expected PASS, got %v", err)
-	}
-	if rep.MatchedFiles != len(ClientArtifactFiles) || rep.IPv4RangesCompared == 0 || rep.IPv6RangesCompared == 0 {
-		t.Fatalf("unexpected report: %+v", rep)
-	}
-	wrongText := []byte("10.0.0.0/8\n77.88.0.0/19\n2001:db8::/32\n2a02:6b8::/32\n")
-	for _, dir := range []string{dGo, dRef} {
-		if err := os.WriteFile(filepath.Join(dir, RUPlaintextCIDRFile), wrongText, 0644); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := writeChecksumSidecar(dir, RUPlaintextCIDRFile, wrongText); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := VerifyParityAgainst(dGo, dRef, res); err == nil {
-		t.Fatal("accepted a plaintext CIDR list with a non-zero SymDiff from RU")
-	}
-
-	if _, err := VerifyParityAgainst(dGo, dGo, res); err == nil {
-		t.Fatal("accepted self-comparison")
-	}
-	if err := os.Remove(stagesPath); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := VerifyParityAgainst(dGo, dRef, res); err == nil {
-		t.Fatal("accepted absent stages.json")
-	}
-	delete(stages, "P02")
-	stages["unexpected"] = []string{}
-	badStages, err := json.Marshal(stages)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(stagesPath, badStages, 0644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := VerifyParityAgainst(dGo, dRef, res); err == nil {
-		t.Fatal("accepted missing stage replaced by unexpected key")
-	}
-	if err := os.WriteFile(stagesPath, stageBytes, 0644); err != nil {
-		t.Fatal(err)
-	}
-	// Flip 1 IPv4 prefix in ref geoip_RU.dat -> must fail closed with exit code 2.
-	tampered := makeTestBuildResult(t)
-	tampered.RU = makeTestSpace(t, "5.144.0.0/16", "77.88.0.0/18", "1.1.1.1/32", "2a02:6b8::/32")
-	if _, _, err := WriteDAT(dRef, tampered.PRIVATE, tampered.RU); err != nil {
-		t.Fatal(err)
-	}
-	repBad, err := VerifyParityAgainst(dGo, dRef, res)
-	if err == nil {
-		t.Fatal("expected parity failure on 1-prefix difference")
-	}
-	var ec *replay.ExitCodeError
-	if !errors.As(err, &ec) || ec.Code != 2 {
-		t.Fatalf("expected ExitCodeError(2), got %T: %v", err, err)
-	}
-	if repBad.SymDiffIPv4 == 0 {
-		t.Fatalf("expected non-zero SymDiffIPv4, got %+v", repBad)
 	}
 }
 

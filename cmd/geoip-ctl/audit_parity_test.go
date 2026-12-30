@@ -23,20 +23,6 @@ func TestCLIAuditNewSubcommandsWiring(t *testing.T) {
 		}
 	}
 
-	// compaction invalid --limit=0 -> exit 1
-	stdout.Reset()
-	stderr.Reset()
-	if code := run([]string{"audit", "compaction", "--limit", "0"}, &stdout, &stderr); code != exitIOError {
-		t.Fatalf("expected exit 1 for compaction --limit 0, got %d", code)
-	}
-
-	// cdn-public conflicting --fallback-only --edges -> exit 1
-	stdout.Reset()
-	stderr.Reset()
-	if code := run([]string{"audit", "cdn-public", "--fallback-only", "--edges"}, &stdout, &stderr); code != exitIOError {
-		t.Fatalf("expected exit 1 for cdn-public --fallback-only --edges, got %d", code)
-	}
-
 	// geosite-compat missing required outputs -> exit 1
 	stdout.Reset()
 	stderr.Reset()

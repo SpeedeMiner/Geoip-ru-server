@@ -29,7 +29,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden|drift-gate|audit-wave|validate-evidence-json|restore-ris|restore-snapshot|cas|bundle|release-manifest|hold|ipverse-verify|ris|rulesets|fetch|validate|report|pubgen|client-dns> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden|drift-gate|audit-wave|restore-ris|restore-snapshot|cas|bundle|release-manifest|hold|ipverse-verify|ris|rulesets|fetch|validate|report|pubgen|client-dns|source-health|audit|maint> [flags]")
 		return exitIOError
 	}
 	switch args[0] {
@@ -45,8 +45,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runRestoreRIS(args[1:], stderr)
 	case "source-health":
 		return runSourceHealth(args[1:], stdout, stderr)
-	case "validate-evidence-json":
-		return runValidateEvidenceJSON(args[1:], stderr)
+
 	case "audit-wave":
 		return runAuditWave(args[1:], stdout, stderr)
 	case "drift-gate":
@@ -170,8 +169,6 @@ func runAuditLOO(args []string, stdout, stderr io.Writer) int {
 	asOf := fs.String("as-of", "", "review UTC date YYYY-MM-DD")
 	snapshot := fs.String("snapshot", "", "optional pre-bound snapshot.json path")
 	snapshotSHA := fs.String("snapshot-sha256", "", "SHA-256 of snapshot.json")
-	oracle := fs.String("oracle", "", "optional independent Python oracle TSV")
-	oracleSHA := fs.String("oracle-sha256", "", "SHA-256 of oracle TSV")
 	workers := fs.Int("workers", 4, "scenario workers")
 	strictSHA := fs.Bool("strict-sha256", true, "strict SHA-256 binding")
 	timings := fs.Bool("timings", true, "include timing breakdown")
@@ -197,8 +194,6 @@ func runAuditLOO(args []string, stdout, stderr io.Writer) int {
 		AsOf:           *asOf,
 		Workers:        *workers,
 		IncludeTimings: *timings,
-		OraclePath:     *oracle,
-		OracleSHA256:   *oracleSHA,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "audit-loo error: %v\n", err)
@@ -422,7 +417,6 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	sizeMetrics := fs.String("size-metrics", "", "optional output path for v41-size-metrics.json")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	workers := fs.Int("workers", 4, "worker count (reserved)")
-	verifyParityDir := fs.String("verify-parity-against", "", "optional Python reference output dir for client-file byte parity and SymDiff")
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
@@ -564,39 +558,6 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	var parityRep *emit.ParityReport
-	if *verifyParityDir != "" {
-		var perr error
-		parityRep, perr = emit.VerifyParityAgainst(*outDir, *verifyParityDir, res)
-		if perr != nil {
-			if *jsonSummary {
-				writeJSONSummary(stdout, map[string]any{
-					"command":      "build",
-					"status":       "FAIL",
-					"reason":       perr.Error(),
-					"parity":       parityRep,
-					"wall_seconds": time.Since(start).Seconds(),
-				})
-			} else {
-				fmt.Fprintf(stderr, "BUILD PARITY FAIL: %v\n", perr)
-				if parityRep != nil {
-					for _, s := range parityRep.Sets {
-						if !s.Match {
-							fmt.Fprintf(stderr, "SYMDIFF %s: extra_v4=%v missing_v4=%v extra_v6=%v missing_v6=%v\n",
-								s.Set, s.ExtraV4, s.MissingV4, s.ExtraV6, s.MissingV6)
-						}
-					}
-					for _, f := range parityRep.Files {
-						if !f.Match {
-							fmt.Fprintf(stderr, "FILE MISMATCH %s: go=%s ref=%s err=%s\n", f.File, f.GoSHA256, f.RefSHA256, f.Error)
-						}
-					}
-				}
-			}
-			return exitIntegrity
-		}
-	}
-
 	summary := map[string]any{
 		"command":           "build",
 		"status":            "PASS",
@@ -611,18 +572,11 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		"build_manifest":    filepath.ToSlash(filepath.Join(*outDir, "build-manifest.json")),
 		"artifacts_sumfile": filepath.ToSlash(filepath.Join(*outDir, "artifacts.sha256")),
 	}
-	if parityRep != nil {
-		summary["parity"] = parityRep
-	}
 	if *jsonSummary {
 		writeJSONSummary(stdout, summary)
 	} else {
 		fmt.Fprintf(stdout, "BUILD PASS profile=%s as_of=%s artifacts=%d dat_sha256=%s wall=%.3fs\n",
 			res.Profile, res.AsOf, len(buildMan.Artifacts), buildMan.Artifacts["geoip_RU.dat"].SHA256, time.Since(start).Seconds())
-		if parityRep != nil {
-			fmt.Fprintf(stdout, "PARITY PASS files=%d/%d ipv4_ranges_compared=%d ipv6_ranges_compared=%d SymDiff(IPv4)=ZERO SymDiff(IPv6)=ZERO\n",
-				parityRep.MatchedFiles, parityRep.ComparedFiles, parityRep.IPv4RangesCompared, parityRep.IPv6RangesCompared)
-		}
 	}
 	return exitOK
 }
