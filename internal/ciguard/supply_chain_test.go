@@ -569,7 +569,7 @@ func TestManagedWriterBoundaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !maps.Equal(qwf.Jobs["quality-audit"].Permissions, map[string]string{"contents": "read"}) ||
+	if !maps.Equal(qwf.Jobs["quality-audit"].Permissions, map[string]string{"contents": "read", "actions": "read"}) ||
 		!maps.Equal(qwf.Jobs["persist-quality-state"].Permissions, map[string]string{"contents": "write"}) {
 		t.Fatal("v42-quality-audit.yml writer boundary mismatch")
 	}
