@@ -2240,6 +2240,14 @@ func RunHealthAlert(opts HealthAlertOptions) (HealthAlertResult, error) {
 		}, nil); err != nil {
 			return res, fmt.Errorf("comment on alert issue #%d: %w", issueNum, err)
 		}
+		if res.Reason == "incident_superseded_in_place" {
+			if _, err := healthGitHubRequest(client, opts.APIBaseURL, http.MethodPatch, opts.Repo, fmt.Sprintf("/issues/%d", issueNum), token, map[string]any{
+				"title": "Production Health Alert: " + status,
+				"body":  body,
+			}, nil); err != nil {
+				return res, fmt.Errorf("update superseded alert issue #%d: %w", issueNum, err)
+			}
+		}
 		res.Applied = true
 	case "CLOSE":
 	}
