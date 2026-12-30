@@ -75,8 +75,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runReport(args[1:], stdout, stderr)
 	case "audit":
 		return runAudit(args[1:], stdout, stderr)
-	case "probe":
-		return runProbe(args[1:], stdout, stderr)
 	case "maint":
 		return runMaint(args[1:], stdout, stderr)
 	case "pubgen":

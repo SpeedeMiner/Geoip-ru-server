@@ -173,7 +173,7 @@ func TestV41PushPathFilterAndProductionJobGates(t *testing.T) {
 			t.Errorf("changes filter missing %q", required)
 		}
 	}
-	for _, irrelevant := range []string{"internal/cas/**", "internal/maint/**", "internal/probe/**", "README.md", "AGENTS.md", "docs/**", ".github/workflows/v42-*.yml"} {
+	for _, irrelevant := range []string{"internal/cas/**", "internal/maint/**", "README.md", "AGENTS.md", "docs/**", ".github/workflows/v42-*.yml"} {
 		if strings.Contains(filter, irrelevant) {
 			t.Errorf("push path filter must not include irrelevant path %q", irrelevant)
 		}
