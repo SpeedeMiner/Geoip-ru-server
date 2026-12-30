@@ -3,7 +3,7 @@ Freshness reference UTC date: 2026-12-30
 Rows are resource registration evidence; they do not imply physical geolocation or current BGP reachability.
 afrinic: snapshot=2026-12-29; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
 apnic: snapshot=2026-12-29; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
-arin: snapshot=2026-12-29; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
+arin: snapshot=2026-12-30; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
 lacnic: snapshot=2026-12-29; resource_records=0; CIDR_components=0; unique_country_registry_rows=0
 ripencc: snapshot=2026-12-29; resource_records=14636; CIDR_components=14676; unique_country_registry_rows=14676
 Total RU+BY+KZ resource rows: 14676
