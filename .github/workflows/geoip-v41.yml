@@ -482,18 +482,16 @@ jobs:
           # HOLD inputs are captured once before policy execution, only if a
           # reviewed authorization exists. Missing inputs deny HOLD, not current
           # hard-mask processing. Both gates use the same immutable context.
-          if [[ "$V42_PIPELINE_MODE" == v42 ]]; then
-            hold_inputs="$RUNNER_TEMP/v42-hold-inputs"
-            if /tmp/geoip-ctl hold prepare --repository "$GITHUB_REPOSITORY" --output "$hold_inputs" --policy .github/data/v42-temporary-hold-policy.json; then
-              if [[ -f "$hold_inputs/context.json" ]]; then
-                export V42_HOLD_INPUTS="$hold_inputs"
-                V41_REVIEW_AS_OF="$(jq -er '.effective_as_of[0:10]' "$hold_inputs/context.json")"
-                export V41_REVIEW_AS_OF
-                printf '%s\n' "V42_HOLD_INPUTS=$V42_HOLD_INPUTS" "V41_REVIEW_AS_OF=$V41_REVIEW_AS_OF" >> "$GITHUB_ENV"
-              fi
-            else
-              echo '::warning::Verified HOLD inputs unavailable; HOLD denied'
+          hold_inputs="$RUNNER_TEMP/v42-hold-inputs"
+          if /tmp/geoip-ctl hold prepare --repository "$GITHUB_REPOSITORY" --output "$hold_inputs" --policy .github/data/v42-temporary-hold-policy.json; then
+            if [[ -f "$hold_inputs/context.json" ]]; then
+              export V42_HOLD_INPUTS="$hold_inputs"
+              V41_REVIEW_AS_OF="$(jq -er '.effective_as_of[0:10]' "$hold_inputs/context.json")"
+              export V41_REVIEW_AS_OF
+              printf '%s\n' "V42_HOLD_INPUTS=$V42_HOLD_INPUTS" "V41_REVIEW_AS_OF=$V41_REVIEW_AS_OF" >> "$GITHUB_ENV"
             fi
+          else
+            echo '::warning::Verified HOLD inputs unavailable; HOLD denied'
           fi
           as_of="${V41_REVIEW_AS_OF:-$(date -u +%Y-%m-%d)}"
           compiler_dir="$RUNNER_TEMP/v41-compilers"
@@ -504,7 +502,6 @@ jobs:
           go_replay="$RUNNER_TEMP/geoip-ctl-replay"
           rm -rf "$go_replay"
           mkdir -p "$go_replay"
-          [[ "$V42_PIPELINE_MODE" == v42 ]]
           block_args=(--core-blocks --native-upstream)
           hold_args=()
           if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
@@ -541,18 +538,15 @@ jobs:
         run: |
           set -euo pipefail
           # Re-check the checksum in the independent quality-validation step.
-          input=(--base "$OUTPUT_FILE")
-          if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
+          input=(--normalized "$NORMALIZED_DIR")
           test -s "$OUTPUT_SHA_FILE" || { echo "::error::Missing protobuf checksum: $OUTPUT_SHA_FILE"; exit 1; }
           sha256sum -c "$OUTPUT_SHA_FILE"
           test -s "$INPUT_PROVENANCE_SHA" || { echo "::error::Missing input provenance checksum"; exit 1; }
           sha256sum -c "$INPUT_PROVENANCE_SHA"
-          normalized_args=()
-          if [[ "$V42_PIPELINE_MODE" == v42 ]]; then normalized_args=("${input[@]}"); fi
           block_args=()
           if [[ "$V42_BLOCK_SOURCE_PROFILE" == core ]]; then block_args=(--core-blocks); fi
           if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == native ]]; then block_args+=(--native-upstream); fi
-          "$GEOIP_CTL" validate base-artifacts --mode "$V42_PIPELINE_MODE" "${block_args[@]}" "${normalized_args[@]}" "$OUTPUT_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "$RIR_STATS" "$SOURCE_COUNTS" "$QUALITY_REPORT" "$PROVENANCE_FILE" "$CATEGORY_AUDIT" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE"
+          "$GEOIP_CTL" validate base-artifacts --mode "$V42_PIPELINE_MODE" "${block_args[@]}" "${input[@]}" "$OUTPUT_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "$RIR_STATS" "$SOURCE_COUNTS" "$QUALITY_REPORT" "$PROVENANCE_FILE" "$CATEGORY_AUDIT" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE"
 
           # Independent v41 validation: the final GeoIP must contain exactly RU and PRIVATE,
           # with PRIVATE and the combined RKN set excluded from RU.
@@ -600,8 +594,7 @@ jobs:
           set -euo pipefail
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
-          input=(--base "$OUTPUT_FILE")
-          if [[ "$V42_PIPELINE_MODE" == v42 ]]; then input=(--normalized "$NORMALIZED_DIR"); fi
+          input=(--normalized "$NORMALIZED_DIR")
           bgp_args=()
           if [[ "$V42_BGP_INDEX_ENGINE" == go || "$V42_UPSTREAM_SOURCE_PROFILE" == native ]]; then
             bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/geoip-ctl-replay/loo-bgp-index")
@@ -1741,9 +1734,6 @@ jobs:
             echo "Use the versioned GitHub snapshot above until jsDelivr delivery is verified."
           fi
           echo "Quality report: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_quality_report.txt"
-          if [[ "$V42_PIPELINE_MODE" == legacy ]]; then
-            echo "v37 baseline prefix provenance: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v37_additional_provenance.tsv"
-          fi
           echo "v41 service/resource prefix provenance: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_prefix_provenance.tsv"
           echo "v41 blocked-prefix provenance: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_blocked_provenance.tsv"
           echo "v41 source manifest: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_manifest.json"
