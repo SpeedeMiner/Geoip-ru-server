@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -167,6 +168,63 @@ func TestPositiveDiscoveryQualityAlerts(t *testing.T) {
 	opts.PositiveDiscoveryPath = path
 	if r = check("ALERT", 1); len(r.Warnings) != 1 || r.Findings[0].Category != "DNS/BGP" {
 		t.Fatalf("corrupt optional report: %+v", r)
+	}
+}
+
+func TestQualityAlertCleanWithNoIssuesAndUnavailableRUBlocked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "review.json")
+	if err := os.WriteFile(path, []byte(`{"counts":{"OVERDUE":0}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := RunQualityAlert(QualityAlertOptions{
+		DryRun: true, ReviewSchedulePath: path,
+		RUBlockedFPPath: filepath.Join(t.TempDir(), "missing-ru-blocked.json"),
+	})
+	if err != nil || result.Status != "CLEAN" || result.Action != "NOOP" {
+		t.Fatalf("clean empty issue list: result=%+v err=%v", result, err)
+	}
+}
+
+func TestQualityAlertClosesAllDuplicateIssues(t *testing.T) {
+	var closed []int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/issues") {
+			json.NewEncoder(w).Encode([]map[string]any{
+				{"number": 2, "title": "Quality Audit Alert: Review Schedule", "body": "overdue"},
+				{"number": 3, "title": "Quality Audit Alert: Review Schedule", "body": "overdue"},
+			})
+			return
+		}
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/comments") {
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		if r.Method == http.MethodPatch {
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode patch: %v", err)
+			}
+			if body["state"] == "closed" {
+				parts := strings.Split(r.URL.Path, "/")
+				n, _ := strconv.Atoi(parts[len(parts)-1])
+				closed = append(closed, n)
+			}
+			return
+		}
+		t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	report := filepath.Join(t.TempDir(), "review.json")
+	if err := os.WriteFile(report, []byte(`{"counts":{"OVERDUE":0}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := RunQualityAlert(QualityAlertOptions{Repo: "owner/repo", ReviewSchedulePath: report, APIBaseURL: server.URL})
+	if err != nil || result.Action != "CLOSE" {
+		t.Fatalf("close duplicates: result=%+v err=%v", result, err)
+	}
+	if len(closed) != 2 || closed[0] != 2 || closed[1] != 3 {
+		t.Fatalf("closed issues = %v, want [2 3]", closed)
 	}
 }
 
@@ -444,7 +502,13 @@ func TestQualityIssueLifecycle(t *testing.T) {
 			comments = append(comments, body)
 			w.WriteHeader(201)
 		case r.Method == "PATCH":
-			issue = nil
+			if body["state"] == "closed" {
+				issue = nil
+			} else if issue != nil {
+				for key, value := range body {
+					issue[key] = value
+				}
+			}
 			w.WriteHeader(200)
 		default:
 			t.Errorf("unexpected %s %s", r.Method, path)

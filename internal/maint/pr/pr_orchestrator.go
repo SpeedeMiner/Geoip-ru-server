@@ -1244,7 +1244,11 @@ func maintenanceAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
 				return false
 			}
 			target, ok := action["target_file"].(string)
-			if !ok || (target != ".github/data/"+companyPlanFile && target != ".github/data/"+overlayPlanFile) {
+			if !ok {
+				return false
+			}
+			target = filepath.Base(strings.ReplaceAll(target, "\\", "/"))
+			if target != companyPlanFile && target != policyPlanFile && target != overlayPlanFile {
 				return false
 			}
 			correctiveCount++
@@ -1266,10 +1270,13 @@ func maintenanceAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
 	}
 	telegramFile := false
 	for _, file := range files {
+		if strings.TrimSpace(file) == "" {
+			return false
+		}
 		if file == ".github/data/"+telegramPlanFile {
 			telegramFile = true
 		}
-		name := file[strings.LastIndexAny(file, `/\`)+1:]
+		name := filepath.Base(strings.ReplaceAll(file, "\\", "/"))
 		if name == "" {
 			return false
 		}
@@ -1281,14 +1288,67 @@ func maintenanceAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
 			if correctiveCount == 0 {
 				return false
 			}
-		case "geoip_ru_company_asn_policy.tsv", "v41-global-infrastructure-asns.tsv", "v41-reviewed-rkn-ip-records.tsv":
+		case "geoip_ru_company_asn_policy.tsv":
+			if correctiveCount == 0 {
+				return false
+			}
+		case "v41-global-infrastructure-asns.tsv", "v41-reviewed-rkn-ip-records.tsv":
 			return false
 		}
-		if correctiveCount > 0 && file != ".github/data/"+companyPlanFile && file != ".github/data/"+overlayPlanFile {
+		if correctiveCount > 0 && file != ".github/data/"+companyPlanFile && file != companyTXTPlanFile && file != ".github/data/"+policyPlanFile && file != ".github/data/"+overlayPlanFile {
 			return false
 		}
 	}
 	return syncCount <= 1 && telegramFile == (syncCount == 1) && (correctiveCount == 0 || syncCount == 0)
+}
+
+func maintenanceCorrectiveRemovalsOnly(target, before, after string, actions []map[string]any) bool {
+	name := filepath.Base(strings.ReplaceAll(target, "\\", "/"))
+	if name != companyPlanFile && name != policyPlanFile && name != overlayPlanFile && name != filepath.Base(companyTXTPlanFile) {
+		return false
+	}
+	allowed := map[string]bool{}
+	for _, action := range actions {
+		if action["action_type"] != "REMOVE_STALE_RULE" || action["source"] != "findings" {
+			continue
+		}
+		reason, _ := action["reason"].(string)
+		if !strings.Contains(reason, "OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP") {
+			continue
+		}
+		actionTarget := filepath.Base(strings.ReplaceAll(researchText(action["target_file"]), "\\", "/"))
+		if actionTarget != name && !(name == filepath.Base(companyTXTPlanFile) && actionTarget == companyPlanFile) {
+			continue
+		}
+		asnNum, ok := planningASN(action["subject_asn"])
+		if !ok {
+			continue
+		}
+		allowed[fmt.Sprintf("AS%d", asnNum)] = true
+	}
+	if len(allowed) == 0 {
+		return false
+	}
+	oldLines := strings.Split(strings.TrimSuffix(before, "\n"), "\n")
+	newLines := strings.Split(strings.TrimSuffix(after, "\n"), "\n")
+	if len(oldLines) == 0 || len(newLines) == 0 || oldLines[0] != newLines[0] {
+		return false
+	}
+	oldIndex, newIndex, removed := 1, 1, false
+	for oldIndex < len(oldLines) {
+		if newIndex < len(newLines) && oldLines[oldIndex] == newLines[newIndex] {
+			oldIndex++
+			newIndex++
+			continue
+		}
+		fields := strings.Split(oldLines[oldIndex], "\t")
+		if len(fields) == 0 || !allowed[strings.TrimSpace(fields[0])] {
+			return false
+		}
+		removed = true
+		oldIndex++
+	}
+	return removed && newIndex == len(newLines)
 }
 
 // maintenanceReviewDatesOnly checks the actual registry bytes against the base.
@@ -1813,6 +1873,19 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		}
 		changed, diffErr := git("diff", "--cached", "--name-only", "--no-renames", "-z", freshBaseSHA, "--").Output()
 		maintenanceChangesSafe = diffErr == nil && len(changed) > 0
+		actions, actionsErr := planningDecode[[]map[string]any](plan["actions"])
+		corrective, invalidRemoval := false, actionsErr != nil
+		for _, action := range actions {
+			if action["action_type"] == "REMOVE_STALE_RULE" && action["source"] == "findings" && strings.Contains(researchText(action["reason"]), "OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP") {
+				corrective = true
+				continue
+			}
+			if action["action_type"] == "REMOVE_STALE_RULE" {
+				invalidRemoval = true
+			}
+		}
+		corrective = corrective && !invalidRemoval
+		changedCompanyTSV := false
 		for _, rel := range strings.Split(string(changed), "\x00") {
 			if rel == "" {
 				continue
@@ -1827,6 +1900,9 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 			if valid && rel == ".github/data/"+telegramPlanFile {
 				expected, err := telegramSyncContents(string(before), maintenanceTelegramActions(plan), now)
 				valid = err == nil && expected == string(after)
+			} else if valid && corrective {
+				valid = maintenanceCorrectiveRemovalsOnly(rel, string(before), string(after), actions)
+				changedCompanyTSV = changedCompanyTSV || rel == ".github/data/"+companyPlanFile
 			} else if valid {
 				valid = maintenanceReviewDatesOnly(filepath.Base(rel), string(before), string(after))
 			}
@@ -1834,6 +1910,11 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 				maintenanceChangesSafe = false
 				break
 			}
+		}
+		if maintenanceChangesSafe && corrective && changedCompanyTSV {
+			tsv, tsvErr := git("show", ":.github/data/"+companyPlanFile).Output()
+			txt, txtErr := git("show", ":"+companyTXTPlanFile).Output()
+			maintenanceChangesSafe = tsvErr == nil && txtErr == nil && bytes.Equal(tsv, txt)
 		}
 	}
 	if _, diffErr := runGit("diff", "--cached", "--quiet"); diffErr == nil {

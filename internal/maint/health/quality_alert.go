@@ -1016,10 +1016,10 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		}
 	}
 	switch {
-	case res.Status == "CLEAN" && (incompleteAudit || (ruBlockedUnavailable && issueHasCategory(issues[0], "RU-BLOCKED"))):
-		// An unavailable optional audit cannot prove an existing alert clean.
-		res.Action = "NOOP"
 	case res.Status == "CLEAN" && res.IssueNumber == 0:
+		res.Action = "NOOP"
+	case res.Status == "CLEAN" && (incompleteAudit || (ruBlockedUnavailable && len(issues) > 0 && issueHasCategory(issues[0], "RU-BLOCKED"))):
+		// An unavailable optional audit cannot prove an existing alert clean.
 		res.Action = "NOOP"
 	case res.Status == "CLEAN":
 		res.Action = "CLOSE"
@@ -1071,16 +1071,45 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 		res.IssueNumber = int(healthInt64(created["number"]))
 		res.Applied = true
 	case "COMMENT":
+		cats := []string{}
+		seen := map[string]bool{}
+		for _, f := range res.Findings {
+			if !seen[f.Category] {
+				cats = append(cats, f.Category)
+				seen[f.Category] = true
+			}
+		}
+		wantTitle := "Quality Audit Alert: " + strings.Join(cats, ", ")
+		if healthString(issues[0], "title") != wantTitle {
+			if _, err := request(http.MethodPatch, fmt.Sprintf("/issues/%d", res.IssueNumber), map[string]any{"title": wantTitle}, nil); err != nil {
+				return res, err
+			}
+		}
 		if _, err := request(http.MethodPost, fmt.Sprintf("/issues/%d/comments", res.IssueNumber), map[string]any{"body": res.Body}, nil); err != nil {
 			return res, err
 		}
+		for _, duplicate := range issues[1:] {
+			number := int(healthInt64(duplicate["number"]))
+			if number <= 0 {
+				return res, fmt.Errorf("invalid duplicate issue number")
+			}
+			if _, err := request(http.MethodPatch, fmt.Sprintf("/issues/%d", number), map[string]any{"state": "closed"}, nil); err != nil {
+				return res, err
+			}
+		}
 		res.Applied = true
 	case "CLOSE":
-		if _, err := request(http.MethodPost, fmt.Sprintf("/issues/%d/comments", res.IssueNumber), map[string]any{"body": "Quality audit verified clean. Closing alert issue."}, nil); err != nil {
-			return res, err
-		}
-		if _, err := request(http.MethodPatch, fmt.Sprintf("/issues/%d", res.IssueNumber), map[string]any{"state": "closed"}, nil); err != nil {
-			return res, err
+		for _, issue := range issues {
+			number := int(healthInt64(issue["number"]))
+			if number <= 0 {
+				return res, fmt.Errorf("invalid issue number")
+			}
+			if _, err := request(http.MethodPost, fmt.Sprintf("/issues/%d/comments", number), map[string]any{"body": "Quality audit verified clean. Closing alert issue."}, nil); err != nil {
+				return res, err
+			}
+			if _, err := request(http.MethodPatch, fmt.Sprintf("/issues/%d", number), map[string]any{"state": "closed"}, nil); err != nil {
+				return res, err
+			}
 		}
 		res.Applied = true
 	}
