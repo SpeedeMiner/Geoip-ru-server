@@ -4,20 +4,20 @@
     "failed_jobs": [],
     "failed_steps": [],
     "failure_class": "CDN_STALE",
-    "fingerprint": "99074a619823f6e9",
-    "generation": "1afd1890cd3abb232f2779042046bac8a6a1d769:389abb4aac12b8ffe65efa1a3b74f0bef7d71e25d115da349bcd3c49f0b1c428:52714157577:1:geoip-v41-snapshot-52714157577.1",
+    "fingerprint": "23bc438c0d5f7e3d",
+    "generation": "7f1ecfb6d972c2ae1493273a9bdf9ec990237a1d:f20cfecd23613d2efdf6bb7097ef3ffb19c820f176591f55ab789f6bcb13ac4b:52738490301:1:geoip-v41-snapshot-52738490301.1",
     "head_sha": "",
     "initial_run_id": null,
     "last_recovery_action": "REPAIR_CDN",
-    "last_state_hash": "e83082baf4ba",
+    "last_state_hash": "2aeec001d11a",
     "latest_run_id": null,
-    "opened_at": "2026-12-30T08:50:10Z",
-    "recovery_run_id": 52715363944,
+    "opened_at": "2026-12-30T11:22:25Z",
+    "recovery_run_id": 52739667213,
     "retry_count": 0,
     "status": "CDN_STALE",
-    "updated_at": "2026-12-30T08:51:51Z"
+    "updated_at": "2026-12-30T11:24:12Z"
   },
-  "cdn_repair_generation": "1afd1890cd3abb232f2779042046bac8a6a1d769:389abb4aac12b8ffe65efa1a3b74f0bef7d71e25d115da349bcd3c49f0b1c428:52714157577:1:geoip-v41-snapshot-52714157577.1",
+  "cdn_repair_generation": "7f1ecfb6d972c2ae1493273a9bdf9ec990237a1d:f20cfecd23613d2efdf6bb7097ef3ffb19c820f176591f55ab789f6bcb13ac4b:52738490301:1:geoip-v41-snapshot-52738490301.1",
   "cdn_repair_generation_count": 1,
   "history": [
     {
@@ -107,7 +107,7 @@
       "updated_at": "2026-12-29T17:22:42Z"
     }
   ],
-  "last_cdn_repair_run_id": 52715363944,
+  "last_cdn_repair_run_id": 52739667213,
   "last_healthy_release": {
     "expected_hashes": {
       "geoip_PRIVATE.srs": "b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4",
@@ -127,6 +127,6 @@
     "verified_at": "2026-12-30T06:58:35Z"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 35,
-  "updated_at": "2026-12-30T08:51:51Z"
+  "state_version": 36,
+  "updated_at": "2026-12-30T11:24:12Z"
 }
