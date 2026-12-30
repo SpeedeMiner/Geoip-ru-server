@@ -1513,6 +1513,25 @@ func fetchOpenHealthIssues(client *http.Client, apiBase, repo, token string) ([]
 	return out, nil
 }
 
+func loadOpenHealthIssues(client *http.Client, opts HealthCheckOptions, token string) ([]map[string]any, error) {
+	if opts.OpenIssuesPath != "" {
+		raw, err := os.ReadFile(opts.OpenIssuesPath)
+		if err != nil {
+			return nil, err
+		}
+		var openIssues []map[string]any
+		if err := json.Unmarshal(raw, &openIssues); err != nil {
+			return nil, fmt.Errorf("parse open health issues: %w", err)
+		}
+		return openIssues, nil
+	}
+	openIssues, err := fetchOpenHealthIssues(client, opts.APIBaseURL, opts.Repo, token)
+	if err != nil {
+		return nil, fmt.Errorf("fetch open health issues: %w", err)
+	}
+	return openIssues, nil
+}
+
 func appendSummaryText(path, text string) error {
 	if path == "" || text == "" {
 		return nil
@@ -1597,14 +1616,11 @@ func RunHealthCheckWithOptions(opts HealthCheckOptions) error {
 		report["previous_incident"] = state["active_incident"]
 	}
 
-	// Load open issues for issue plan computation (best-effort if API unavailable).
-	var openIssues []map[string]any
-	if opts.OpenIssuesPath != "" {
-		if raw, rErr := os.ReadFile(opts.OpenIssuesPath); rErr == nil {
-			_ = json.Unmarshal(raw, &openIssues)
-		}
-	} else if fetched, fErr := fetchOpenHealthIssues(client, opts.APIBaseURL, opts.Repo, token); fErr == nil {
-		openIssues = fetched
+	// Issue planning requires a complete open-issue view; failing the lookup must
+	// not turn an existing alert into a planned duplicate CREATE.
+	openIssues, err := loadOpenHealthIssues(client, opts, token)
+	if err != nil {
+		return err
 	}
 
 	// Update managed health state unless dry-run.
