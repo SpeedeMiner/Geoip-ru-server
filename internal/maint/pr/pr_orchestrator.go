@@ -1229,6 +1229,7 @@ func maintenanceAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
 		return false
 	}
 	syncCount := 0
+	correctiveCount := 0
 	for _, action := range actions {
 		switch action["action_type"] {
 		case "RENEW_REVIEW_DATE":
@@ -1237,6 +1238,16 @@ func maintenanceAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
 				return false
 			}
 			syncCount++
+		case "REMOVE_STALE_RULE":
+			reason, ok := action["reason"].(string)
+			if action["source"] != "findings" || !ok || !strings.Contains(reason, "OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP") {
+				return false
+			}
+			target, ok := action["target_file"].(string)
+			if !ok || (target != ".github/data/"+companyPlanFile && target != ".github/data/"+overlayPlanFile) {
+				return false
+			}
+			correctiveCount++
 		default:
 			return false
 		}
@@ -1266,12 +1277,18 @@ func maintenanceAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
 			return false
 		}
 		switch strings.ToLower(name) {
-		case "geoip_ru_company_asns.tsv", "geoip_ru_company_asn_policy.tsv",
-			"v41-global-infrastructure-asns.tsv", "v41-reviewed-rkn-ip-records.tsv":
+		case "geoip_ru_company_asns.tsv":
+			if correctiveCount == 0 {
+				return false
+			}
+		case "geoip_ru_company_asn_policy.tsv", "v41-global-infrastructure-asns.tsv", "v41-reviewed-rkn-ip-records.tsv":
+			return false
+		}
+		if correctiveCount > 0 && file != ".github/data/"+companyPlanFile && file != ".github/data/"+overlayPlanFile {
 			return false
 		}
 	}
-	return syncCount <= 1 && telegramFile == (syncCount == 1)
+	return syncCount <= 1 && telegramFile == (syncCount == 1) && (correctiveCount == 0 || syncCount == 0)
 }
 
 // maintenanceReviewDatesOnly checks the actual registry bytes against the base.

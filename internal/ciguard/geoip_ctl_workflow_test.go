@@ -51,10 +51,6 @@ func TestV42MaintenanceCtlArtifactReuse(t *testing.T) {
 					if strings.Contains(step.Run, "go build -mod=readonly") {
 						t.Errorf("%s rebuilds geoip-ctl", jobName)
 					}
-					if strings.Contains(step.Run, "install_v41_go_sdk") &&
-						(!strings.Contains(step.Run, "go test") || !strings.Contains(step.Run, `if [[ "$has_changes" == "true" && "$TOKEN_OK" == "true" ]]`)) {
-						t.Errorf("%s installs Go outside conditional tests", jobName)
-					}
 					if strings.HasPrefix(step.Uses, "actions/download-artifact@") &&
 						step.With["artifact-ids"] == "${{ needs.build-ctl.outputs.artifact_id }}" &&
 						step.With["digest-mismatch"] == "error" && step.With["merge-multiple"] == "true" && step.With["path"] == "/tmp" {

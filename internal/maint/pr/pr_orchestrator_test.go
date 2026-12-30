@@ -188,6 +188,59 @@ func TestTelegramMaintenanceAutoMerge(t *testing.T) {
 	}
 }
 
+func TestCorrectiveGlobalGuardOverlapAutoMerge(t *testing.T) {
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		name     string
+		target   string
+		reason   string
+		blockers []string
+		want     bool
+	}{
+		{
+			name:   "approved corrective cause",
+			target: ".github/data/" + companyPlanFile,
+			reason: "Remove AS64497 due to OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP",
+			want:   true,
+		},
+		{
+			name:   "other removal cause",
+			target: ".github/data/" + companyPlanFile,
+			reason: "Remove stale rule after review",
+		},
+		{
+			name:     "corrective cause with blocker",
+			target:   ".github/data/" + companyPlanFile,
+			reason:   "Remove AS64497 due to OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP",
+			blockers: []string{"needs review"},
+		},
+		{
+			name:   "policy registry remains manual",
+			target: ".github/data/" + policyPlanFile,
+			reason: "Remove AS64497 due to OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := map[string]any{
+				"actions": []any{map[string]any{
+					"action_type":      "REMOVE_STALE_RULE",
+					"source":           "findings",
+					"target_file":      tc.target,
+					"reason":           tc.reason,
+					"execution_status": "MANUAL_REVIEW",
+				}},
+				"touched_files": []string{tc.target},
+			}
+			if tc.blockers != nil {
+				plan["blockers"] = tc.blockers
+			}
+			if got := maintenanceAutoMergeEligibleAt(plan, now); got != tc.want {
+				t.Fatalf("eligible = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestManagedTelegramPublishChecksStagedContent(t *testing.T) {
 	for _, tampered := range []bool{false, true} {
 		t.Run(fmt.Sprint("tampered=", tampered), func(t *testing.T) {

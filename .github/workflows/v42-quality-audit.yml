@@ -33,9 +33,9 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
             ${{ runner.temp }}/v41-compiler-cache
-          key: v42-quality-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
+          key: v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
           restore-keys: |
-            v42-quality-go-${{ runner.os }}-${{ runner.arch }}-
+            v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Setup Go and build geoip-ctl
         shell: bash
@@ -186,7 +186,10 @@ jobs:
           fi
           bundle_path="$work/$bundle"
           tag="geoip-v41-snapshot-$run_id.$attempt"
-          if ! timeout 90s gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$bundle" --output "$bundle_path" 2>/dev/null; then
+          verified_bundle="$RUNNER_TEMP/v42-release/$bundle"
+          if [[ -f "$verified_bundle" ]] && [[ "$(sha256sum "$verified_bundle" | awk '{print $1}')" == "$ris_sha" ]]; then
+            bundle_path="$verified_bundle"
+          elif ! timeout 90s gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$bundle" --output "$bundle_path" 2>/dev/null; then
             if ! releases="$(timeout 20s gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" 2>/dev/null)"; then
               finish UNAVAILABLE 'RIS release list unavailable'
               exit 0
@@ -228,14 +231,42 @@ jobs:
 
       - name: Run review schedule and DNS/BGP audit
         id: audit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          /tmp/geoip-ctl maint verify-review-dates --data-dir .github/data --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" --verify-rkn-snapshot \
-            > "$RUNNER_TEMP/v42-quality-out/review_dates.json"
-          /tmp/geoip-ctl maint review-schedule \
-            --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
-            --output "$RUNNER_TEMP/v42-quality-out/review_schedule.json" \
-            --summary "$GITHUB_STEP_SUMMARY"
+          reused_daily=false
+          daily_run=''
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            daily_run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v42-daily-maintenance.yml/runs?event=schedule&status=success&per_page=1" \
+              --jq '.workflow_runs[0].id // empty' 2>/dev/null || true)"
+            if [[ "$daily_run" =~ ^[1-9][0-9]*$ ]]; then
+              daily_created_at="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$daily_run" --jq '.created_at // empty' 2>/dev/null || true)"
+              reuse_dir="$RUNNER_TEMP/v42-daily-reuse"
+              if gh run download "$daily_run" --repo "$GITHUB_REPOSITORY" \
+                --name "v42-review-after-$daily_run" --dir "$reuse_dir/review-after" >/dev/null 2>&1 &&
+                gh run download "$daily_run" --repo "$GITHUB_REPOSITORY" \
+                --name "v42-daily-maintenance-$daily_run" --dir "$reuse_dir/daily" >/dev/null 2>&1 &&
+                jq -e --arg created_at "$daily_created_at" 'type == "object" and (.as_of | type == "string") and (.renewable | type == "number") and (.needs_manual_review | type == "number") and ((now - ($created_at | fromdateiso8601)) >= 0 and (now - ($created_at | fromdateiso8601)) <= 7200)' \
+                  "$reuse_dir/review-after/report.json" >/dev/null &&
+                jq -e 'type == "object" and .schema == "v42-review-schedule-v3" and ((now - (.effective_as_of | fromdateiso8601)) >= 0 and (now - (.effective_as_of | fromdateiso8601)) <= 7200)' \
+                  "$reuse_dir/daily/review_schedule.json" >/dev/null; then
+                cp "$reuse_dir/review-after/report.json" "$RUNNER_TEMP/v42-quality-out/review_dates.json"
+                cp "$reuse_dir/daily/review_schedule.json" "$RUNNER_TEMP/v42-quality-out/review_schedule.json"
+                echo 'Reused fresh review reports from the successful daily maintenance run' >> "$GITHUB_STEP_SUMMARY"
+                reused_daily=true
+              fi
+            fi
+          fi
+          if [[ "$reused_daily" != true ]]; then
+            /tmp/geoip-ctl maint verify-review-dates --data-dir .github/data --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" --verify-rkn-snapshot \
+              > "$RUNNER_TEMP/v42-quality-out/review_dates.json"
+            /tmp/geoip-ctl maint review-schedule \
+              --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
+              --output "$RUNNER_TEMP/v42-quality-out/review_schedule.json" \
+              --summary "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "daily_run=$daily_run" >> "$GITHUB_OUTPUT"
           /tmp/geoip-ctl maint dns-bgp-audit \
             --enqueue-research-state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --previous-report "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json" \
@@ -257,16 +288,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_HTTP_TIMEOUT: 15s
+          DAILY_RUN: ${{ steps.audit.outputs.daily_run }}
         run: |
           set -euo pipefail
           reused=false
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            daily_run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v42-daily-maintenance.yml/runs?event=schedule&status=success&per_page=1" \
-              --jq '.workflow_runs[0].id // empty' 2>/dev/null || true)"
-            if [[ "$daily_run" =~ ^[1-9][0-9]*$ ]]; then
+            if [[ "$DAILY_RUN" =~ ^[1-9][0-9]*$ ]]; then
               reuse_dir="$RUNNER_TEMP/v42-daily-reuse"
-              if gh run download "$daily_run" --repo "$GITHUB_REPOSITORY" \
-                --name "v42-daily-maintenance-$daily_run" --dir "$reuse_dir" >/dev/null 2>&1 &&
+              if gh run download "$DAILY_RUN" --repo "$GITHUB_REPOSITORY" \
+                --name "v42-daily-maintenance-$DAILY_RUN" --dir "$reuse_dir" >/dev/null 2>&1 &&
                 jq -e '.schema == "v42-telegram-cidr-audit-v1" and (.status | IN("PASS", "DRIFT", "DRIFT_DETECTED", "SOURCE_UNAVAILABLE")) and ((now - (.generated_at | fromdateiso8601)) >= 0 and (now - (.generated_at | fromdateiso8601)) <= 7200)' \
                   "$reuse_dir/telegram_cidr_audit.json" >/dev/null; then
                 cp "$reuse_dir/telegram_cidr_audit.json" "$RUNNER_TEMP/v42-quality-out/telegram_cidr_audit.json"
