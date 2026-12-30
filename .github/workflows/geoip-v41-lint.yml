@@ -17,11 +17,9 @@ jobs:
       - name: Determine Go test scope
         id: scope
         shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          changed="$(git diff --name-only "$BASE_SHA...HEAD")"
+          changed="$(git diff --name-only HEAD^1 HEAD)"
           go_changed=false
           github_changed=false
           while IFS= read -r path; do
@@ -77,7 +75,7 @@ jobs:
           GOTOOLCHAIN=local go vet ./...
 
       - name: Run ciguard tests for GitHub changes
-        if: steps.scope.outputs.github_changed == 'true'
+        if: steps.scope.outputs.github_changed == 'true' && steps.scope.outputs.go_changed != 'true'
         shell: bash
         run: GOTOOLCHAIN=local go test ./internal/ciguard/...
 

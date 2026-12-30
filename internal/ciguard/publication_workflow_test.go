@@ -149,7 +149,7 @@ func TestV41PullRequestsUseLintForRaceTests(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(lintRaw), "go test -mod=readonly -race -count=1 ./internal/... ./cmd/...") ||
-		!strings.Contains(string(lintRaw), "BASE_SHA...HEAD") ||
+		!strings.Contains(string(lintRaw), `git diff --name-only HEAD^1 HEAD`) ||
 		!strings.Contains(string(lintRaw), "go_changed == 'true'") {
 		t.Fatal("required lint job must scope the full race suite to Go changes")
 	}
