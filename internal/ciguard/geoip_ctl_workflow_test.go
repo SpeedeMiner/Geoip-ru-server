@@ -144,7 +144,14 @@ func TestRemainingGeoipCtlArtifactReuse(t *testing.T) {
 				t.Fatal(err)
 			}
 			build := wf.Jobs["build-ctl"]
-			if build == nil || len(build.Needs) != 0 || !maps.Equal(build.Permissions, map[string]string{"contents": "read"}) ||
+			wantPermissions := map[string]string{"contents": "read"}
+			if name == "v42-production-health" {
+				wantPermissions["actions"] = "read"
+				if build == nil || build.Outputs["should_run"] != "${{ steps.gate.outputs.should_run }}" || wf.Jobs["health-check"].If != "needs.build-ctl.outputs.should_run == 'true'" {
+					t.Fatal("production health must gate the scheduled fallback")
+				}
+			}
+			if build == nil || len(build.Needs) != 0 || !maps.Equal(build.Permissions, wantPermissions) ||
 				build.Outputs["artifact_id"] != "${{ steps.tool_upload.outputs.artifact-id }}" {
 				t.Fatal("missing read-only build job")
 			}

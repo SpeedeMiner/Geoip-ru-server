@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestPublishReviewAfterPRRebuildsBranchAndDisablesAutoMerge(t *testing.T) {
+func TestPublishReviewAfterPRRebuildsBranchAndEnablesAutoMerge(t *testing.T) {
 	root := t.TempDir()
 	dataDir := filepath.Join(root, ".github", "data")
 	if err := os.MkdirAll(dataDir, 0755); err != nil {
@@ -103,8 +103,8 @@ func TestPublishReviewAfterPRRebuildsBranchAndDisablesAutoMerge(t *testing.T) {
 		t.Fatalf("stale branch file survived rebuild: err=%v", err)
 	}
 	commands, err := os.ReadFile(logPath)
-	if err != nil || !strings.Contains(string(commands), "123 --disable-auto") {
-		t.Fatalf("manual review did not disable existing PR auto-merge: %q err=%v", commands, err)
+	if err != nil || !strings.Contains(string(commands), "pr merge --repo owner/repo 123 --auto --squash") || strings.Contains(string(commands), "--disable-auto") || !strings.Contains(string(commands), "fixture requires manual review") || !strings.Contains(string(commands), "tracked separately in the quality-alert issue") {
+		t.Fatalf("manual review should remain visible without blocking auto-merge: %q err=%v", commands, err)
 	}
 }
 
