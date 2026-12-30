@@ -1,6 +1,6 @@
 # v41 client-only jsDelivr delivery
 
-The supported CDN alias is the `cdn` branch. It contains four client binaries, the plaintext CIDR list, and the RU MRS and text sidecars.
+The supported CDN alias is the `cdn` branch. It contains seven client files: four client binaries and three plaintext CIDR lists.
 
 | Client | Rolling URL |
 | --- | --- |
@@ -8,11 +8,11 @@ The supported CDN alias is the `cdn` branch. It contains four client binaries, t
 | sing-box RU | [geoip_RU.srs](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.srs) |
 | sing-box PRIVATE | [geoip_PRIVATE.srs](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_PRIVATE.srs) |
 | mihomo RU | [geoip_RU.mrs](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.mrs) |
-| mihomo RU checksum | [geoip_RU.mrs.sha256sum](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.mrs.sha256sum) |
 | Router/firewall CIDRs | [geoip_RU.txt](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.txt) |
-| Router/firewall CIDR checksum | [geoip_RU.txt.sha256sum](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU.txt.sha256sum) |
+| IPv4 CIDRs | [geoip_RU_v4.txt](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU_v4.txt) |
+| IPv6 CIDRs | [geoip_RU_v6.txt](https://cdn.jsdelivr.net/gh/SpeedeMiner/Geoip-ru-server@cdn/geoip_RU_v6.txt) |
 
-The RU MRS and plaintext CIDR sidecars are mirrored. Other checksums, source DATs, manifests,
+All checksum sidecars, source DATs, manifests,
 archives and audit reports stay on GitHub. PRIVATE MRS is not part of any release.
 Old `@release` CDN links are not refreshed or supported. This design
 does not revoke previously cached URLs or stop someone from requesting a
@@ -33,7 +33,7 @@ RU MRS publication can upgrade the exact legacy three-file CDN tree in place.
 
 After the Git update, both paths wait for GitHub Raw to serve all seven files
 from the exact CDN commit. If that check fails, they skip the cache purge.
-All five rolling URLs are then read back before any purge. Normal publication
+All seven rolling URLs are then read back before any purge. Normal publication
 purges only initially mismatching files whose blobs changed relative to the
 CAS-checked previous CDN tree. A resumed pending generation or explicit repair
 may purge an initially mismatching unchanged file, since the CDN ref may already
@@ -41,13 +41,13 @@ contain the target bytes. Matching files are never purged by delivery.
 Each selected URL is purged at most once; responses must confirm the exact path
 and providers. Regardless of purge confirmation, only failed read-backs are
 retried after 5, 15, 30, 60 and 120 seconds (230 seconds total waiting).
-All five downloads must match before strict delivery succeeds; no pending
+All seven downloads must match before strict delivery succeeds; no pending
 generation is completed on a remaining mismatch.
 The Actions summary reports whether the origin or public CDN was unconfirmed
 and points to the GitHub Release fallback. Production links to the exact
 versioned snapshot published by that run. The standalone repair links to
 the current rolling GitHub Release it just verified. The production job only prints
-jsDelivr download URLs as verified when all five public downloads match.
+jsDelivr download URLs as verified when all seven public downloads match.
 A GitHub release may still be edited unless the repository enforces immutable
 releases.
 
@@ -55,8 +55,7 @@ releases.
 
 - For this repository's Xray DAT or sing-box rule-set URL, replace only
   `@release` with `@cdn`. Keep the filename and client rule configuration.
-- RU MRS and plaintext CIDR checksums use jsDelivr URLs. Leave other checksum
-  and audit URLs on GitHub Release or GitHub Raw.
+- Checksum URLs use GitHub Releases. Leave audit URLs on GitHub Release or GitHub Raw.
 - For a reproducible deployment, choose a versioned GitHub snapshot and
   verify the downloaded file using the checksum from that same snapshot.
   Do not mix a rolling binary with a checksum from another release.
@@ -96,7 +95,7 @@ This read-only command uses git to resolve the current `cdn` commit and
 requires the jsDelivr tree and flat inventories to contain exactly the
 seven CDN files. It compares their hashes and sizes with pinned GitHub
 Raw and the actual CDN downloads. With `--edges` it also checks Fastly and
-Gcore. With `--compare-release` it also reads all five client files and sidecars
+Gcore. With `--compare-release` it also reads all seven CDN client files and sidecars
 from both the current pinned release commit and the rolling GitHub Release
 asset URLs. It fails if either branch moves during the check. Without this flag it checks internal CDN consistency only.
 When verifying a specific publication, pass both `--cdn-sha` and
@@ -120,7 +119,7 @@ plane-by-plane diagnostic:
 geoip-ctl audit cdn-public --diagnose-planes --edges --verify-snapshot
 ```
 
-The reference is the exact five-file Git tree and its pinned Raw blobs,
+The reference is the exact seven-file Git tree and its pinned Raw blobs,
 verified against their Git object IDs and then hashed with SHA-256. The
 report compares rolling and SHA-pinned tree/flat catalogs, checks every
 expected download from the selected endpoints, and verifies the promoted

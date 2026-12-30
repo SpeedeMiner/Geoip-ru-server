@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,7 @@ func TestCurlProxyHelper(t *testing.T) {
 		return
 	}
 	var outPath, headersPath, target string
+	writeStatus := false
 	start := 1
 	for start < len(os.Args) && os.Args[start] != "--" {
 		start++
@@ -38,6 +40,7 @@ func TestCurlProxyHelper(t *testing.T) {
 			i++
 			headersPath = os.Args[i]
 		case "--write-out":
+			writeStatus = true
 			i++
 		case "--connect-timeout", "--max-time", "--max-filesize", "--proto", "--proto-redir":
 			i++
@@ -87,7 +90,11 @@ func TestCurlProxyHelper(t *testing.T) {
 		}
 		_ = f.Close()
 	}
-	_, _ = fmt.Fprint(os.Stdout, response.StatusCode)
+	if writeStatus {
+		_, _ = fmt.Fprint(os.Stdout, response.StatusCode)
+	} else if outPath == "" {
+		_, _ = os.Stdout.Write(body)
+	}
 	if response.StatusCode >= http.StatusBadRequest {
 		os.Exit(22)
 	}
@@ -105,13 +112,15 @@ func TestVerifyV41CDNReadbackRetryBehavior(t *testing.T) {
 		immutableMode   string
 		wantExit        int
 		wantPurge       bool
+		maxPurges       int
 		wantImmutable   bool
 		wantSoftWarning bool
 	}{
-		{name: "repurge then fresh", aliasMode: "fresh-after-purge", immutableMode: "fresh", wantExit: 0, wantPurge: true},
-		{name: "stale alias but immutable commit matches", aliasMode: "stale", immutableMode: "fresh", wantExit: 0, wantPurge: true, wantImmutable: true, wantSoftWarning: true},
-		{name: "stale alias and immutable mismatch", aliasMode: "stale", immutableMode: "stale", wantExit: 1, wantPurge: true, wantImmutable: true},
-		{name: "stale alias and immutable non-200", aliasMode: "stale", immutableMode: "http-error", wantExit: 1, wantPurge: true, wantImmutable: true},
+		{name: "purge then probe then fresh", aliasMode: "fresh-after-purge", immutableMode: "fresh", wantExit: 0, wantPurge: true, maxPurges: 1},
+		{name: "stale alias but immutable commit matches", aliasMode: "stale", immutableMode: "fresh", wantExit: 0, wantPurge: true, maxPurges: 2, wantImmutable: true, wantSoftWarning: true},
+		{name: "stale alias and immutable mismatch", aliasMode: "stale", immutableMode: "stale", wantExit: 1, wantPurge: true, maxPurges: 2, wantImmutable: true},
+		{name: "stale alias and immutable non-200", aliasMode: "stale", immutableMode: "http-error", wantExit: 1, wantPurge: true, maxPurges: 2, wantImmutable: true},
+		{name: "throttle stops purge and falls back", aliasMode: "throttled", immutableMode: "fresh", wantExit: 0, wantPurge: true, maxPurges: 1, wantImmutable: true, wantSoftWarning: true},
 		{name: "alias non-200 throughout", aliasMode: "http-error", immutableMode: "fresh", wantExit: 1, wantPurge: false, wantImmutable: false},
 	}
 	for _, tt := range tests {
@@ -119,15 +128,22 @@ func TestVerifyV41CDNReadbackRetryBehavior(t *testing.T) {
 			purges := 0
 			immutableHits := 0
 			var countsMu sync.Mutex
+			var events []string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				countsMu.Lock()
 				defer countsMu.Unlock()
 				switch {
 				case strings.HasPrefix(r.URL.Path, "/__purge/"):
 					purges++
+					events = append(events, "purge")
 					path := strings.TrimPrefix(r.URL.Path, "/__purge")
-					_, _ = fmt.Fprintf(w, `{"status":"finished","paths":{"%s":{"throttled":false,"providers":{"test":true}}}}`, path)
+					if tt.aliasMode == "throttled" {
+						_, _ = fmt.Fprintf(w, `{"status":"finished","paths":{"%s":{"throttled":true,"providers":{"test":false}}}}`, path)
+					} else {
+						_, _ = fmt.Fprintf(w, `{"status":"finished","paths":{"%s":{"throttled":false,"providers":{"test":true}}}}`, path)
+					}
 				case strings.Contains(r.URL.Path, "@cdn/"):
+					events = append(events, "probe")
 					switch tt.aliasMode {
 					case "fresh-after-purge":
 						if purges == 0 {
@@ -141,6 +157,7 @@ func TestVerifyV41CDNReadbackRetryBehavior(t *testing.T) {
 						http.Error(w, "missing", http.StatusNotFound)
 					}
 				case strings.Contains(r.URL.Path, "@"+commit+"/"):
+					events = append(events, "immutable")
 					immutableHits++
 					switch tt.immutableMode {
 					case "fresh":
@@ -191,7 +208,12 @@ func TestVerifyV41CDNReadbackRetryBehavior(t *testing.T) {
 				t.Fatal(err)
 			}
 			summary := filepath.Join(work, "summary.md")
-			cmd := exec.Command("bash", filepath.Join(scriptDir, "verify_v41_cdn_readback.sh"), "public")
+			purgeStatus := filepath.Join(work, "purge-status")
+			verifyArgs := []string{"bash", filepath.Join(scriptDir, "verify_v41_cdn_readback.sh"), "public-targeted", purgeStatus, "0"}
+			if tt.aliasMode != "http-error" {
+				verifyArgs = append(verifyArgs, "geoip_RU.dat")
+			}
+			cmd := exec.Command(verifyArgs[0], verifyArgs[1:]...)
 			cmd.Dir = work
 			cmd.Env = append(os.Environ(), "PATH="+work+string(os.PathListSeparator)+os.Getenv("PATH"), curlProxyEnv+"=1", "V41_CDN_TEST_BIN="+binary, "V41_CDN_TEST_ORIGIN="+srv.URL, "V41_CDN_SLEEP_CMD="+filepath.Join(work, "no-sleep"), "GITHUB_REPOSITORY=owner/repo", "CDN_SHA="+commit, "GITHUB_STEP_SUMMARY="+summary)
 			if err := os.WriteFile(filepath.Join(work, "no-sleep"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
@@ -216,6 +238,26 @@ func TestVerifyV41CDNReadbackRetryBehavior(t *testing.T) {
 			countsMu.Unlock()
 			if (gotPurges > 0) != tt.wantPurge {
 				t.Fatalf("purges=%d want any=%v", gotPurges, tt.wantPurge)
+			}
+			if gotPurges > tt.maxPurges {
+				t.Fatalf("purges=%d exceeds limit=%d\nstdout:\n%s\nstderr:\n%s", gotPurges, tt.maxPurges, stdout.String(), stderr.String())
+			}
+			countsMu.Lock()
+			gotEvents := append([]string(nil), events...)
+			countsMu.Unlock()
+			if tt.aliasMode == "fresh-after-purge" && (len(gotEvents) < 3 || !slices.Equal(gotEvents[:3], []string{"probe", "purge", "probe"})) {
+				t.Fatalf("first purge was not followed by a read-back probe: %v", gotEvents)
+			}
+			for i := 1; i < len(gotEvents); i++ {
+				if gotEvents[i-1] == "purge" && gotEvents[i] == "purge" {
+					t.Fatalf("consecutive purge requests: %v", gotEvents)
+				}
+			}
+			if tt.aliasMode == "throttled" {
+				status, err := os.ReadFile(purgeStatus)
+				if err != nil || strings.TrimSpace(string(status)) != "throttled" {
+					t.Fatalf("throttle signal not propagated: %q, err=%v", status, err)
+				}
 			}
 			if (gotImmutableHits > 0) != tt.wantImmutable {
 				t.Fatalf("immutable hits=%d want any=%v", gotImmutableHits, tt.wantImmutable)

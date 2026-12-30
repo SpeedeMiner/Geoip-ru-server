@@ -1727,9 +1727,7 @@ jobs:
             echo "jsDelivr RU SRS: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.srs"
             echo "jsDelivr PRIVATE SRS: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_PRIVATE.srs"
             echo "jsDelivr RU MRS: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.mrs"
-            echo "jsDelivr RU MRS SHA-256: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.mrs.sha256sum"
             echo "jsDelivr RU plaintext CIDRs: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.txt"
-            echo "jsDelivr RU plaintext CIDRs SHA-256: https://cdn.jsdelivr.net/gh/${{ github.repository }}@cdn/geoip_RU.txt.sha256sum"
           else
             echo "Use the versioned GitHub snapshot above until jsDelivr delivery is verified."
           fi

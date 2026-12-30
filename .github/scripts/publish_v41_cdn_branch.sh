@@ -30,6 +30,7 @@ expected="$(printf '100644 blob %s\n' "${V41_CDN_FILES[@]}" | LC_ALL=C sort)"
 legacy="$(printf '100644 blob %s\n' "${V41_LEGACY_CDN_FILES[@]}" | LC_ALL=C sort)"
 pre_plaintext="$(printf '100644 blob %s\n' "${V41_PRE_PLAINTEXT_CDN_FILES[@]}" | LC_ALL=C sort)"
 pre_split_txt="$(printf '100644 blob %s\n' "${V41_PRE_SPLIT_TXT_CDN_FILES[@]}" | LC_ALL=C sort)"
+pre_no_sidecar="$(printf '100644 blob %s\n' "${V41_PRE_NO_SIDECAR_CDN_FILES[@]}" | LC_ALL=C sort)"
 tree_inventory() {
   # Inspect the root exactly, including directory entries that -r would hide.
   git -C "$tmp" ls-tree --format='%(objectmode) %(objecttype) %(path)' "$@" | LC_ALL=C sort
@@ -43,7 +44,7 @@ if remote_git ls-remote --exit-code --refs origin "$cdn_ref" > "$tmp/cdn-remote"
   [[ "$(git -C "$tmp" rev-parse refs/published/cdn)" == "$previous" ]]
   previous_inventory="$(tree_inventory "$previous")"
   # Accept only the exact old tree for the transition or the exact new tree.
-  if [[ "$previous_inventory" != "$expected" && "$previous_inventory" != "$legacy" && "$previous_inventory" != "$pre_plaintext" && "$previous_inventory" != "$pre_split_txt" ]]; then
+  if [[ "$previous_inventory" != "$expected" && "$previous_inventory" != "$legacy" && "$previous_inventory" != "$pre_plaintext" && "$previous_inventory" != "$pre_split_txt" && "$previous_inventory" != "$pre_no_sidecar" ]]; then
     echo "::error::Existing cdn branch has unexpected files or modes"
     exit 1
   fi
@@ -67,10 +68,6 @@ for file in "${V41_CLIENT_BINARIES[@]}"; do
   printf '%s  %s\n' "$digest" "$file" | cmp - "$tmp/verify/$file.sha256sum"
   blob="$(git -C "$tmp" rev-parse "$SNAPSHOT_SHA:$file")"
   git -C "$tmp" update-index --add --cacheinfo "100644,$blob,$file"
-  if [[ "$file" == geoip_RU.mrs || "$file" == geoip_RU.txt ]]; then
-    blob="$(git -C "$tmp" rev-parse "$SNAPSHOT_SHA:$file.sha256sum")"
-    git -C "$tmp" update-index --add --cacheinfo "100644,$blob,$file.sha256sum"
-  fi
 done
 tree="$(git -C "$tmp" write-tree)"
 [[ "$(tree_inventory "$tree")" == "$expected" ]]

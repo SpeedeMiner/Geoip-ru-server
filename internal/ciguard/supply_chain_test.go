@@ -623,6 +623,30 @@ func TestCDNInventoryAllowsExistingPrePlaintextTree(t *testing.T) {
 	}
 }
 
+func TestCDNInventoryAllowsPreNoSidecarTree(t *testing.T) {
+	root := repoRoot(t)
+	filesRaw, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "v41_cdn_files.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	branchRaw, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "publish_v41_cdn_branch.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"geoip_PRIVATE.srs", "geoip_RU.dat", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.srs", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v6.txt"}
+	arrayRE := regexp.MustCompile(`(?m)^readonly -a V41_PRE_NO_SIDECAR_CDN_FILES=\(([^)]*)\)$`)
+	match := arrayRE.FindSubmatch(filesRaw)
+	if len(match) != 2 {
+		t.Fatal("missing explicit pre-no-sidecar CDN inventory")
+	}
+	if got := strings.Fields(string(match[1])); !slices.Equal(got, want) {
+		t.Fatalf("pre-no-sidecar CDN inventory = %v, want %v", got, want)
+	}
+	if !strings.Contains(string(branchRaw), `"$previous_inventory" != "$pre_no_sidecar"`) {
+		t.Fatal("publisher does not accept the explicit pre-no-sidecar CDN inventory")
+	}
+}
+
 func TestSplitPlaintextCDNAndReleaseInventories(t *testing.T) {
 	root := repoRoot(t)
 	raw, err := os.ReadFile(filepath.Join(root, ".github", "scripts", "v41_cdn_files.sh"))
@@ -632,7 +656,7 @@ func TestSplitPlaintextCDNAndReleaseInventories(t *testing.T) {
 	arrays := map[string][]string{
 		"V41_CLIENT_BINARIES": {"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt", "geoip_RU_v4.txt", "geoip_RU_v6.txt"},
 		"V41_CLIENT_ASSETS":   {"geoip_RU.dat", "geoip_RU.dat.sha256sum", "geoip_RU.srs", "geoip_RU.srs.sha256sum", "geoip_PRIVATE.srs", "geoip_PRIVATE.srs.sha256sum", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v4.txt.sha256sum", "geoip_RU_v6.txt", "geoip_RU_v6.txt.sha256sum"},
-		"V41_CDN_FILES":       {"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.mrs.sha256sum", "geoip_RU.txt", "geoip_RU.txt.sha256sum", "geoip_RU_v4.txt", "geoip_RU_v6.txt"},
+		"V41_CDN_FILES":       {"geoip_RU.dat", "geoip_RU.srs", "geoip_PRIVATE.srs", "geoip_RU.mrs", "geoip_RU.txt", "geoip_RU_v4.txt", "geoip_RU_v6.txt"},
 	}
 	for name, want := range arrays {
 		re := regexp.MustCompile(`(?m)^readonly -a ` + name + `=\(([^)]*)\)$`)
