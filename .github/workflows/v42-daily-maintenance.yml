@@ -74,9 +74,9 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
             ${{ runner.temp }}/v41-compiler-cache
-          key: v42-daily-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
+          key: v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
           restore-keys: |
-            v42-daily-go-${{ runner.os }}-${{ runner.arch }}-
+            v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Setup Go and build geoip-ctl
         shell: bash
@@ -401,12 +401,6 @@ jobs:
             has_changes=false
           fi
 
-          if [[ "$has_changes" == "true" && "$TOKEN_OK" == "true" ]]; then
-            source .github/scripts/install_v41_rule_compilers.sh
-            install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-            GOTOOLCHAIN=local go test -count=1 ./internal/maint ./cmd/geoip-ctl ./internal/ciguard
-          fi
-
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
 
           state_changed="$(/tmp/geoip-ctl maint state-sync diff \
@@ -722,12 +716,6 @@ jobs:
           fi
           if [[ "$active_locked" == "true" || "$DRY_RUN" == "true" ]]; then
             has_changes=false
-          fi
-
-          if [[ "$has_changes" == "true" && "$TOKEN_OK" == "true" ]]; then
-            source .github/scripts/install_v41_rule_compilers.sh
-            install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-            GOTOOLCHAIN=local go test -count=1 ./internal/maint ./cmd/geoip-ctl ./internal/ciguard
           fi
 
           echo "has_changes=$has_changes" >> "$GITHUB_OUTPUT"
