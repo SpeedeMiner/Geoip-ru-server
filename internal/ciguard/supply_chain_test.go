@@ -800,7 +800,7 @@ func TestV42ToolchainUpdateWorkflowBoundary(t *testing.T) {
 	}
 	alert := wf.Jobs["alert-toolchain-failure"]
 	if alert == nil || !slices.Equal(alert.Needs, []string{"check-and-pr"}) ||
-		alert.If != "failure() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'" ||
+		alert.If != "always() && !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'" ||
 		!maps.Equal(alert.Permissions, map[string]string{"contents": "read", "issues": "write"}) {
 		t.Fatalf("unexpected toolchain failure alert boundary: %+v", alert)
 	}
@@ -811,6 +811,7 @@ func TestV42ToolchainUpdateWorkflowBoundary(t *testing.T) {
 		"sha256sum --check --status", "chore/v42-toolchain-update",
 		"gh pr merge --repo \"$REPOSITORY\" \"$pr\" --auto --squash",
 		"<!-- v42-toolchain-update-alert -->", "Skipped Go major/minor update: $old -> $version",
+		"go_minor_skipped", "needs.check-and-pr.result", "gh issue close", "v42-toolchain-go-minor-notice",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("workflow missing required marker %q", want)
@@ -819,6 +820,32 @@ func TestV42ToolchainUpdateWorkflowBoundary(t *testing.T) {
 	for _, forbidden := range []string{"geoip-v41.yml", ".github/data/", "go 1.27", "python"} {
 		if strings.Contains(src, forbidden) {
 			t.Errorf("workflow must not contain out-of-scope marker %q", forbidden)
+		}
+	}
+}
+
+func TestV42FuzzAlertAutoClosesResolvedIssue(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "v42-fuzz-ipset.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, err := ParseWorkflow("v42-fuzz-ipset.yml", string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	alert := wf.Jobs["alert-fuzz-failure"]
+	if alert == nil || alert.If != "always() && !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'" ||
+		!maps.Equal(alert.Permissions, map[string]string{"contents": "read", "issues": "write"}) {
+		t.Fatalf("unexpected fuzz alert boundary: %+v", alert)
+	}
+	joined := ""
+	for _, step := range alert.Steps {
+		joined += step.Run
+	}
+	for _, want := range []string{"<!-- v42-ipset-fuzz-alert -->", "needs.fuzz.result", "gh issue close", "passed"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("fuzz alert missing %q", want)
 		}
 	}
 }
@@ -864,58 +891,8 @@ func TestV42DailyMaintenanceDateGuardAndStateFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(raw)
-	start := strings.Index(src, "          check_date_only() {")
-	if start < 0 {
-		t.Fatal("check_date_only function not found")
-	}
-	end := strings.Index(src[start:], "\n          }")
-	if end < 0 {
-		t.Fatal("check_date_only function is not terminated")
-	}
-	function := src[start : start+end+len("\n          }")]
-	lines := strings.Split(function, "\n")
-	for i := range lines {
-		lines[i] = strings.TrimPrefix(lines[i], "          ")
-	}
-	if !strings.Contains(function, "if git diff --quiet -- \"$file\"; then") {
-		t.Fatal("check_date_only must skip an unchanged file")
-	}
-
-	work := t.TempDir()
-	cmd := exec.Command("git", "init", "-q", work)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git init: %v: %s", err, out)
-	}
-	file := filepath.Join(work, "review.tsv")
-	if err := os.WriteFile(file, []byte("key\tdate\nrow\t2025-01-01\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{{"-C", work, "config", "user.name", "ciguard"}, {"-C", work, "config", "user.email", "ciguard@example.invalid"}, {"-C", work, "add", "review.tsv"}, {"-C", work, "commit", "-qm", "baseline"}} {
-		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
-	}
-	script := strings.Join(lines, "\n") + "\ncheck_date_only review.tsv 2\n"
-	cmd = exec.Command("bash", "-c", script)
-	cmd.Dir = work
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("unchanged file should pass check_date_only: %v: %s", err, out)
-	}
-	if err := os.WriteFile(file, []byte("key\tdate\nrow\t2025-02-01\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cmd = exec.Command("bash", "-c", script)
-	cmd.Dir = work
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("date-only change should pass check_date_only: %v: %s", err, out)
-	}
-	if err := os.WriteFile(file, []byte("key\tdate\nchanged\t2025-02-01\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cmd = exec.Command("bash", "-c", script)
-	cmd.Dir = work
-	if out, err := cmd.CombinedOutput(); err == nil {
-		t.Fatalf("non-date change must fail check_date_only: %s", out)
+	if strings.Contains(src, "check_date_only") || !strings.Contains(src, "maint publish-review-after-pr") {
+		t.Fatal("review-after date guard and PR lifecycle must be owned by geoip-ctl")
 	}
 
 	wf, err := ParseWorkflow("v42-daily-maintenance.yml", src)

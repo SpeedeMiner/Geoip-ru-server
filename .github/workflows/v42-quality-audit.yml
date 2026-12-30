@@ -229,7 +229,7 @@ jobs:
         id: audit
         run: |
           set -euo pipefail
-          /tmp/geoip-ctl maint verify-review-dates --data-dir .github/data --verify-rkn-snapshot \
+          /tmp/geoip-ctl maint verify-review-dates --data-dir .github/data --dat "$RUNNER_TEMP/v42-release/geoip_RU.dat" --verify-rkn-snapshot \
             > "$RUNNER_TEMP/v42-quality-out/review_dates.json"
           /tmp/geoip-ctl maint review-schedule \
             --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \

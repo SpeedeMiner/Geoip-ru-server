@@ -539,108 +539,20 @@ jobs:
         shell: bash
         run: chmod +x /tmp/geoip-ctl
 
-      - name: Download review-after report and DAT
+      - name: Download review-after report
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: v42-review-after-${{ github.run_id }}
           path: ${{ runner.temp }}/review-after
 
-      - name: Apply safe review-date renewals and update one PR
+      - name: Publish report-driven review-after PR
         id: publish_review
         env:
           GH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.AUTO_ADMISSION_TOKEN || '' }}
-        shell: bash
         run: |
-          set -euo pipefail
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo "::error::AUTO_ADMISSION_TOKEN is required for review-after PR operations"
-            exit 1
-          fi
-          branch=chore/v42-review-after-renewal
-          git fetch origin main
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
-            git fetch origin "$branch"
-            git checkout -B "$branch" "origin/$branch"
-            git merge --no-edit origin/main
-          else
-            git checkout -B "$branch" origin/main
-          fi
-          /tmp/geoip-ctl maint verify-review-dates --data-dir .github/data \
-            --dat "$RUNNER_TEMP/review-after/geoip_RU.dat" --within-days 14 --extend-days 90 --apply=true --verify-rkn-snapshot \
-            --renew-rkn-checked --renew-acknowledgements \
-            > "$RUNNER_TEMP/review-after/applied-report.json"
-          if git diff --quiet; then
-            echo "No review-after rows changed; no PR update needed." >> "$GITHUB_STEP_SUMMARY"
-            echo "pr_updated=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          check_date_only() {
-            local file="$1" column="$2"
-            if git diff --quiet -- "$file"; then
-              return 0
-            fi
-            git diff --unified=0 -- "$file" | awk -v date_col="$column" '
-              /^--- / || /^\+\+\+ / || /^diff --git / || /^index / || /^@@/ { next }
-              /^-/ { old=substr($0,2); next }
-              /^\+/ {
-                if (old == "") exit 1
-                new=substr($0,2); old_n=split(old,a,"\t"); new_n=split(new,b,"\t")
-                if (old_n != new_n || date_col > old_n || a[date_col] !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ || b[date_col] !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) exit 1
-                for (i=1; i<=old_n; i++) if (i != date_col && a[i] != b[i]) exit 1
-                old=""; changed=1
-              }
-              END { if (old != "" || !changed) exit 1 }
-            '
-          }
-          check_date_only .github/data/v41-reviewed-rkn-ip-records.tsv 3
-          check_date_only .github/audits/rpki-invalid-acknowledgements.tsv 5
-          check_date_only .github/audits/ru-blocked-fp-acknowledgements.tsv 5
-          git diff --check
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/data/v41-reviewed-operator-prefixes.tsv .github/data/v41-static-overrides.tsv \
-            .github/data/v41-coverage-candidates.tsv .github/data/v41-routing-fixtures.tsv \
-            .github/data/v41-reviewed-rkn-ip-records.tsv .github/audits/rpki-invalid-acknowledgements.tsv \
-            .github/audits/ru-blocked-fp-acknowledgements.tsv
-          git commit -m "chore(maint): renew verified review-after dates"
-          gh auth setup-git
-          git push origin "$branch"
-          manual_count="$(jq -r '[.entries[] | select(.status == "NEEDS_MANUAL_REVIEW")] | length' "$RUNNER_TEMP/review-after/report.json")"
-          renewable="$(jq -r '.renewable' "$RUNNER_TEMP/review-after/applied-report.json")"
-          manual_raw="$(jq -r '.entries[] | select(.status == "NEEDS_MANUAL_REVIEW") | "- `\(.file)` row \(.row): \(.reason)"' "$RUNNER_TEMP/review-after/report.json")"
-          manual="$manual_raw"
-          if [[ -z "$manual" ]]; then manual="- None"; fi
-          if [[ "$manual_count" == "0" ]]; then
-            merge_note="Auto-merge enabled when required checks pass"
-          else
-            merge_note="Auto-merge disabled: NEEDS_MANUAL_REVIEW present"
-          fi
-          rkn="$(jq -r '"Rows: \(.rkn_freshness.rows); CHECKED_ON range: \(.rkn_freshness.min_checked_on // "n/a") to \(.rkn_freshness.max_checked_on // "n/a"); older than 45 days: \(.rkn_freshness.older_than_45_days)"' "$RUNNER_TEMP/review-after/report.json")"
-          body="$(cat <<EOF
-          Automated review-after renewal based on RIPEstat origin and published DAT verification.
-
-          Renewable rows: $renewable
-
-          NEEDS_MANUAL_REVIEW:
-          $manual
-
-          RKN review age summary: $rkn
-
-          IPv4/IPv6 coverage: unchanged. $merge_note.
-          EOF
-          )"
-          open_pr="$(gh pr list --head "${GITHUB_REPOSITORY%/*}:$branch" --state open --json number --jq '.[0].number // empty')"
-          if [[ -n "$open_pr" ]]; then
-            pr_num="$open_pr"
-            gh pr edit "$pr_num" --title "chore(maint): renew verified review-after dates" --body "$body"
-          else
-            created_pr="$(gh pr create --base main --head "$branch" --title "chore(maint): renew verified review-after dates" --body "$body")"
-            pr_num="${created_pr##*/}"
-          fi
-          echo "pr_updated=true" >> "$GITHUB_OUTPUT"
-          if [[ "$manual_count" == "0" ]]; then
-            gh pr merge --auto --squash "$pr_num" || echo "Auto-merge skipped (enable Allow auto-merge in repo settings if needed)" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          /tmp/geoip-ctl maint publish-review-after-pr --data-dir .github/data \
+            --report "$RUNNER_TEMP/review-after/report.json" --repo "$GITHUB_REPOSITORY" \
+            --branch chore/v42-review-after-renewal --output "$GITHUB_OUTPUT"
 
   asn-auto-admission:
     needs: [build-ctl, admission-authorization, daily-maintenance, publish-managed-pr, publish-review-after-pr]
