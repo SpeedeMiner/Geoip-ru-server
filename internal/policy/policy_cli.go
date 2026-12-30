@@ -17,8 +17,7 @@ import (
 )
 
 const (
-	maxPolicyInputBytes  = 64 << 20
-	maxPolicyOracleBytes = 256 << 20
+	maxPolicyInputBytes = 64 << 20
 )
 
 type policyCases []string
@@ -192,43 +191,6 @@ func loadPolicyInputs(path, digest string) (policyInputs, error) {
 	return sets, nil
 }
 
-func loadPolicyOracle(path, digest string, cases []policyCase) (map[string]policyResult, error) {
-	expected := map[string]policyResult{"baseline": {stages: make(map[string]policySpace)}}
-	for _, scenario := range cases {
-		if scenario.status == "measured" {
-			expected[scenario.name] = policyResult{stages: make(map[string]policySpace)}
-		}
-	}
-	empty := make(map[string]map[string]bool, len(expected))
-	err := scanPolicyFile(path, digest, maxPolicyOracleBytes, func(line string) error {
-		fields := strings.Split(line, "\t")
-		if len(fields) != 3 || !slices.Contains(policyStageNames[:], fields[1]) {
-			return errors.New("invalid policy oracle row")
-		}
-		result, ok := expected[fields[0]]
-		if !ok {
-			return errors.New("unknown or unmeasured policy oracle case")
-		}
-		if empty[fields[0]] == nil {
-			empty[fields[0]] = make(map[string]bool)
-		}
-		return readPolicyPrefix(result.stages, empty[fields[0]], fields[1], fields[2])
-	})
-	if err != nil {
-		return nil, err
-	}
-	for name, result := range expected {
-		for _, stage := range policyStageNames {
-			space, ok := result.stages[stage]
-			if !ok {
-				return nil, fmt.Errorf("missing oracle stage %s for %s", stage, name)
-			}
-			result.stages[stage] = normalizePolicySpace(space)
-		}
-	}
-	return expected, nil
-}
-
 type policySpaceSummary struct {
 	IPv4   string `json:"ipv4_addresses"`
 	IPv6   string `json:"ipv6_addresses"`
@@ -263,7 +225,6 @@ type policyRow struct {
 	GlobalGuard string                        `json:"global_guard,omitempty"`
 	Stages      map[string]policySpaceSummary `json:"stages,omitempty"`
 	Deltas      map[string]policyDelta        `json:"deltas,omitempty"`
-	Mismatches  []policyMismatch              `json:"oracle_mismatches,omitempty"`
 	Error       string                        `json:"error,omitempty"`
 }
 
@@ -277,7 +238,7 @@ func comparePolicySpace(stage, kind string, got, want policySpace) []policyMisma
 		[2]string{pythonOnly[0].size(), pythonOnly[1].size()}}}
 }
 
-func summarizePolicyRow(name string, base, actual policyResult, oracle map[string]policyResult) policyRow {
+func summarizePolicyRow(name string, base, actual policyResult) policyRow {
 	row := policyRow{Case: name, Status: "measured", IPv6Guard: "applied", GlobalGuard: "applied", Stages: make(map[string]policySpaceSummary)}
 	if name != "baseline" {
 		row.Deltas = make(map[string]policyDelta)
@@ -285,22 +246,13 @@ func summarizePolicyRow(name string, base, actual policyResult, oracle map[strin
 	for _, stage := range policyStageNames {
 		set := actual.stages[stage]
 		row.Stages[stage] = summarizePolicySpace(set)
-		if oracle != nil {
-			row.Mismatches = append(row.Mismatches, comparePolicySpace(stage, "stage", set, oracle[name].stages[stage])...)
-		}
+
 		if name == "baseline" {
 			continue
 		}
 		gain, loss := set.subtract(base.stages[stage]), base.stages[stage].subtract(set)
 		row.Deltas[stage] = policyDelta{summarizePolicySpace(gain), summarizePolicySpace(loss)}
-		if oracle != nil {
-			full, other := oracle["baseline"].stages[stage], oracle[name].stages[stage]
-			row.Mismatches = append(row.Mismatches, comparePolicySpace(stage, "gain", gain, other.subtract(full))...)
-			row.Mismatches = append(row.Mismatches, comparePolicySpace(stage, "loss", loss, full.subtract(other))...)
-		}
-	}
-	if len(row.Mismatches) != 0 {
-		row.Status = "oracle_mismatch"
+
 	}
 	return row
 }
@@ -320,13 +272,12 @@ type policyReport struct {
 	Status         string         `json:"status"`
 	SnapshotSHA256 string         `json:"snapshot_sha256,omitempty"`
 	InputsSHA256   string         `json:"inputs_sha256,omitempty"`
-	OracleSHA256   string         `json:"oracle_sha256,omitempty"`
 	Baseline       policyRow      `json:"baseline"`
 	Scenarios      []policyRow    `json:"scenarios,omitempty"`
 	Timings        *policyTimings `json:"timings,omitempty"`
 }
 
-func evaluatePolicyCases(inputs policyInputs, base policyResult, cases []policyCase, oracle map[string]policyResult, workers int) ([]policyRow, time.Duration, time.Duration) {
+func evaluatePolicyCases(inputs policyInputs, base policyResult, cases []policyCase, workers int) ([]policyRow, time.Duration, time.Duration) {
 	rows := make([]policyRow, len(cases))
 	computations := make([]time.Duration, len(cases))
 	comparisons := make([]time.Duration, len(cases))
@@ -353,7 +304,7 @@ func evaluatePolicyCases(inputs policyInputs, base policyResult, cases []policyC
 					continue
 				}
 				start = time.Now()
-				rows[i] = summarizePolicyRow(scenario.name, base, other, oracle)
+				rows[i] = summarizePolicyRow(scenario.name, base, other)
 				if scenario.disabled["global-guard"] {
 					rows[i].GlobalGuard = "omitted"
 				}

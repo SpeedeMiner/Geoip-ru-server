@@ -104,14 +104,6 @@ func FetchIncrementalObservations(ctx context.Context, seeds map[uint32]map[stri
 	return fetchIncrementalObservations(ctx, seeds, offset, limit, fetch)
 }
 
-func FindingsRules() string { return findingsRules }
-
-func ResearchStateSchema() string { return researchStateSchema }
-
-func CandidateImportHeader() string { return candidateImportHeader }
-
-func CorporateOriginIndex() string { return corporateOriginIndex }
-
 func FindingFingerprint(value any) string { return findingFingerprint(value) }
 
 func EvaluateResearchCandidate(evidence map[string]any, known, guards map[uint32]bool) map[string]any {

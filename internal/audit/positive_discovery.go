@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -19,6 +20,12 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
+)
+
+var (
+	reportHex64Re       = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	reportUintRe        = regexp.MustCompile(`^[0-9]+$`)
+	compactionCountries = map[string]bool{"RU": true, "BY": true, "KZ": true}
 )
 
 // Positive discovery is offline, read-only, and deliberately has no production,
@@ -547,4 +554,54 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 		}
 	}
 	return result, nil
+}
+func readDelegatedRegionalASNs(root string) (map[uint32]map[string]bool, error) {
+	matches, err := filepath.Glob(filepath.Join(root, "delegated-*"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(matches)
+	res := make(map[uint32]map[string]bool)
+	// Bound total expansion work, including overlapping and repeated ranges.
+	const maxASNExpansion = 100000
+	var expanded uint64
+	for _, p := range matches {
+		f, err := os.Open(p)
+		if err != nil {
+			return nil, err
+		}
+		sc := bufio.NewScanner(f)
+		for sc.Scan() {
+			fields := strings.Split(strings.TrimRight(sc.Text(), "\r\n"), "|")
+			if len(fields) >= 7 && compactionCountries[fields[1]] && fields[2] == "asn" &&
+				(fields[6] == "allocated" || fields[6] == "assigned" || fields[6] == "legacy") {
+				first, err1 := strconv.ParseUint(fields[3], 10, 32)
+				count, err2 := strconv.ParseUint(fields[4], 10, 32)
+				if err1 != nil || err2 != nil || first == 0 || count == 0 || first+count-1 > 4294967295 {
+					f.Close()
+					return nil, fmt.Errorf("invalid delegated ASN range in %s", p)
+				}
+				if count > maxASNExpansion-expanded {
+					f.Close()
+					return nil, fmt.Errorf("delegated ASN expansion limit exceeded in %s", p)
+				}
+				expanded += count
+				for value := first; value < first+count; value++ {
+					n := uint32(value)
+					if res[n] == nil {
+						res[n] = make(map[string]bool)
+					}
+					res[n][fields[1]] = true
+				}
+			}
+		}
+		f.Close()
+		if err := sc.Err(); err != nil {
+			return nil, fmt.Errorf("read delegated ASNs from %s: %w", p, err)
+		}
+	}
+	if len(res) == 0 {
+		return nil, fmt.Errorf("no regional RIR ASN records in restored inputs")
+	}
+	return res, nil
 }

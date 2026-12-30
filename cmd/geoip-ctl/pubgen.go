@@ -14,7 +14,7 @@ import (
 
 func runPubgen(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl pubgen <select-repair-run|verify-repair|candidate-tag|discover-pending|reconcile-snapshot|verify-rolling-inventory|rolling-paths|prune-snapshots|prune-rolling-assets> [args]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl pubgen <verify-repair|candidate-tag|discover-pending|reconcile-snapshot|verify-rolling-inventory|rolling-paths|prune-snapshots|prune-rolling-assets> [args]")
 		return exitIOError
 	}
 	action, rest := args[0], args[1:]
@@ -64,31 +64,6 @@ func runPubgen(args []string, stdout, stderr io.Writer) int {
 		_ = json.NewEncoder(stdout).Encode(result)
 		if len(result.Errors) > 0 {
 			return exitIOError
-		}
-		return exitOK
-
-	case "select-repair-run":
-		if len(rest) != 2 {
-			fmt.Fprintln(stderr, "usage: geoip-ctl pubgen select-repair-run <listing.json> <nonce>")
-			return exitIOError
-		}
-		raw, err := os.ReadFile(rest[0])
-		if err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		var runs []map[string]any
-		if err := json.Unmarshal(raw, &runs); err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		id, ok, err := pubgen.SelectRepairRun(runs, rest[1])
-		if err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		if ok {
-			fmt.Fprintln(stdout, id)
 		}
 		return exitOK
 

@@ -24,7 +24,7 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|core-report|discovery-gaps|direct-provenance|global-infra-shadow|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|compaction|cdn-public|rpki-validity> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|discovery-gaps|direct-provenance|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|rpki-validity> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -73,34 +73,6 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 			return mapErrCode(err)
 		}
 		writeJSONSummary(stdout, files)
-		return exitOK
-
-	case "core-report":
-		fs := flag.NewFlagSet("audit core-report", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		norm := fs.String("normalized", "", "Core normalized directory (v42-core-v1)")
-		raw := fs.String("core-raw", "", "isolated 3-file Core raw directory")
-		out := fs.String("output", "", "optional JSON output file")
-		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || *norm == "" || *raw == "" {
-			return exitIOError
-		}
-		rep, err := audit.BuildCoreReport(*norm, *raw)
-		if err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return mapErrCode(err)
-		}
-		if *out != "" {
-			data, err := json.MarshalIndent(rep, "", "  ")
-			if err != nil {
-				fmt.Fprintf(stderr, "ERROR: %v\n", err)
-				return exitIOError
-			}
-			if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
-				fmt.Fprintf(stderr, "ERROR: %v\n", err)
-				return exitIOError
-			}
-		}
-		writeJSONSummary(stdout, rep)
 		return exitOK
 
 	case "discovery-gaps":
@@ -179,25 +151,6 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if err := audit.RunDirectProvenance(opts); err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		return exitOK
-
-	case "global-infra-shadow":
-		fs := flag.NewFlagSet("audit global-infra-shadow", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		root := fs.String("root", ".", "")
-		data := fs.String("data", ".github/data", "")
-		reg := fs.String("registry", "", "")
-		risDir := fs.String("ris-dir", "", "")
-		bgpDir := fs.String("bgp-index-dir", "", "")
-		out := fs.String("output", "", "")
-		sum := fs.String("summary", "", "")
-		if err := fs.Parse(rest); err != nil {
-			return exitIOError
-		}
-		if err := audit.RunGlobalInfraShadow(*root, *data, *reg, *risDir, *bgpDir, *out, *sum); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}
@@ -339,54 +292,6 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		}
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		return exitOK
-
-	case "compaction":
-		fs := flag.NewFlagSet("audit compaction", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		opts := audit.CompactionOptions{}
-		fs.StringVar(&opts.Snapshot, "snapshot", "", "")
-		fs.StringVar(&opts.Restored, "restored", "", "")
-		fs.StringVar(&opts.Providers, "providers", "", "")
-		fs.StringVar(&opts.DataDir, "data-dir", "", "")
-		fs.IntVar(&opts.Limit, "limit", 15, "")
-		if err := fs.Parse(rest); err != nil {
-			return exitIOError
-		}
-		if opts.Limit < 1 {
-			fmt.Fprintln(stderr, "ERROR: --limit must be positive")
-			return exitIOError
-		}
-		if _, err := audit.RunCompactionAudit(opts, stdout); err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		return exitOK
-
-	case "cdn-public":
-		fs := flag.NewFlagSet("audit cdn-public", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		opts := audit.CDNPublicOptions{}
-		fs.StringVar(&opts.Repo, "repo", "SpeedeMiner/Geoip-ru-server", "")
-		fs.StringVar(&opts.CDNSHA, "cdn-sha", "", "")
-		fs.StringVar(&opts.ReleaseSHA, "release-sha", "", "")
-		fs.BoolVar(&opts.Edges, "edges", false, "")
-		fs.BoolVar(&opts.CompareRelease, "compare-release", false, "")
-		fs.BoolVar(&opts.VerifySnapshot, "verify-snapshot", false, "")
-		fs.StringVar(&opts.SnapshotTag, "snapshot-tag", "", "")
-		fs.BoolVar(&opts.FallbackOnly, "fallback-only", false, "")
-		fs.BoolVar(&opts.HistoricalSnapshot, "historical-snapshot", false, "")
-		fs.BoolVar(&opts.VerifyGitTree, "verify-git-tree", false, "")
-		fs.BoolVar(&opts.DiagnosePlanes, "diagnose-planes", false, "")
-		if err := fs.Parse(rest); err != nil {
-			return exitIOError
-		}
-		if _, err := audit.RunCDNPublic(opts, stdout); err != nil {
-			if !errors.Is(err, audit.ErrCDNPlanesFailed) {
-				fmt.Fprintf(stderr, "GeoIP CDN audit failed: %v\n", err)
-			}
 			return exitIOError
 		}
 		return exitOK

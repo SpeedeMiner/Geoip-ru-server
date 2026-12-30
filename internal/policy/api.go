@@ -39,8 +39,6 @@ type LOOOptions struct {
 	Workers        int
 	IncludeTimings bool
 	Cases          []string
-	OraclePath     string
-	OracleSHA256   string
 }
 
 var replayFileBindings = map[string]string{
@@ -189,9 +187,7 @@ func RunSourceLOO(opts LOOOptions) (*Report, error) {
 	if opts.Workers < 1 {
 		opts.Workers = 4
 	}
-	if (opts.OraclePath == "") != (opts.OracleSHA256 == "") {
-		return nil, errors.New("oracle path and oracle SHA-256 must both be set or both empty")
-	}
+
 	var requested policyCases
 	requested = append(requested, opts.Cases...)
 	cases, err := parsePolicyCases(requested)
@@ -261,17 +257,6 @@ func RunSourceLOO(opts LOOOptions) (*Report, error) {
 	}
 	loadNS := time.Since(start).Nanoseconds()
 
-	var oracleNS int64
-	var oracle map[string]policyResult
-	if opts.OraclePath != "" {
-		start = time.Now()
-		oracle, err = loadPolicyOracle(opts.OraclePath, opts.OracleSHA256, cases)
-		if err != nil {
-			return nil, err
-		}
-		oracleNS = time.Since(start).Nanoseconds()
-	}
-
 	start = time.Now()
 	base, err := computeAuthoritativePolicy(inputs, baselineDisabled)
 	if err != nil {
@@ -280,7 +265,7 @@ func RunSourceLOO(opts LOOOptions) (*Report, error) {
 	baselineNS := time.Since(start).Nanoseconds()
 
 	start = time.Now()
-	baseline := summarizePolicyRow("baseline", base, base, oracle)
+	baseline := summarizePolicyRow("baseline", base, base)
 	if baselineDisabled["unobserved-ipv6-guard"] {
 		baseline.IPv6Guard = "skipped"
 	}
@@ -290,14 +275,12 @@ func RunSourceLOO(opts LOOOptions) (*Report, error) {
 		Schema:         "v42-policy-shadow-materialized-v1",
 		Status:         "measured",
 		SnapshotSHA256: snapSHA,
-		OracleSHA256:   strings.ToLower(opts.OracleSHA256),
 		Baseline:       baseline,
 	}
 	timings := Timings{
-		LoadNS:       loadNS,
-		OracleLoadNS: oracleNS,
-		BaselineNS:   baselineNS,
-		CompareNS:    compareNS,
+		LoadNS:     loadNS,
+		BaselineNS: baselineNS,
+		CompareNS:  compareNS,
 	}
 
 	intervals := 0
@@ -317,7 +300,7 @@ func RunSourceLOO(opts LOOOptions) (*Report, error) {
 	}
 
 	start = time.Now()
-	rows, computed, compared := evaluatePolicyCases(inputs, base, cases, oracle, timings.Workers)
+	rows, computed, compared := evaluatePolicyCases(inputs, base, cases, timings.Workers)
 	report.Scenarios = rows
 	timings.ScenariosNS = time.Since(start).Nanoseconds()
 	timings.ComputeNS = computed.Nanoseconds()
@@ -329,7 +312,7 @@ func RunSourceLOO(opts LOOOptions) (*Report, error) {
 		}
 	}
 	if baseline.Status != "measured" || slices.ContainsFunc(report.Scenarios, func(row policyRow) bool {
-		return row.Status == "error" || row.Status == "oracle_mismatch"
+		return row.Status == "error"
 	}) {
 		report.Status = "error"
 	}

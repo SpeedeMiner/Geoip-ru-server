@@ -24,7 +24,7 @@ func appendTextFile(path, text string) error {
 
 func runValidate(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl validate <download|services-input|service-inventory|telegram|publication-bounds|priority-loss|block-feed-counts|routing-matrix|reviewed-ipv6|base-artifacts|overlay|release-gate|pre-publish> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl validate <download|services-input|service-inventory|telegram|publication-bounds|priority-loss|block-feed-counts|routing-matrix|reviewed-ipv6|base-artifacts|overlay|pre-publish> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -168,8 +168,7 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		return exitOK
 	case "overlay":
 		return runValidateOverlay(rest, stdout, stderr)
-	case "release-gate":
-		return runValidateReleaseGate(rest, stdout, stderr)
+
 	default:
 		fmt.Fprintf(stderr, "unknown validate subcommand %q\n", sub)
 		return exitIOError
@@ -341,46 +340,6 @@ func runValidatePrePublish(args []string, stdout, stderr io.Writer) int {
 	}
 	return exitOK
 }
-
-func runValidateReleaseGate(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("validate release-gate", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	opts := gate.ReleaseGateOptions{}
-	fs.StringVar(&opts.GlobalGuardRoot, "global-guard-root", "", "")
-	fs.StringVar(&opts.RISDir, "ris-dir", "", "")
-	fs.StringVar(&opts.Engine, "engine", "go", "")
-	fs.StringVar(&opts.BGPIndexDir, "bgp-index-dir", "", "")
-	fs.StringVar(&opts.NormalizedDir, "normalized", "", "")
-	fs.StringVar(&opts.BasePath, "base", "", "")
-	fs.StringVar(&opts.GeoIPPath, "geoip", "", "")
-	fs.StringVar(&opts.ManifestPath, "manifest", "", "")
-	fs.StringVar(&opts.QualityPath, "quality", "", "")
-	fs.StringVar(&opts.HardPath, "hard", "", "")
-	fs.StringVar(&opts.TelegramFeedPath, "telegram-feed", "", "")
-	fs.StringVar(&opts.CurrentSubnetFeedPath, "current-subnet-feed", "", "")
-	fs.StringVar(&opts.ConfirmedIPRecordsPath, "confirmed-ip-records", "", "")
-	fs.StringVar(&opts.RegionalAdmissionPath, "regional-admission-exclusions", "", "")
-	fs.StringVar(&opts.ReviewedIPv6AdmissionPath, "reviewed-ipv6-admission-exclusions", "", "")
-	fs.StringVar(&opts.ReviewedOperatorPrefixesPath, "reviewed-operator-prefixes", "", "")
-	fs.StringVar(&opts.TemporaryRetentionPath, "temporary-retention", "", "")
-	fs.StringVar(&opts.EffectiveBlockedPath, "effective", "", "")
-	fs.StringVar(&opts.CorePath, "core", "", "")
-	fs.StringVar(&opts.SharedPath, "shared", "", "")
-	fs.StringVar(&opts.RegionalOriginPrefixesPath, "regional-origin-prefixes", "", "")
-	fs.StringVar(&opts.RIRPath, "rir", "", "")
-	fs.StringVar(&opts.VerifiedServiceOverlayPath, "verified-service-overlay", "", "")
-	fs.StringVar(&opts.DataDir, "data-dir", "", "")
-	if err := fs.Parse(restArgs(args)); err != nil {
-		return exitIOError
-	}
-	if err := gate.ValidateReleaseGate(opts, stdout); err != nil {
-		fmt.Fprintf(stderr, "ERROR: v41 pre-publication policy gate: %v\n", err)
-		return exitIOError
-	}
-	return exitOK
-}
-
-func restArgs(a []string) []string { return a }
 
 func runReport(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {

@@ -176,10 +176,6 @@ func requireVerifiedInputs(verified map[string]bool, required []string) error {
 	return nil
 }
 
-func verifyProvenanceTSVSelected(inputsDir string, selected map[string]bool, required ...string) (int, error) {
-	return verifyProvenanceTSVProfile(inputsDir, selected, false, required...)
-}
-
 func verifyProvenanceTSVProfile(inputsDir string, selected map[string]bool, coreBlocks bool, required ...string) (int, error) {
 	return verifyProvenanceTSVProfileCached(inputsDir, selected, coreBlocks, nil, required...)
 }
@@ -347,10 +343,6 @@ func bindBuildFile(dst map[string]string, key, path string, cache ...*FileHashCa
 	}
 	dst[key] = digest
 	return nil
-}
-
-func buildInputBindingsProfile(inputsDir, dataDir, lockPath string, coreBlocks bool) (map[string]string, error) {
-	return buildInputBindingsProfileCached(inputsDir, dataDir, lockPath, coreBlocks, nil)
 }
 
 func buildInputBindingsProfileCached(inputsDir, dataDir, lockPath string, coreBlocks bool, cache *FileHashCache) (map[string]string, error) {

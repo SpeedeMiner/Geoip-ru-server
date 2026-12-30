@@ -17,8 +17,6 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 	snapshotPath := flags.String("snapshot", "", "pinned native Core snapshot inputs")
 	snapshotSHA := flags.String("snapshot-sha256", "", "SHA-256 of the snapshot input manifest")
 	inputSHA := flags.String("inputs-sha256", "", "SHA-256 of the operand TSV")
-	oraclePath := flags.String("oracle", "", "independent Python stage TSV")
-	oracleSHA := flags.String("oracle-sha256", "", "SHA-256 of the oracle TSV")
 	requestedWorkers := flags.Int("workers", 4, "scenario workers, capped by available CPU and input size")
 	includeTimings := flags.Bool("timings", false, "include profiling timings")
 	var requestedCases policyCases
@@ -28,7 +26,7 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 	}
 	if flags.NArg() != 0 || (*inputPath == "") == (*snapshotPath == "") ||
 		(*snapshotPath == "") != (*snapshotSHA == "") || *requestedWorkers < 1 ||
-		(*oraclePath == "") != (*oracleSHA == "") || (command == "policy-shadow" && len(requestedCases) != 0) {
+		(command == "policy-shadow" && len(requestedCases) != 0) {
 		return errors.New("invalid policy shadow arguments")
 	}
 	var cases []policyCase
@@ -72,16 +70,7 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 		}
 	}
 	loadNS := time.Since(start).Nanoseconds()
-	var oracleNS int64
-	var oracle map[string]policyResult
-	if *oraclePath != "" {
-		start = time.Now()
-		oracle, err = loadPolicyOracle(*oraclePath, *oracleSHA, cases)
-		if err != nil {
-			return err
-		}
-		oracleNS = time.Since(start).Nanoseconds()
-	}
+
 	start = time.Now()
 	base, err := computeAuthoritativePolicy(inputs, baselineDisabled)
 	if err != nil {
@@ -89,14 +78,14 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 	}
 	baselineNS := time.Since(start).Nanoseconds()
 	start = time.Now()
-	baseline := summarizePolicyRow("baseline", base, base, oracle)
+	baseline := summarizePolicyRow("baseline", base, base)
 	if baselineDisabled["unobserved-ipv6-guard"] {
 		baseline.IPv6Guard = "skipped"
 	}
 	compareNS := time.Since(start).Nanoseconds()
 	report := policyReport{Schema: "v42-policy-shadow-materialized-v1", Status: "measured", InputsSHA256: strings.ToLower(*inputSHA), SnapshotSHA256: strings.ToLower(*snapshotSHA),
-		OracleSHA256: strings.ToLower(*oracleSHA), Baseline: baseline}
-	timings := policyTimings{LoadNS: loadNS, OracleLoadNS: oracleNS, BaselineNS: baselineNS, CompareNS: compareNS}
+		Baseline: baseline}
+	timings := policyTimings{LoadNS: loadNS, BaselineNS: baselineNS, CompareNS: compareNS}
 	if len(cases) != 0 {
 		// Conservative cap for scenario-local intermediate intervals. This cap
 		// supplements scheduler CPU limits and can be lowered at invocation.
@@ -113,7 +102,7 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 		memoryWorkers := max(1, int((256<<20)/max(1, int64(intervals)*1024)))
 		timings.Workers = min(runtime.GOMAXPROCS(0), *requestedWorkers, 4, measured, memoryWorkers)
 		start = time.Now()
-		rows, computed, compared := evaluatePolicyCases(inputs, base, cases, oracle, timings.Workers)
+		rows, computed, compared := evaluatePolicyCases(inputs, base, cases, timings.Workers)
 		report.Scenarios = rows
 		timings.ScenariosNS = time.Since(start).Nanoseconds()
 		timings.ComputeNS = computed.Nanoseconds()
@@ -125,7 +114,7 @@ func runPolicyShadowCLI(command string, args []string, out io.Writer) error {
 		}
 	}
 	if baseline.Status != "measured" || slices.ContainsFunc(report.Scenarios, func(row policyRow) bool {
-		return row.Status == "error" || row.Status == "oracle_mismatch"
+		return row.Status == "error"
 	}) {
 		report.Status = "error"
 	}

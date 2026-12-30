@@ -1,6 +1,8 @@
 package audit
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -75,4 +77,9 @@ func TestReadDelegatedRegionalASNsWorkLimit(t *testing.T) {
 	if got, err := readDelegatedRegionalASNs(root); err == nil || got != nil {
 		t.Fatalf("expected cumulative limit error; err=%v, entries=%d", err, len(got))
 	}
+}
+
+func testSHA256(data []byte) string {
+	s := sha256.Sum256(data)
+	return hex.EncodeToString(s[:])
 }
