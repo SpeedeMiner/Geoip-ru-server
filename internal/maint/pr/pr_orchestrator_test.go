@@ -215,9 +215,10 @@ func TestCorrectiveGlobalGuardOverlapAutoMerge(t *testing.T) {
 			blockers: []string{"needs review"},
 		},
 		{
-			name:   "policy registry remains manual",
+			name:   "corrective policy registry",
 			target: ".github/data/" + policyPlanFile,
 			reason: "Remove AS64497 due to OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP",
+			want:   true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -392,6 +393,73 @@ func TestManagedMaintenancePublishAutoMerge(t *testing.T) {
 			}
 			if tr.PRs[res.PRNumber].AutoMergeRequest != tc.want {
 				t.Fatalf("unexpected remote auto-merge state: %+v", tr.PRs[res.PRNumber])
+			}
+		})
+	}
+}
+
+func TestManagedCorrectiveRemovalPublishAutoMerge(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		addBadLine bool
+		want       bool
+	}{
+		{"global guard ASN removal", false, true},
+		{"additional policy row blocks auto-merge", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, remote, dataDir, companyTXT, base := setupAdmissionFixtureRepo(t)
+			companyPath := filepath.Join(dataDir, companyPlanFile)
+			policyPath := filepath.Join(dataDir, policyPlanFile)
+			company, err := os.ReadFile(companyPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			policy, err := os.ReadFile(policyPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			companyAfter := strings.Replace(string(company), "AS64496\tExisting\tExisting Corp\thttps://stat.ripe.net/AS64496\n", "", 1)
+			policyAfter := strings.Replace(string(policy), "AS64496\tCORE_CORPORATE\tExisting\tDedicated corporate/first-party origin\n", "", 1)
+			if tc.addBadLine {
+				policyAfter += "AS64500\tCORE_CORPORATE\tOther\tmanual row\n"
+			}
+			actions := []any{
+				map[string]any{"action_type": "REMOVE_STALE_RULE", "source": "findings", "target_file": companyPlanFile, "subject_asn": "AS64496", "reason": "Remove AS64496 due to OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP", "execution_status": "MANUAL_REVIEW"},
+				map[string]any{"action_type": "REMOVE_STALE_RULE", "source": "findings", "target_file": policyPlanFile, "subject_asn": "AS64496", "reason": "Remove policy AS64496 due to OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP", "execution_status": "MANUAL_REVIEW"},
+			}
+			plan := map[string]any{
+				"has_changes": true, "batch_id": "corrective-test", "base_sha": base,
+				"actions": actions, "selected_actions": actions,
+				"touched_files": []any{".github/data/" + companyPlanFile, companyTXTPlanFile, ".github/data/" + policyPlanFile},
+				"updated_contents": map[string]any{
+					companyPlanFile: companyAfter, companyTXTPlanFile: companyAfter, policyPlanFile: policyAfter,
+				},
+			}
+			if !maintenanceAutoMergeEligibleAt(plan, time.Now()) {
+				t.Fatal("corrective maintenance plan was not eligible")
+			}
+			if !maintenanceCorrectiveRemovalsOnly(companyPlanFile, string(company), companyAfter, []map[string]any{
+				actions[0].(map[string]any), actions[1].(map[string]any),
+			}) {
+				t.Fatal("company registry removal failed content safety check")
+			}
+			dir := t.TempDir()
+			planPath := filepath.Join(dir, "plan.json")
+			if err := writeJSON(planPath, plan); err != nil {
+				t.Fatal(err)
+			}
+			result, err := RunManagedPRPublish(ManagedPRPublishOptions{
+				Kind: "maintenance", Repo: "owner/repo", RepoDir: repo, RemoteURL: remote,
+				StatePath: filepath.Join(dir, "state.json"), PlanPath: planPath, Transport: NewInMemoryPRTransport(nil),
+			})
+			if err != nil || result.Status != "PR_CREATED" || result.AutoMergeEnabled != tc.want {
+				t.Fatalf("publish = %+v, err = %v", result, err)
+			}
+			actualCompany, err := os.ReadFile(filepath.Join(dataDir, companyPlanFile))
+			actualTXT, txtErr := os.ReadFile(companyTXT)
+			if err != nil || txtErr != nil || string(actualCompany) != string(actualTXT) {
+				t.Fatalf("company TSV/TXT mismatch: TSV err=%v TXT err=%v", err, txtErr)
 			}
 		})
 	}

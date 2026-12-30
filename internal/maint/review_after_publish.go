@@ -168,21 +168,11 @@ func PublishReviewAfterPR(ctx context.Context, opts ReviewAfterPublishOptions) e
 	if err := runReviewCommand(ctx, ".", "git", "fetch", "origin", "main"); err != nil {
 		return err
 	}
-	_, branchErr := commandOutput(ctx, ".", "git", "ls-remote", "--exit-code", "--heads", "origin", opts.Branch)
-	if branchErr != nil {
-		if err := runReviewCommand(ctx, ".", "git", "switch", "--force-create", opts.Branch, "origin/main"); err != nil {
-			return err
-		}
-	} else {
-		if err := runReviewCommand(ctx, ".", "git", "fetch", "origin", opts.Branch); err != nil {
-			return err
-		}
-		if err := runReviewCommand(ctx, ".", "git", "switch", "--force-create", opts.Branch, "origin/"+opts.Branch); err != nil {
-			return err
-		}
-		if err := runReviewCommand(ctx, ".", "git", "merge", "--no-edit", "origin/main"); err != nil {
-			return err
-		}
+	// Refresh the lease when the remote branch exists, then rebuild it from the
+	// current main tip so repeated runs never stack commits on an old branch.
+	_, _ = commandOutput(ctx, ".", "git", "fetch", "origin", opts.Branch)
+	if err := runReviewCommand(ctx, ".", "git", "switch", "--force-create", opts.Branch, "origin/main"); err != nil {
+		return err
 	}
 	report, err := ApplyReviewAfterReport(opts.DataDir, opts.ReportPath)
 	if err != nil {
@@ -233,7 +223,7 @@ func PublishReviewAfterPR(ctx context.Context, opts ReviewAfterPublishOptions) e
 	if err := runReviewCommand(ctx, ".", "gh", "auth", "setup-git"); err != nil {
 		return err
 	}
-	if err := runReviewCommand(ctx, ".", "git", "push", "origin", opts.Branch); err != nil {
+	if err := runReviewCommand(ctx, ".", "git", "push", "--force-with-lease", "origin", "HEAD:"+opts.Branch); err != nil {
 		return err
 	}
 	manual := 0
@@ -267,6 +257,9 @@ func PublishReviewAfterPR(ctx context.Context, opts ReviewAfterPublishOptions) e
 		prNumber = fmt.Sprint(open[0].Number)
 		if err := runReviewCommand(ctx, ".", "gh", "pr", "edit", prNumber, "--repo", opts.Repo, "--title", "chore(maint): renew verified review-after dates", "--body", body); err != nil {
 			return err
+		}
+		if manual > 0 {
+			_, _ = commandOutput(ctx, ".", "gh", "pr", "merge", "--repo", opts.Repo, prNumber, "--disable-auto")
 		}
 	} else {
 		created, err := commandOutput(ctx, ".", "gh", "pr", "create", "--repo", opts.Repo, "--base", "main", "--head", opts.Branch, "--title", "chore(maint): renew verified review-after dates", "--body", body)
