@@ -116,7 +116,7 @@ func TestInspectProductionHealth(t *testing.T) {
 					return []byte(tag + "\n"), nil
 				case strings.HasSuffix(u, "/geoip_RU_v41_manifest.json"):
 					return policy, nil
-				case tc.name == "stale CDN" && strings.Contains(u, "cdn.jsdelivr.net"):
+				case tc.name == "stale CDN" && strings.Contains(u, "/"+cdnSHA+"/"):
 					return []byte("stale"), nil
 				case tc.name == "wrong release hash" && strings.Contains(u, "/releases/download/"+rollingHealthTag+"/"):
 					return []byte("wrong"), nil
@@ -181,30 +181,32 @@ func TestInspectProductionHealth(t *testing.T) {
 }
 
 type mockHealthServer struct {
-	mu             sync.Mutex
-	repo           string
-	relSHA         string
-	sourceSHA      string
-	tag            string
-	now            time.Time
-	data           []byte
-	policy         []byte
-	manifestRaw    []byte
-	cdnStale       bool
-	latestRunFail  bool
-	runAttempt     int
-	jobsStatus     int
-	latestFailLog  string
-	authStateJSON  []byte
-	dispatches     []map[string]any
-	repairRunID    int64
-	repairRunNonce string
-	repairSuccess  bool
-	openIssues     []map[string]any
-	issueComments  []map[string]any
-	closedIssues   []int
-	labelsCreated  []string
-	nextIssueNum   int
+	mu                          sync.Mutex
+	repo                        string
+	relSHA                      string
+	sourceSHA                   string
+	tag                         string
+	now                         time.Time
+	data                        []byte
+	policy                      []byte
+	manifestRaw                 []byte
+	cdnStale                    bool
+	cdnStaleRequestsBeforeFresh int
+	cdnFetchCount               int
+	latestRunFail               bool
+	runAttempt                  int
+	jobsStatus                  int
+	latestFailLog               string
+	authStateJSON               []byte
+	dispatches                  []map[string]any
+	repairRunID                 int64
+	repairRunNonce              string
+	repairSuccess               bool
+	openIssues                  []map[string]any
+	issueComments               []map[string]any
+	closedIssues                []int
+	labelsCreated               []string
+	nextIssueNum                int
 }
 
 func newMockHealthServer(t *testing.T, now time.Time) (*mockHealthServer, *httptest.Server) {
@@ -281,7 +283,8 @@ func newMockHealthServer(t *testing.T, now time.Time) (*mockHealthServer, *httpt
 			return
 		case strings.HasPrefix(p, "/gh/"+m.repo+"@cdn/"):
 			w.WriteHeader(http.StatusOK)
-			if m.cdnStale {
+			m.cdnFetchCount++
+			if m.cdnStale || m.cdnFetchCount <= m.cdnStaleRequestsBeforeFresh {
 				_, _ = w.Write([]byte("stale-cdn-bytes"))
 			} else {
 				_, _ = w.Write(m.data)
@@ -504,15 +507,31 @@ func newMockHealthServer(t *testing.T, now time.Time) (*mockHealthServer, *httpt
 			numStr := strings.TrimPrefix(suffix, "/issues/")
 			var num int
 			_, _ = fmt.Sscanf(numStr, "%d", &num)
-			m.closedIssues = append(m.closedIssues, num)
-			filtered := make([]map[string]any, 0, len(m.openIssues))
-			for _, iss := range m.openIssues {
-				if int(healthInt64(iss["number"])) != num {
-					filtered = append(filtered, iss)
+			raw, _ := io.ReadAll(r.Body)
+			var payload map[string]any
+			_ = json.Unmarshal(raw, &payload)
+			if healthString(payload, "state") == "closed" {
+				m.closedIssues = append(m.closedIssues, num)
+				filtered := make([]map[string]any, 0, len(m.openIssues))
+				for _, iss := range m.openIssues {
+					if int(healthInt64(iss["number"])) != num {
+						filtered = append(filtered, iss)
+					}
+				}
+				m.openIssues = filtered
+			} else {
+				for _, iss := range m.openIssues {
+					if int(healthInt64(iss["number"])) == num {
+						if title, ok := payload["title"]; ok {
+							iss["title"] = title
+						}
+						if body, ok := payload["body"]; ok {
+							iss["body"] = body
+						}
+					}
 				}
 			}
-			m.openIssues = filtered
-			writeObj(http.StatusOK, map[string]any{"number": num, "state": "closed"})
+			writeObj(http.StatusOK, map[string]any{"number": num, "issue": payload})
 			return
 
 		default:
@@ -901,7 +920,33 @@ func TestProductionHealthE2ERetryBuildAndAlertLifecycle(t *testing.T) {
 		t.Fatalf("expected COMMENT on #10, got %+v err=%v", alertComment, err)
 	}
 
+	// A new fingerprint reuses the active issue and closes any extra duplicates.
+	mock.openIssues = append(mock.openIssues, map[string]any{"number": float64(11), "body": "older duplicate"})
+	rep2["incident_fingerprint"] = "new-fingerprint"
+	_ = writeJSON(healthJSON, rep2)
+	alertSupersede, err := RunHealthAlert(HealthAlertOptions{
+		Repo:       mock.repo,
+		HealthPath: healthJSON,
+		APIBaseURL: srv.URL,
+		HTTPClient: srv.Client(),
+		Token:      "test-token",
+	})
+	if err != nil || alertSupersede.Action != "COMMENT" || alertSupersede.Reason != "incident_superseded_in_place" || alertSupersede.IssueNumber != 10 || len(alertSupersede.ClosedIssues) != 1 || alertSupersede.ClosedIssues[0] != 11 {
+		t.Fatalf("expected in-place superseding COMMENT and close #11, got %+v err=%v", alertSupersede, err)
+	}
+	alertSupersedeAgain, err := RunHealthAlert(HealthAlertOptions{
+		Repo:       mock.repo,
+		HealthPath: healthJSON,
+		APIBaseURL: srv.URL,
+		HTTPClient: srv.Client(),
+		Token:      "test-token",
+	})
+	if err != nil || alertSupersedeAgain.Action != "NOOP" || alertSupersedeAgain.Reason != "duplicate_unchanged_incident" {
+		t.Fatalf("expected unchanged superseded incident NOOP, got %+v err=%v", alertSupersedeAgain, err)
+	}
+
 	// Full recovery to HEALTHY -> CLOSE.
+	mock.openIssues = append(mock.openIssues, map[string]any{"number": float64(12), "body": "duplicate alert"})
 	mock.latestRunFail = false
 	if err := RunHealthCheckWithOptions(HealthCheckOptions{
 		Repo:            mock.repo,
@@ -925,8 +970,46 @@ func TestProductionHealthE2ERetryBuildAndAlertLifecycle(t *testing.T) {
 		HTTPClient: srv.Client(),
 		Token:      "test-token",
 	})
-	if err != nil || alertClose.Action != "CLOSE" || !alertClose.Applied || alertClose.IssueNumber != 10 || len(mock.closedIssues) != 1 {
+	if err != nil || alertClose.Action != "CLOSE" || !alertClose.Applied || alertClose.IssueNumber != 10 || len(mock.closedIssues) != 3 || len(alertClose.ClosedIssues) != 2 {
 		t.Fatalf("expected CLOSE on #10, got %+v closed=%v err=%v", alertClose, mock.closedIssues, err)
+	}
+}
+
+func TestProductionHealthJSDelivrRetry(t *testing.T) {
+	for _, failures := range []int{1, 2, 3} {
+		t.Run(fmt.Sprintf("stale responses %d", failures), func(t *testing.T) {
+			now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+			mock, srv := newMockHealthServer(t, now)
+			mock.cdnStaleRequestsBeforeFresh = failures
+			tmp := t.TempDir()
+			healthJSON := filepath.Join(tmp, "health.json")
+			if err := RunHealthCheckWithOptions(HealthCheckOptions{
+				Repo:            mock.repo,
+				StatePath:       filepath.Join(tmp, "state.json"),
+				OutPath:         healthJSON,
+				Now:             now,
+				APIBaseURL:      srv.URL,
+				RawBaseURL:      srv.URL,
+				ReleasesBaseURL: srv.URL,
+				CDNBaseURL:      srv.URL,
+				CDNRetryDelays:  []time.Duration{0, 0},
+				HTTPClient:      srv.Client(),
+				Token:           "test-token",
+			}); err != nil {
+				t.Fatalf("health check failed: %v", err)
+			}
+			report, err := readJSONMap(healthJSON)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if failures <= 2 {
+				if report["status"] != "HEALTHY" || report["recovery_action"] != "NONE" {
+					t.Fatalf("transient CDN lag caused an alert: status=%v recovery_action=%v", report["status"], report["recovery_action"])
+				}
+			} else if report["status"] != "CDN_STALE" || report["recovery_action"] != "REPAIR_CDN" {
+				t.Fatalf("persistent CDN mismatch was not reported: status=%v recovery_action=%v", report["status"], report["recovery_action"])
+			}
+		})
 	}
 }
 

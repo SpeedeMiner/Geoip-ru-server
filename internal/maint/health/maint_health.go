@@ -95,6 +95,8 @@ type HealthCheckOptions struct {
 	RawBaseURL       string
 	ReleasesBaseURL  string
 	CDNBaseURL       string
+	CDNRetryDelays   []time.Duration
+	CDNPurgeURL      string
 	HTTPClient       *http.Client
 	Token            string
 	FailedLogFetcher func(runID int64) string
@@ -161,12 +163,13 @@ type HealthAlertOptions struct {
 
 // HealthAlertResult reports the outcome of RunHealthAlert.
 type HealthAlertResult struct {
-	Action      string `json:"action"`
-	IssueNumber int    `json:"issue_number,omitempty"`
-	Label       string `json:"label"`
-	Reason      string `json:"reason"`
-	DryRun      bool   `json:"dry_run"`
-	Applied     bool   `json:"applied"`
+	Action       string `json:"action"`
+	IssueNumber  int    `json:"issue_number,omitempty"`
+	ClosedIssues []int  `json:"closed_issues,omitempty"`
+	Label        string `json:"label"`
+	Reason       string `json:"reason"`
+	DryRun       bool   `json:"dry_run"`
+	Applied      bool   `json:"applied"`
 }
 
 type inspectHealthOpts struct {
@@ -177,6 +180,10 @@ type inspectHealthOpts struct {
 	FailedLog            string
 	FailedLogFetcher     func(runID int64) string
 	CASReseedCountForGen int
+	CDNRetryDelays       []time.Duration
+	CDNBaseURL           string
+	CDNPurgeURL          string
+	HTTPClient           *http.Client
 }
 
 func healthFetchWithClient(client *http.Client, rawURL string, timeout time.Duration) ([]byte, error) {
@@ -966,7 +973,34 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 		}
 		for _, name := range files {
 			spec := manifest.Assets[name]
-			raw, err := fetch(source.base+name, 15*time.Second)
+			url := source.base + name
+			raw, err := fetch(url, 15*time.Second)
+			if source.name == "jsdelivr" && len(originMismatches) == 0 && len(originUnavailable) == 0 {
+				delays := opts.CDNRetryDelays
+				if delays == nil {
+					if opts.CDNBaseURL != "" {
+						delays = []time.Duration{0, 0}
+					} else {
+						delays = []time.Duration{15 * time.Second, 30 * time.Second}
+					}
+				}
+				for _, delay := range delays {
+					if err == nil && int64(len(raw)) == spec.Bytes && healthDigest(raw) == spec.SHA256 {
+						break
+					}
+					purgeURL := opts.CDNPurgeURL
+					if purgeURL == "" && opts.CDNBaseURL == "" {
+						purgeURL = "https://purge.jsdelivr.net/gh/" + repo + "@cdn/" + name
+					}
+					if purgeURL != "" {
+						_, _ = healthFetchWithClient(opts.HTTPClient, purgeURL, 5*time.Second)
+					}
+					if delay > 0 {
+						time.Sleep(delay)
+					}
+					raw, err = fetch(url, 15*time.Second)
+				}
+			}
 			if err != nil {
 				msg := source.name + ":" + name + ": unavailable"
 				if source.cdn {
@@ -1290,10 +1324,11 @@ func PlanProductionIssueAction(report map[string]any, openIssues []map[string]an
 		if len(openIssues) > 0 {
 			num := int(healthInt64(openIssues[0]["number"]))
 			return map[string]any{
-				"action":       "CLOSE",
-				"issue_number": num,
-				"label":        defaultHealthIssueLabel,
-				"reason":       "confirmed_healthy_recovery",
+				"action":              "CLOSE",
+				"issue_number":        num,
+				"close_issue_numbers": healthIssueNumbers(openIssues, -1),
+				"label":               defaultHealthIssueLabel,
+				"reason":              "confirmed_healthy_recovery",
 			}
 		}
 		return map[string]any{
@@ -1315,33 +1350,56 @@ func PlanProductionIssueAction(report map[string]any, openIssues []map[string]an
 
 	fpMarker := fmt.Sprintf("<!-- v42-health-fingerprint:%s -->", fp)
 	hashMarker := fmt.Sprintf("<!-- v42-health-state-hash:%s -->", stHash)
-	for _, iss := range openIssues {
+	for i, iss := range openIssues {
 		body := healthString(iss, "body")
 		if fp != "" && strings.Contains(body, fpMarker) {
 			num := int(healthInt64(iss["number"]))
 			if strings.Contains(body, hashMarker) {
 				return map[string]any{
-					"action":       "NOOP",
-					"issue_number": num,
-					"label":        defaultHealthIssueLabel,
-					"reason":       "duplicate_unchanged_incident",
+					"action":              "NOOP",
+					"issue_number":        num,
+					"close_issue_numbers": healthIssueNumbers(openIssues, i),
+					"label":               defaultHealthIssueLabel,
+					"reason":              "duplicate_unchanged_incident",
 				}
 			}
 			return map[string]any{
-				"action":       "COMMENT",
-				"issue_number": num,
-				"label":        defaultHealthIssueLabel,
-				"reason":       "material_state_change",
+				"action":              "COMMENT",
+				"issue_number":        num,
+				"close_issue_numbers": healthIssueNumbers(openIssues, i),
+				"label":               defaultHealthIssueLabel,
+				"reason":              "material_state_change",
 			}
 		}
 	}
 
+	if len(openIssues) > 0 {
+		return map[string]any{
+			"action":              "COMMENT",
+			"issue_number":        int(healthInt64(openIssues[0]["number"])),
+			"close_issue_numbers": healthIssueNumbers(openIssues, 0),
+			"label":               defaultHealthIssueLabel,
+			"reason":              "incident_superseded_in_place",
+		}
+	}
 	return map[string]any{
 		"action":       "CREATE",
 		"issue_number": nil,
 		"label":        defaultHealthIssueLabel,
 		"reason":       "new_substantial_incident",
 	}
+}
+
+func healthIssueNumbers(issues []map[string]any, exceptIndex int) []int {
+	numbers := make([]int, 0, len(issues))
+	for i, issue := range issues {
+		if i == exceptIndex || healthInt64(issue["number"]) <= 0 {
+			continue
+		}
+		numbers = append(numbers, int(healthInt64(issue["number"])))
+	}
+	sort.Ints(numbers)
+	return numbers
 }
 
 // FormatProductionHealthMarkdown formats the health report with hidden dedup markers.
@@ -1530,6 +1588,10 @@ func RunHealthCheckWithOptions(opts HealthCheckOptions) error {
 		RepairFailed:       opts.RepairFailed,
 		FailedLog:          failedLog,
 		FailedLogFetcher:   logFetcher,
+		CDNRetryDelays:     opts.CDNRetryDelays,
+		CDNBaseURL:         opts.CDNBaseURL,
+		CDNPurgeURL:        opts.CDNPurgeURL,
+		HTTPClient:         opts.HTTPClient,
 	})
 	if state != nil {
 		report["previous_incident"] = state["active_incident"]
@@ -2133,7 +2195,8 @@ func RunHealthAlert(opts HealthAlertOptions) (HealthAlertResult, error) {
 		DryRun:      opts.DryRun,
 	}
 
-	if action == "NOOP" || opts.DryRun {
+	closeNumbers := healthIntSlice(plan["close_issue_numbers"])
+	if (action == "NOOP" && len(closeNumbers) == 0) || opts.DryRun {
 		_ = appendSummaryText(opts.SummaryPath, fmt.Sprintf("### Alert Issue Reconciliation\n\n- Action: `%s` (reason: `%s`, dry_run: `%v`)\n", action, res.Reason, opts.DryRun))
 		return res, nil
 	}
@@ -2177,24 +2240,73 @@ func RunHealthAlert(opts HealthAlertOptions) (HealthAlertResult, error) {
 		}, nil); err != nil {
 			return res, fmt.Errorf("comment on alert issue #%d: %w", issueNum, err)
 		}
+		if res.Reason == "incident_superseded_in_place" {
+			if _, err := healthGitHubRequest(client, opts.APIBaseURL, http.MethodPatch, opts.Repo, fmt.Sprintf("/issues/%d", issueNum), token, map[string]any{
+				"title": "Production Health Alert: " + status,
+				"body":  body,
+			}, nil); err != nil {
+				return res, fmt.Errorf("update superseded alert issue #%d: %w", issueNum, err)
+			}
+		}
 		res.Applied = true
 	case "CLOSE":
-		if issueNum <= 0 {
-			return res, fmt.Errorf("close action missing issue number")
+	}
+
+	if action == "CLOSE" {
+		if len(closeNumbers) == 0 && issueNum > 0 {
+			closeNumbers = []int{issueNum}
 		}
-		if _, err := healthGitHubRequest(client, opts.APIBaseURL, http.MethodPost, opts.Repo, fmt.Sprintf("/issues/%d/comments", issueNum), token, map[string]any{
-			"body": healthIssueCloseCommentText,
-		}, nil); err != nil {
-			return res, fmt.Errorf("comment before closing alert issue #%d: %w", issueNum, err)
+		for _, num := range closeNumbers {
+			if err := closeHealthIssue(client, opts.APIBaseURL, opts.Repo, token, num, healthIssueCloseCommentText); err != nil {
+				return res, err
+			}
+			res.ClosedIssues = append(res.ClosedIssues, num)
 		}
-		if _, err := healthGitHubRequest(client, opts.APIBaseURL, http.MethodPatch, opts.Repo, fmt.Sprintf("/issues/%d", issueNum), token, map[string]any{
-			"state": "closed",
-		}, nil); err != nil {
-			return res, fmt.Errorf("close alert issue #%d: %w", issueNum, err)
+		res.Applied = len(res.ClosedIssues) > 0
+	} else if action == "COMMENT" || action == "NOOP" {
+		for _, num := range closeNumbers {
+			comment := fmt.Sprintf("Superseded by the active production health alert #%d.", issueNum)
+			if err := closeHealthIssue(client, opts.APIBaseURL, opts.Repo, token, num, comment); err != nil {
+				return res, err
+			}
+			res.ClosedIssues = append(res.ClosedIssues, num)
 		}
-		res.Applied = true
+		if len(res.ClosedIssues) > 0 {
+			res.Applied = true
+		}
 	}
 
 	_ = appendSummaryText(opts.SummaryPath, fmt.Sprintf("### Alert Issue Reconciliation\n\n- Action: `%s` (issue: `#%d`, reason: `%s`)\n", action, res.IssueNumber, res.Reason))
 	return res, nil
+}
+
+func healthIntSlice(value any) []int {
+	items, ok := value.([]int)
+	if ok {
+		return items
+	}
+	values, ok := value.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]int, 0, len(values))
+	for _, item := range values {
+		if n := healthInt64(item); n > 0 {
+			out = append(out, int(n))
+		}
+	}
+	return out
+}
+
+func closeHealthIssue(client *http.Client, apiBaseURL, repo, token string, number int, comment string) error {
+	if number <= 0 {
+		return fmt.Errorf("close action missing issue number")
+	}
+	if _, err := healthGitHubRequest(client, apiBaseURL, http.MethodPost, repo, fmt.Sprintf("/issues/%d/comments", number), token, map[string]any{"body": comment}, nil); err != nil {
+		return fmt.Errorf("comment before closing alert issue #%d: %w", number, err)
+	}
+	if _, err := healthGitHubRequest(client, apiBaseURL, http.MethodPatch, repo, fmt.Sprintf("/issues/%d", number), token, map[string]any{"state": "closed"}, nil); err != nil {
+		return fmt.Errorf("close alert issue #%d: %w", number, err)
+	}
+	return nil
 }
