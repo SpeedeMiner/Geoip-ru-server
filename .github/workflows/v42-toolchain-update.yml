@@ -45,6 +45,7 @@ jobs:
         shell: bash
         env:
           DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           installer=.github/scripts/install_v41_rule_compilers.sh
@@ -148,8 +149,9 @@ jobs:
           git switch --force-create "$branch"
           git add -- .github/scripts/install_v41_rule_compilers.sh go.mod
           git -c core.hooksPath=/dev/null commit -m 'ci: update pinned toolchains'
-          git fetch origin "$branch" >/dev/null 2>&1 || true
-          git push --force-with-lease origin "HEAD:$branch"
+          remote_sha="$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)"
+          git fetch origin "+refs/heads/${branch}:refs/remotes/origin/${branch}" >/dev/null 2>&1 || true
+          git push "--force-with-lease=refs/heads/${branch}:${remote_sha}" origin "HEAD:$branch"
           pr="$(gh pr list --repo "$REPOSITORY" --base main --head "$branch" --state open --json number --jq '.[0].number // empty')"
           if [[ -z "$pr" ]]; then
             pr="$(gh pr create --repo "$REPOSITORY" --base main --head "$branch" \

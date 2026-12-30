@@ -778,6 +778,28 @@ func TestLatestCompilerDiscovery(t *testing.T) {
 			t.Fatalf("Go patch discovery: %v, %s", err, out)
 		}
 	})
+
+	t.Run("go-sdk/current patch and newer minor with authenticated discovery", func(t *testing.T) {
+		installer := filepath.Join(repoRoot(t), ".github", "scripts", "install_v41_rule_compilers.sh")
+		digest := "sha256:" + strings.Repeat("b", 64)
+		release := func(version string) (string, string) {
+			tag := version + "-123456"
+			asset := "go-" + version + "-linux-x64.tar.gz"
+			url := "https://github.com/actions/go-versions/releases/download/" + tag + "/" + asset
+			return fmt.Sprintf(`{"tag_name":%q,"draft":false,"prerelease":false,"assets":[{"name":%q,"digest":%q,"browser_download_url":%q}]}`, tag, asset, digest, url), url
+		}
+		patch, patchURL := release("1.26.13")
+		minor, minorURL := release("1.27.2")
+		response := "[" + minor + "," + patch + "]"
+		cmd := exec.Command("bash", "-c", `source "$1"; response="$2"; curl() { [[ " $* " == *" --header Authorization: Bearer test-token "* ]] || return 1; printf '%s' "$response"; }; v41_latest_compiler go-sdk`, "bash", installer, response)
+		cmd.Dir = repoRoot(t)
+		cmd.Env = append(os.Environ(), "GH_TOKEN=test-token")
+		out, err := cmd.CombinedOutput()
+		want := strings.Join([]string{"go-sdk", "1.26.13", digest, patchURL}, "\t") + "\n" + strings.Join([]string{"go-sdk", "1.27.2", digest, minorURL}, "\t")
+		if err != nil || strings.TrimSpace(string(out)) != want {
+			t.Fatalf("Go discovery: %v, %s", err, out)
+		}
+	})
 }
 
 func TestV42ToolchainUpdateWorkflowBoundary(t *testing.T) {

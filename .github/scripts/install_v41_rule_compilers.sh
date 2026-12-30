@@ -137,6 +137,10 @@ install_v41_go_sdk() {
 # Usage: bash .github/scripts/install_v41_rule_compilers.sh --latest
 v41_latest_compiler() {
   local tool="$1" repo release endpoint go_minor
+  local -a auth_header=()
+  if [[ -n "${GH_TOKEN:-}" ]]; then
+    auth_header=(--header "Authorization: Bearer $GH_TOKEN")
+  fi
   case "$tool" in
     sing-box) repo=SagerNet/sing-box ;;
     mihomo) repo=MetaCubeX/mihomo ;;
@@ -147,21 +151,24 @@ v41_latest_compiler() {
       endpoint='https://api.github.com/repos/actions/go-versions/releases?per_page=100'
       release="$(curl --fail --silent --show-error --proto '=https' \
         --connect-timeout 10 --max-time 30 --max-filesize 16777216 \
-        --header 'Accept: application/vnd.github+json' "$endpoint")" || return
+        --header 'Accept: application/vnd.github+json' "${auth_header[@]}" "$endpoint")" || return
       jq -er --arg minor "$go_minor" '
         [ .[] | select(.draft == false and .prerelease == false)
           | .tag_name as $tag
-          | select($tag | type == "string" and test("^1\\.26\\.[0-9]+-[0-9]+$"))
-          | ($tag | capture("^(?<version>1\\.26\\.[0-9]+)-(?<build>[0-9]+)$")) as $v
+          | select($tag | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+$"))
+          | ($tag | capture("^(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)-(?<build>[0-9]+)$")) as $v
           | ($v.version | split(".")) as $parts
-          | select(($parts[0] + "." + $parts[1]) == $minor)
           | ("go-" + $v.version + "-linux-x64.tar.gz") as $name
           | [ .assets[] | select(.name == $name)
               | select(.digest | type == "string" and test("^sha256:[0-9a-f]{64}$"))
               | select(.browser_download_url == ("https://github.com/actions/go-versions/releases/download/" + $tag + "/" + $name)) ] as $assets
           | select(($assets | length) == 1)
-          | {tag: $tag, version: $v.version, patch: ($parts[2] | tonumber), asset: $assets[0]} ]
-        | sort_by(.patch) | last
+          | {version: $v.version, parts: ($parts | map(tonumber)), asset: $assets[0]} ]
+        | sort_by(.parts) as $versions
+        | ($minor | split(".") | map(tonumber)) as $current
+        | ([ $versions[] | select(.parts[:2] == $current) ] | last),
+          ([ $versions[] | select(.parts[:2] > $current) ] | last)
+        | select(. != null)
         | ["go-sdk", .version, .asset.digest, .asset.browser_download_url] | @tsv
       ' <<< "$release"
       return
@@ -171,7 +178,7 @@ v41_latest_compiler() {
   endpoint="https://api.github.com/repos/$repo/releases/latest"
   release="$(curl --fail --silent --show-error --proto '=https' \
     --connect-timeout 10 --max-time 30 --max-filesize 4194304 \
-    --header 'Accept: application/vnd.github+json' \
+    --header 'Accept: application/vnd.github+json' "${auth_header[@]}" \
     "$endpoint")" || return
   jq -er --arg tool "$tool" --arg repo "$repo" '
     select(.draft == false and .prerelease == false)

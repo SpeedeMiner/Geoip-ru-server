@@ -21,7 +21,7 @@ const (
 )
 
 // RequiredPRChecks is the pinned set of required CI checks on managed PRs.
-var RequiredPRChecks = []string{"build", "lint", "evidence", "publish-preflight"}
+var RequiredPRChecks = []string{"build", "lint", "pr-evidence", "publish-preflight"}
 
 // AllowedManagedPRAuthors lists the only authors permitted to own open managed PRs.
 var AllowedManagedPRAuthors = map[string]bool{

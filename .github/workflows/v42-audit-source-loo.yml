@@ -136,6 +136,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          source .github/scripts/install_v41_rule_compilers.sh
+          mihomo_sha="$(v41_mihomo_bin_sha256)"
+          [[ "$mihomo_sha" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid mihomo SHA-256' >&2; exit 1; }
           tools="$RUNNER_TEMP/loo-tools"
           restored="$RUNNER_TEMP/loo-restored"
           inputs="$RUNNER_TEMP/loo-inputs"
@@ -179,7 +182,7 @@ jobs:
               --inputs-dir "$restored" --replay-dir "$replay" --data-dir "$data_dir" --ris-dir "$restored/ris" \
               --as-of "$REVIEW_AS_OF" --out-dir "$target" --strict-sha256 --core-blocks --native-upstream --emit-compat-reports \
               --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
-              --mihomo-sha256 "$(v41_mihomo_bin_sha256)" --json-summary \
+              --mihomo-sha256 "$mihomo_sha" --json-summary \
               > "$evidence/build-${target##*/}.json"
           done
           for name in geoip_PRIVATE.srs geoip_PRIVATE.srs.sha256sum geoip_RU.dat geoip_RU.dat.sha256sum \

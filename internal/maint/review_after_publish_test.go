@@ -60,6 +60,14 @@ func TestPublishReviewAfterPRRebuildsBranchAndDisablesAutoMerge(t *testing.T) {
 	git("commit", "-m", "stale branch content")
 	git("push", "-u", "origin", "chore/v42-review-after-renewal")
 	git("switch", "main")
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	if out, err := exec.Command("git", "clone", "--single-branch", "--branch", "main", remote, checkout).CombinedOutput(); err != nil {
+		t.Fatalf("single-branch clone: %v: %s", err, out)
+	}
+	root = checkout
+	if out, err := exec.Command("git", "-C", root, "rev-parse", "--verify", "refs/remotes/origin/chore/v42-review-after-renewal").CombinedOutput(); err == nil {
+		t.Fatalf("unexpected remote-tracking branch in single-branch clone: %s", out)
+	}
 
 	binDir := filepath.Join(root, "bin")
 	if err := os.MkdirAll(binDir, 0755); err != nil {
@@ -87,7 +95,7 @@ func TestPublishReviewAfterPRRebuildsBranchAndDisablesAutoMerge(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	parent := git("rev-parse", "origin/chore/v42-review-after-renewal^")
+	parent := git("--git-dir", remote, "rev-parse", "refs/heads/chore/v42-review-after-renewal^")
 	if parent != mainSHA {
 		t.Fatalf("published branch parent = %s, want fresh main %s", parent, mainSHA)
 	}

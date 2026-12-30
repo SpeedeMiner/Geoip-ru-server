@@ -168,9 +168,20 @@ func PublishReviewAfterPR(ctx context.Context, opts ReviewAfterPublishOptions) e
 	if err := runReviewCommand(ctx, ".", "git", "fetch", "origin", "main"); err != nil {
 		return err
 	}
-	// Refresh the lease when the remote branch exists, then rebuild it from the
-	// current main tip so repeated runs never stack commits on an old branch.
-	_, _ = commandOutput(ctx, ".", "git", "fetch", "origin", opts.Branch)
+	// Resolve the lease explicitly: single-branch clones may not map this branch
+	// to a remote-tracking ref even after an explicit fetch.
+	remoteRef := "refs/heads/" + opts.Branch
+	remoteRaw, err := commandOutput(ctx, ".", "git", "ls-remote", "--heads", "origin", remoteRef)
+	if err != nil {
+		return fmt.Errorf("resolve review-after branch lease: %w: %s", err, strings.TrimSpace(string(remoteRaw)))
+	}
+	remoteSHA := ""
+	if fields := strings.Fields(string(remoteRaw)); len(fields) != 0 {
+		if len(fields) != 2 || fields[1] != remoteRef {
+			return fmt.Errorf("unexpected review-after branch lease: %s", strings.TrimSpace(string(remoteRaw)))
+		}
+		remoteSHA = fields[0]
+	}
 	if err := runReviewCommand(ctx, ".", "git", "switch", "--force-create", opts.Branch, "origin/main"); err != nil {
 		return err
 	}
@@ -223,7 +234,7 @@ func PublishReviewAfterPR(ctx context.Context, opts ReviewAfterPublishOptions) e
 	if err := runReviewCommand(ctx, ".", "gh", "auth", "setup-git"); err != nil {
 		return err
 	}
-	if err := runReviewCommand(ctx, ".", "git", "push", "--force-with-lease", "origin", "HEAD:"+opts.Branch); err != nil {
+	if err := runReviewCommand(ctx, ".", "git", "push", "--force-with-lease="+remoteRef+":"+remoteSHA, "origin", "HEAD:"+opts.Branch); err != nil {
 		return err
 	}
 	manual := 0

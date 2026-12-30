@@ -20,7 +20,7 @@ func allGreenChecks(headSHA string) []PRCheckRun {
 	return []PRCheckRun{
 		{Name: "build", Status: "COMPLETED", Conclusion: "SUCCESS", HeadSHA: headSHA},
 		{Name: "lint", Status: "COMPLETED", Conclusion: "SUCCESS", HeadSHA: headSHA},
-		{Name: "evidence", Status: "COMPLETED", Conclusion: "SUCCESS", HeadSHA: headSHA},
+		{Name: "pr-evidence", Status: "COMPLETED", Conclusion: "SUCCESS", HeadSHA: headSHA},
 		{Name: "publish-preflight", Status: "COMPLETED", Conclusion: "SUCCESS", HeadSHA: headSHA},
 	}
 }
@@ -114,7 +114,7 @@ func TestEvaluatePRChecksExactSHA(t *testing.T) {
 		StatusCheckRollup: []PRCheckRun{
 			{Name: "build", Status: "COMPLETED", Conclusion: "SUCCESS", HeadSHA: testSHAHead2},
 			{Name: "lint", Status: "COMPLETED", Conclusion: "SUCCESS", HeadSHA: testSHAHead2},
-			{Name: "evidence", Status: "COMPLETED", Conclusion: "SUCCESS", HeadSHA: testSHAHead1}, // stale!
+			{Name: "pr-evidence", Status: "COMPLETED", Conclusion: "SUCCESS", HeadSHA: testSHAHead1}, // stale!
 			{Name: "publish-preflight", Status: "COMPLETED", Conclusion: "SUCCESS", HeadSHA: testSHAHead2},
 		},
 	}
@@ -122,7 +122,7 @@ func TestEvaluatePRChecksExactSHA(t *testing.T) {
 	if evalStale.Status != "PENDING" {
 		t.Fatalf("expected PENDING when required check is from stale SHA, got %+v", evalStale)
 	}
-	if len(evalStale.StaleCheckNames) != 1 || evalStale.StaleCheckNames[0] != "evidence" {
+	if len(evalStale.StaleCheckNames) != 1 || evalStale.StaleCheckNames[0] != "pr-evidence" {
 		t.Fatalf("expected stale evidence check, got %v", evalStale.StaleCheckNames)
 	}
 
