@@ -869,36 +869,26 @@ func MergeReviewStates(remoteState, localState map[string]any) map[string]any {
 			continue
 		}
 
-		isLegacy := strings.HasPrefix(key, "v41-legacy-retention.tsv:")
-		rHistDone := isLegacy && rv["status"] == "HISTORICAL_REVIEW_COMPLETED"
-		lHistDone := isLegacy && lv["status"] == "HISTORICAL_REVIEW_COMPLETED"
 		var chosen map[string]any
-		switch {
-		case rHistDone && !lHistDone:
-			chosen = cloneStateMap(rv)
-		case lHistDone && !rHistDone:
-			chosen = cloneStateMap(lv)
-		default:
-			rTS, lTS := stateString(rv, "checked_at"), stateString(lv, "checked_at")
-			if strings.HasPrefix(key, "v41-temporary-release-retention.tsv:") {
-				lt, okL := parseHoldUTC(lTS)
-				rt, okR := parseHoldUTC(rTS)
-				if okL && okR {
-					if !lt.Before(rt) {
-						chosen = cloneStateMap(lv)
-					} else {
-						chosen = cloneStateMap(rv)
-					}
-				} else if lTS >= rTS {
+		rTS, lTS := stateString(rv, "checked_at"), stateString(lv, "checked_at")
+		if strings.HasPrefix(key, "v41-temporary-release-retention.tsv:") {
+			lt, okL := parseHoldUTC(lTS)
+			rt, okR := parseHoldUTC(rTS)
+			if okL && okR {
+				if !lt.Before(rt) {
 					chosen = cloneStateMap(lv)
 				} else {
 					chosen = cloneStateMap(rv)
 				}
-			} else if compareTimestampText(lTS, rTS) >= 0 {
+			} else if lTS >= rTS {
 				chosen = cloneStateMap(lv)
 			} else {
 				chosen = cloneStateMap(rv)
 			}
+		} else if compareTimestampText(lTS, rTS) >= 0 {
+			chosen = cloneStateMap(lv)
+		} else {
+			chosen = cloneStateMap(rv)
 		}
 
 		if strings.HasPrefix(key, "v41-temporary-release-retention.tsv:") {

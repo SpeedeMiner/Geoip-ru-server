@@ -19,7 +19,6 @@ func TestMaintDailyCLIFlagsAndDryRun(t *testing.T) {
 		"geoip_RU_company_asns.tsv":                  "AS64512\tCORP_A\tCorp A\thttps://stat.ripe.net/AS64512\n",
 		"geoip_RU_company_asn_policy.tsv":            "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\nAS64512\tCORE_CORPORATE\tCORP_A\tDedicated\n",
 		"v42-verified-service-overlay.tsv":           "asn\tservice\tcountry\treason\treviewed_at\tsource_evidence\texcluded_prefixes\nAS64514\tSVC_A\tRU\tverified\t2026-12-01\thttps://example.test/svc\t-\n",
-		"v41-legacy-retention.tsv":                   "prefix\tprevious_release\treview_on\n198.51.100.0/24\tv40\t2027-02-01\n",
 		"v41-temporary-release-retention.tsv":        "prefix\tprevious_release\treview_on\n203.0.113.0/24\tv41\t2027-02-01\n",
 		"v41-static-overrides.tsv":                   "cidr\tasn\treason\tadded_date\treview_after\n192.0.2.0/24\tAS64512\tfixture\t2026-01-01\t2027-02-01\n",
 		"v41-reviewed-corporate-byoip.tsv":           "prefix\tcompany\tevidence_url\tchecked_on\treview_after\n198.18.0.0/24\tCORP_A\thttps://example.test/byoip\t2026-10-01\t2027-02-01\n",

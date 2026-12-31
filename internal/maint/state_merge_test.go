@@ -600,15 +600,6 @@ func TestHoldRecoveryEpochCycleAndNoStaleResurrection(t *testing.T) {
 		t.Fatalf("scope mismatch did not fail closed: %v", mismatch)
 	}
 
-	// Sticky HISTORICAL_REVIEW_COMPLETED on legacy retention.
-	legKey := "v41-legacy-retention.tsv:198.51.100.0/24"
-	legMerged := MergeReviewStates(
-		map[string]any{"entries": map[string]any{legKey: map[string]any{"status": "HISTORICAL_REVIEW_COMPLETED", "checked_at": "2026-12-01T00:00:00+00:00"}}},
-		map[string]any{"entries": map[string]any{legKey: map[string]any{"status": "OVERDUE", "checked_at": "2026-12-10T00:00:00+00:00"}}},
-	)
-	if legMerged["entries"].(map[string]any)[legKey].(map[string]any)["status"] != "HISTORICAL_REVIEW_COMPLETED" {
-		t.Fatalf("sticky legacy completion lost: %v", legMerged)
-	}
 }
 
 func TestInMemoryStateStoreOptimisticCASConcurrencyAndCorruption(t *testing.T) {

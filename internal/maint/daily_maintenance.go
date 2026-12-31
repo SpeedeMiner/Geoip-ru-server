@@ -313,10 +313,6 @@ func gatherReviewProbe(ctx context.Context, client *http.Client, item reviewItem
 	}
 
 	switch item.File {
-	case "v41-legacy-retention.tsv":
-		if prev != nil && prev["status"] == "HISTORICAL_REVIEW_COMPLETED" {
-			req.Probe.HistoricalReviewCompleted = true
-		}
 	case "v41-temporary-release-retention.tsv":
 		req.Probe.PreviousHoldState = prev
 		// Only a failed lookup made for this exact, canonical /24 is a
@@ -385,11 +381,8 @@ func firstNonEmpty(vals ...string) string {
 }
 
 func buildReviewProposedAction(item reviewItem, res ReviewInvestigationResult) map[string]any {
-	if item.File == "v41-legacy-retention.tsv" {
-		return nil
-	}
 	switch res.Decision {
-	case "", "INCONCLUSIVE", "DEFERRED", "HISTORICAL_REVIEW_COMPLETED", "HOLD_ACTIVE":
+	case "", "INCONCLUSIVE", "DEFERRED", "HOLD_ACTIVE":
 		return nil
 	}
 	if res.Status == "SOURCE_UNAVAILABLE" || res.Status == "EVIDENCE_INSUFFICIENT" || res.Status == "REGIONAL_PROBE_REQUIRED" {
