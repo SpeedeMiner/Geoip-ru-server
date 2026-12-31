@@ -13,15 +13,11 @@ var coreNormalizedNames = []string{
 	"geoip_RU_iana_global_exceptions.txt",
 }
 
-func verifyReplayInventory(inputsDir, lockPath string, strict, extractNorm, coreBlocks, coreUpstream bool, nativeOpt ...bool) (int, error) {
-	native := len(nativeOpt) != 0 && nativeOpt[0]
-	return verifyReplayInventoryCached(inputsDir, lockPath, strict, extractNorm, coreBlocks, coreUpstream, native, nil)
+func verifyReplayInventory(inputsDir, lockPath string) (int, error) {
+	return verifyReplayInventoryCached(inputsDir, lockPath, nil)
 }
 
-func verifyReplayInventoryCached(inputsDir, lockPath string, strict, extractNorm, coreBlocks, coreUpstream, native bool, cache *FileHashCache) (int, error) {
-	if coreUpstream || !native || !strict || !extractNorm || !coreBlocks {
-		return 0, errIntegrity("complete Core inventory requires strict native Core normalized replay")
-	}
+func verifyReplayInventoryCached(inputsDir, lockPath string, cache *FileHashCache) (int, error) {
 	raw, err := readFileBounded(filepath.Join(inputsDir, sourceProvenance), MaxProvenanceBytes)
 	if err != nil {
 		return 0, errIntegrity("read Core provenance: %v", err)
@@ -55,30 +51,26 @@ func verifyReplayInventoryCached(inputsDir, lockPath string, strict, extractNorm
 		required = append(required, name)
 	}
 	// Verify provenance even if an additional lock is supplied.
-	n, err := verifyProvenanceTSVProfileCached(inputsDir, nil, false, cache, required...)
+	n, err := verifyProvenanceTSVCached(inputsDir, nil, cache, required...)
 	if err != nil {
 		return 0, err
 	}
 	if lockPath != "" {
-		_, err = verifyLockedInputsProfileCached(inputsDir, lockPath, true, nil, false, cache, required...)
+		_, err = verifyLockedInputsCached(inputsDir, lockPath, true, nil, cache, required...)
 	} else if _, statErr := os.Lstat(filepath.Join(inputsDir, "inputs.lock.json")); !os.IsNotExist(statErr) {
-		_, err = verifyLockedInputsProfileCached(inputsDir, "", true, nil, false, cache, required...)
+		_, err = verifyLockedInputsCached(inputsDir, "", true, nil, cache, required...)
 	}
 	return n, err
 }
 
-func buildInputBindingsInventory(inputsDir, dataDir, lockPath string, coreBlocks, coreUpstream bool, nativeOpt ...bool) (map[string]string, error) {
-	native := len(nativeOpt) != 0 && nativeOpt[0]
-	return buildInputBindingsInventoryCached(inputsDir, dataDir, lockPath, coreBlocks, coreUpstream, native, nil)
+func buildInputBindingsInventory(inputsDir, dataDir, lockPath string) (map[string]string, error) {
+	return buildInputBindingsInventoryCached(inputsDir, dataDir, lockPath, nil)
 }
 
-func buildInputBindingsInventoryCached(inputsDir, dataDir, lockPath string, coreBlocks, coreUpstream, native bool, cache *FileHashCache) (map[string]string, error) {
-	out, err := buildInputBindingsProfileCached(inputsDir, dataDir, lockPath, coreBlocks, cache)
-	if err != nil || (!coreUpstream && !native) {
+func buildInputBindingsInventoryCached(inputsDir, dataDir, lockPath string, cache *FileHashCache) (map[string]string, error) {
+	out, err := buildInputBindingsProfileCached(inputsDir, dataDir, lockPath, cache)
+	if err != nil {
 		return out, err
-	}
-	if coreUpstream || !native {
-		return nil, errIntegrity("native Core bindings require native upstream profile")
 	}
 	bindings := map[string]string{"raw/" + sourceProvenance: filepath.Join(inputsDir, sourceProvenance)}
 	for key, path := range bindings {

@@ -520,12 +520,8 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	}
 
 	// 9. geoip_RU_quality_report.txt
-	ipsumReport := "Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: 0"
-	blockBaseReport := fmt.Sprintf("Original v37 approved blocked CIDRs: %d", blockedBaseCnt)
-	if res.CoreBlocks {
-		ipsumReport = "Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)"
-		blockBaseReport = fmt.Sprintf("Current Core approved blocked CIDRs: %d", blockedBaseCnt)
-	}
+	ipsumReport := "Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)"
+	blockBaseReport := fmt.Sprintf("Current Core approved blocked CIDRs: %d", blockedBaseCnt)
 	qualLines := []string{
 		"GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions",
 		"Generated UTC: " + genUTC,
@@ -704,7 +700,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"confirmed_ip_subnet_precedes_all_direct_exceptions":             true,
 			"official_telegram_precedes_all_direct_exceptions":               true,
 			"shared_infrastructure_prefixes_exempt_from_resolver_layer_only": false,
-			"legacy_v38_reclassification_preserves_approved_union":           !res.CoreBlocks,
+			"legacy_v38_reclassification_preserves_approved_union":           false,
 			"rir_rukzby_selected_origin_resolver_protected":                  true,
 			"all_direct_protection_masks_are_resolver_only":                  false,
 			"private_precedence_over_all_exceptions":                         true,
@@ -732,10 +728,8 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"antifilter_ipsum":                      ipsumSHA,
 		},
 	}
-	if res.CoreBlocks {
-		manifest["core_blocks"] = true
-		delete(manifest["input_sha256"].(map[string]string), "antifilter_ipsum")
-	}
+	manifest["core_blocks"] = true
+	delete(manifest["input_sha256"].(map[string]string), "antifilter_ipsum")
 	raw, err := os.ReadFile(filepath.Join(opts.NormalizedDir, "manifest.json"))
 	if err != nil {
 		return err

@@ -13,6 +13,21 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/golden"
 )
 
+func TestReplayModeFlagsCompatibility(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	dir := t.TempDir()
+	code := runReplay([]string{"--inputs-dir", dir, "--out-dir", filepath.Join(dir, "out"), "--core-blocks", "--native-upstream", "--strict-sha256=false", "--extract-normalized=false"}, &stdout, &stderr)
+	if code != exitIntegrity || !strings.Contains(stderr.String(), "v42-core-v2 replay requires strict input verification and normalized extraction") {
+		t.Fatalf("deprecated mode flags were not accepted as no-ops: code=%d stderr=%s", code, stderr.String())
+	}
+
+	stderr.Reset()
+	code = runReplay([]string{"--core-upstream"}, &stdout, &stderr)
+	if code != exitIOError || !strings.Contains(stderr.String(), "--core-upstream is unsupported; v42 always uses the native Core inventory") {
+		t.Fatalf("--core-upstream was not rejected clearly: code=%d stderr=%s", code, stderr.String())
+	}
+}
+
 func TestCLISubcommandsAndExitCodes(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 

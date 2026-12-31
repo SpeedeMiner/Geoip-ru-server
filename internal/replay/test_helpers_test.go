@@ -12,5 +12,5 @@ func requiredReplayInputs() []string {
 }
 
 func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]string, error) {
-	return buildReplayFilesInventory(replayDir, inputs, true)
+	return buildReplayFilesInventory(replayDir, inputs)
 }

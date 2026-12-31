@@ -269,14 +269,10 @@ func readPolicyGolden(snapshot policySnapshot) (policySpace, error) {
 }
 
 func preparePolicySnapshot(snapshot policySnapshot) (policyInputs, map[string]policyCounterfactual, error) {
-	return preparePolicySnapshotProfile(snapshot, false)
+	return preparePolicySnapshotWithReplay(snapshot, nil)
 }
 
-func preparePolicySnapshotProfile(snapshot policySnapshot, coreBlocks bool) (policyInputs, map[string]policyCounterfactual, error) {
-	return preparePolicySnapshotWithReplay(snapshot, coreBlocks, nil)
-}
-
-func preparePolicySnapshotWithReplay(snapshot policySnapshot, coreBlocks bool, prepared *ReplayPreparation) (policyInputs, map[string]policyCounterfactual, error) {
+func preparePolicySnapshotWithReplay(snapshot policySnapshot, prepared *ReplayPreparation) (policyInputs, map[string]policyCounterfactual, error) {
 	inputs := make(policyInputs)
 	var err error
 	inputs["verified-hold"], err = loadPolicyHOLD(snapshot)
@@ -364,6 +360,5 @@ func preparePolicySnapshotWithReplay(snapshot policySnapshot, coreBlocks bool, p
 			"global-origin-exceptions": exceptions, "ipv6-ris": {},
 		}}
 	}
-	_ = coreBlocks
 	return inputs, variants, nil
 }

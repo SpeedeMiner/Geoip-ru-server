@@ -40,14 +40,14 @@ func CoreGuardMaskSHA256(space ipset.Space) string {
 }
 
 // ReconstructCoreGuardMasksProfile uses the verified replay's blocked-source profile.
-func ReconstructCoreGuardMasksProfile(snapshot Snapshot, preGuard ipset.Space, coreBlocks bool) (CoreGuardMasks, error) {
+func ReconstructCoreGuardMasksProfile(snapshot Snapshot, preGuard ipset.Space) (CoreGuardMasks, error) {
 	if _, ok := snapshot.Files["ris4"]; !ok {
 		return CoreGuardMasks{}, fmt.Errorf("Core P10 RIS IPv4 status UNKNOWN")
 	}
 	if _, ok := snapshot.Files["ris6"]; !ok {
 		return CoreGuardMasks{}, fmt.Errorf("Core P10/P11 RIS IPv6 status UNKNOWN")
 	}
-	inputs, _, err := preparePolicySnapshotProfile(snapshot, coreBlocks)
+	inputs, _, err := preparePolicySnapshot(snapshot)
 	if err != nil {
 		return CoreGuardMasks{}, err
 	}

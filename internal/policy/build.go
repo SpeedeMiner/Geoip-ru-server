@@ -15,20 +15,17 @@ import (
 
 // BuildOptions configures a production Authoritative Core policy build.
 type BuildOptions struct {
-	InputsDir      string
-	ReplayDir      string
-	BGPIndexDir    string
-	DataDir        string
-	RISDir         string
-	HoldInputsDir  string
-	NormalizedDir  string
-	AsOf           string
-	Profile        string
-	StrictSHA256   bool
-	LockFile       string
-	CoreBlocks     bool
-	CoreUpstream   bool
-	NativeUpstream bool
+	InputsDir     string
+	ReplayDir     string
+	BGPIndexDir   string
+	DataDir       string
+	RISDir        string
+	HoldInputsDir string
+	NormalizedDir string
+	AsOf          string
+	Profile       string
+	StrictSHA256  bool
+	LockFile      string
 	// PreparedReplay is available only for a replay generated in this process.
 	PreparedReplay *ReplayPreparation
 }
@@ -51,7 +48,6 @@ type BuildSelfChecks struct {
 // BuildResult contains the verified 13-stage Authoritative Core policy output.
 type BuildResult struct {
 	Profile            string
-	CoreBlocks         bool
 	AsOf               string
 	Snapshot           Snapshot
 	SnapshotSHA256     string
@@ -267,12 +263,6 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 		return nil, &replay.ExitCodeError{Code: 1, Err: fmt.Errorf("invalid as-of date %q: %w", asOf, err)}
 	}
 
-	if (opts.CoreUpstream || opts.NativeUpstream) && !opts.CoreBlocks {
-		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("Core upstream requires Core blocked-source build")}
-	}
-	if opts.CoreBlocks && !opts.StrictSHA256 {
-		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("Core blocked-source build requires strict replay")}
-	}
 	if opts.StrictSHA256 {
 		replayDir := opts.ReplayDir
 		if replayDir == "" {
@@ -296,10 +286,10 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 			if opts.PreparedReplay.prepared == nil {
 				return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("incomplete prepared replay")}
 			}
-			if err := opts.PreparedReplay.prepared.Validate(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream); err != nil {
+			if err := opts.PreparedReplay.prepared.Validate(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf); err != nil {
 				return nil, err
 			}
-		} else if err := replay.VerifyBuildReplayInventory(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf, opts.CoreBlocks, opts.CoreUpstream, opts.NativeUpstream); err != nil {
+		} else if err := replay.VerifyBuildReplayInventory(opts.InputsDir, dataDir, replayDir, opts.LockFile, asOf); err != nil {
 			return nil, err
 		}
 	}
@@ -311,7 +301,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 	if opts.PreparedReplay != nil {
 		hashFile = opts.PreparedReplay.prepared.HashFile
 	}
-	snapshot, err := bindSnapshotFromDirProfileWithHash(opts.InputsDir, bgpIndexDir, dataDir, asOf, opts.CoreBlocks, hashFile, opts.ReplayDir)
+	snapshot, err := bindSnapshotFromDirWithHash(opts.InputsDir, bgpIndexDir, dataDir, asOf, hashFile, opts.ReplayDir)
 	if err != nil {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("bind snapshot: %w", err)}
 	}
@@ -332,7 +322,7 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 	}
 	snapSHA := sha256HexBytes(append(rawSnap, '\n'))
 
-	inputs, _, err := preparePolicySnapshotWithReplay(snapshot, opts.CoreBlocks, opts.PreparedReplay)
+	inputs, _, err := preparePolicySnapshotWithReplay(snapshot, opts.PreparedReplay)
 	if err != nil {
 		return nil, &replay.ExitCodeError{Code: 2, Err: fmt.Errorf("prepare policy snapshot: %w", err)}
 	}
@@ -366,7 +356,6 @@ func RunBuild(opts BuildOptions) (*BuildResult, error) {
 
 	return &BuildResult{
 		Profile:            "v42-authoritative-core",
-		CoreBlocks:         opts.CoreBlocks,
 		AsOf:               asOf,
 		Snapshot:           snapshot,
 		SnapshotSHA256:     snapSHA,

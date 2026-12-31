@@ -74,14 +74,10 @@ func VerifyLockedInputs(inputsDir, lockPath string, strict bool, required ...str
 // A non-nil selection limits the physical reads to the named inventory entries.
 // Callers may pass nil to verify the full inventory.
 func verifyLockedInputsSelected(inputsDir, lockPath string, strict bool, selected map[string]bool, required ...string) (int, error) {
-	return verifyLockedInputsProfile(inputsDir, lockPath, strict, selected, false, required...)
+	return verifyLockedInputsCached(inputsDir, lockPath, strict, selected, nil, required...)
 }
 
-func verifyLockedInputsProfile(inputsDir, lockPath string, strict bool, selected map[string]bool, coreBlocks bool, required ...string) (int, error) {
-	return verifyLockedInputsProfileCached(inputsDir, lockPath, strict, selected, coreBlocks, nil, required...)
-}
-
-func verifyLockedInputsProfileCached(inputsDir, lockPath string, strict bool, selected map[string]bool, coreBlocks bool, cache *FileHashCache, required ...string) (int, error) {
+func verifyLockedInputsCached(inputsDir, lockPath string, strict bool, selected map[string]bool, cache *FileHashCache, required ...string) (int, error) {
 	if lockPath == "" {
 		candidate := filepath.Join(inputsDir, "inputs.lock.json")
 		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
@@ -90,7 +86,7 @@ func verifyLockedInputsProfileCached(inputsDir, lockPath string, strict bool, se
 	}
 	if lockPath == "" {
 		if strict {
-			return verifyProvenanceTSVProfileCached(inputsDir, selected, coreBlocks, cache, required...)
+			return verifyProvenanceTSVCached(inputsDir, selected, cache, required...)
 		}
 		return 0, nil
 	}
@@ -123,7 +119,7 @@ func verifyLockedInputsProfileCached(inputsDir, lockPath string, strict bool, se
 		if rel == "" || filepath.IsAbs(rel) || strings.HasPrefix(normRel, "/") || strings.Contains(normRel, "..") || strings.ContainsRune(rel, ':') {
 			return checked, errIntegrity("unsafe relative path in lock file: %s", normRel)
 		}
-		if (selected != nil && !selected[normRel]) || (coreBlocks && blockAdvisoryInput(normRel)) {
+		if (selected != nil && !selected[normRel]) || blockAdvisoryInput(normRel) {
 			continue
 		}
 		want := ""
@@ -176,7 +172,7 @@ func requireVerifiedInputs(verified map[string]bool, required []string) error {
 	return nil
 }
 
-func verifyProvenanceTSVProfileCached(inputsDir string, selected map[string]bool, coreBlocks bool, cache *FileHashCache, required ...string) (int, error) {
+func verifyProvenanceTSVCached(inputsDir string, selected map[string]bool, cache *FileHashCache, required ...string) (int, error) {
 	provPath := filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv")
 	raw, err := os.ReadFile(provPath)
 	if err != nil {
@@ -240,7 +236,7 @@ func verifyProvenanceTSVProfileCached(inputsDir string, selected map[string]bool
 		if filepath.IsAbs(rawName) || strings.HasPrefix(name, "/") || strings.Contains(name, "..") || strings.ContainsRune(rawName, ':') {
 			return checked, errIntegrity("provenance %s line %d: unsafe relative path %q", filepath.ToSlash(provPath), lineNum, rawName)
 		}
-		if (selected != nil && !selected[name]) || (coreBlocks && blockAdvisoryInput(name)) {
+		if (selected != nil && !selected[name]) || blockAdvisoryInput(name) {
 			continue
 		}
 		if statusCol != -1 && sourceCol != -1 {
@@ -330,7 +326,7 @@ func bindBuildFile(dst map[string]string, key, path string, cache ...*FileHashCa
 	return nil
 }
 
-func buildInputBindingsProfileCached(inputsDir, dataDir, lockPath string, coreBlocks bool, cache *FileHashCache) (map[string]string, error) {
+func buildInputBindingsProfileCached(inputsDir, dataDir, lockPath string, cache *FileHashCache) (map[string]string, error) {
 	out := make(map[string]string)
 	if lockPath == "" {
 		lockPath = filepath.Join(inputsDir, "inputs.lock.json")
@@ -346,7 +342,6 @@ func buildInputBindingsProfileCached(inputsDir, dataDir, lockPath string, coreBl
 			return nil, err
 		}
 	}
-	_ = coreBlocks
 	bundle := filepath.Join(inputsDir, "v41-riswhois-inputs.tar.gz")
 	risManifest := filepath.Join(inputsDir, "ris", "riswhois-manifest.json")
 	if err := bindBuildFile(out, "raw/v41-riswhois-inputs.tar.gz", bundle, cache); err != nil {
@@ -440,11 +435,11 @@ func verifyBuildRISBundle(path string, wanted map[string]string) error {
 	return err
 }
 
-func buildReplayFilesInventory(replayDir string, inputs map[string]string, coreUpstream bool) (map[string]string, error) {
-	return buildReplayFilesInventoryCached(replayDir, inputs, coreUpstream, nil, false)
+func buildReplayFilesInventory(replayDir string, inputs map[string]string) (map[string]string, error) {
+	return buildReplayFilesInventoryCached(replayDir, inputs, nil, false)
 }
 
-func buildReplayFilesInventoryCached(replayDir string, inputs map[string]string, coreUpstream bool, cache *FileHashCache, fresh bool) (map[string]string, error) {
+func buildReplayFilesInventoryCached(replayDir string, inputs map[string]string, cache *FileHashCache, fresh bool) (map[string]string, error) {
 	out := make(map[string]string)
 	for _, name := range buildReplayRootFiles {
 		if err := bindBuildFile(out, name, filepath.Join(replayDir, name), cache); err != nil {
@@ -454,12 +449,9 @@ func buildReplayFilesInventoryCached(replayDir string, inputs map[string]string,
 	if err := bindReplayIndexFiles(out, replayDir, inputs, cache); err != nil {
 		return nil, err
 	}
-	coreRaw := ""
-	if coreUpstream {
-		coreRaw = filepath.Join(replayDir, CoreNormalizedRawDir)
-		if err := bindCoreNormalizedRaw(out, inputs, coreRaw, cache); err != nil {
-			return nil, err
-		}
+	coreRaw := filepath.Join(replayDir, CoreNormalizedRawDir)
+	if err := bindCoreNormalizedRaw(out, inputs, coreRaw, cache); err != nil {
+		return nil, err
 	}
 	if err := bindNormalizedFilesCached(out, filepath.Join(replayDir, "normalized"), coreRaw, cache, fresh); err != nil {
 		return nil, err
@@ -496,29 +488,25 @@ func bindReplayIndexFiles(out map[string]string, replayDir string, inputs map[st
 // The replay manifest is an integrity
 // binding, not a signature; callers must select the trusted replay generation.
 func VerifyCoreGuardReplay(inputsDir, dataDir, replayDir, asOf string) error {
-	_, err := VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf)
-	return err
+	return VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf)
 }
 
 // VerifiedCoreGuardReplayProfile returns the blocked-source profile only after
 // verifying the selected replay's routing-critical inputs and derived evidence.
-func VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf string) (bool, error) {
+func VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf string) error {
 	raw, err := os.ReadFile(filepath.Join(replayDir, "replay-digests.json"))
 	if err != nil {
-		return false, errIntegrity("missing replay digest manifest: %v", err)
+		return errIntegrity("missing replay digest manifest: %v", err)
 	}
 	var manifest DigestsManifest
 	if err := json.Unmarshal(raw, &manifest); err != nil || manifest.Schema != "v42-replay-digests-v1" ||
 		!manifest.StrictSHA256 || manifest.AsOf != asOf || manifest.VerifiedInputs <= 0 {
-		return false, errIntegrity("invalid, non-strict or stale Core guard replay digest manifest")
+		return errIntegrity("invalid, non-strict or stale Core guard replay digest manifest")
 	}
-	if !manifest.NativeUpstream || !manifest.CoreBlocks || manifest.CoreUpstream {
-		return false, errIntegrity("Core guard replay requires native Core profile")
+	if err := VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, "", asOf); err != nil {
+		return err
 	}
-	if err := VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, "", asOf, true, false, true); err != nil {
-		return false, err
-	}
-	return true, nil
+	return nil
 }
 
 func ReadDiagnosticNormalized(normDir, coreRawDir string) (map[string]string, error) {
@@ -589,15 +577,8 @@ func bindNormalizedFilesCached(out map[string]string, normDir, coreRawDir string
 	return nil
 }
 
-// VerifyBuildReplayProfile requires the caller to select the same prep profile
-// that generated the replay.
-func VerifyBuildReplayProfile(inputsDir, dataDir, replayDir, lockPath, asOf string, coreBlocks bool) error {
-	return VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, lockPath, asOf, coreBlocks, false)
-}
-
-// VerifyBuildReplayInventory requires the explicitly selected generation inventory.
-func VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, lockPath, asOf string, coreBlocks, coreUpstream bool, nativeOpt ...bool) error {
-	native := len(nativeOpt) != 0 && nativeOpt[0]
+// VerifyBuildReplayInventory validates the sole v42 Core generation inventory.
+func VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, lockPath, asOf string) error {
 	raw, err := os.ReadFile(filepath.Join(replayDir, "replay-digests.json"))
 	if err != nil {
 		return errIntegrity("missing replay digest manifest: %v", err)
@@ -607,21 +588,18 @@ func VerifyBuildReplayInventory(inputsDir, dataDir, replayDir, lockPath, asOf st
 		!manifest.StrictSHA256 || manifest.AsOf != asOf || manifest.VerifiedInputs <= 0 {
 		return errIntegrity("invalid, non-strict or stale replay digest manifest")
 	}
-	if manifest.CoreBlocks != coreBlocks || manifest.CoreUpstream != coreUpstream || manifest.NativeUpstream != native || (native && coreUpstream) || ((coreUpstream || native) && !coreBlocks) {
-		return errIntegrity("replay source profile mismatch")
-	}
-	n, err := verifyReplayInventory(inputsDir, lockPath, true, true, coreBlocks, coreUpstream, native)
+	n, err := verifyReplayInventory(inputsDir, lockPath)
 	if err != nil {
 		return err
 	}
-	inputs, err := buildInputBindingsInventory(inputsDir, dataDir, lockPath, coreBlocks, coreUpstream, native)
+	inputs, err := buildInputBindingsInventory(inputsDir, dataDir, lockPath)
 	if err != nil {
 		return err
 	}
 	if n != manifest.VerifiedInputs || !maps.Equal(inputs, manifest.BuildInputs) {
 		return errIntegrity("replay input binding mismatch")
 	}
-	files, err := buildReplayFilesInventory(replayDir, inputs, coreUpstream || native)
+	files, err := buildReplayFilesInventory(replayDir, inputs)
 	if err != nil {
 		return err
 	}
