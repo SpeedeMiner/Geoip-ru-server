@@ -199,3 +199,41 @@ linkedin.com	foreign_control	PROXY_REQUIRED	Foreign professional network
 medium.com	foreign_control	PROXY_REQUIRED	Foreign publishing platform
 sfr.gov.ru	gov	DIRECT_REQUIRED	Social Fund of Russia
 smotrim.ru	video	DIRECT_REQUIRED	VGTRK streaming platform
+cctld.by	infrastructure	DIRECT_REQUIRED	Belarus domain registry; checked 2026-12-31
+hoster.by	hosting	DIRECT_REQUIRED	Belarus hosting provider; checked 2026-12-31
+ix.ru	infrastructure	DIRECT_REQUIRED	Russian internet exchange; checked 2026-12-31
+kazakhtelecom.kz	telecom	DIRECT_REQUIRED	Kazakhtelecom; checked 2026-12-31
+kaznic.kz	infrastructure	DIRECT_REQUIRED	Kazakhstan domain registry; checked 2026-12-31
+masterhost.ru	hosting	DIRECT_REQUIRED	Russian hosting provider; checked 2026-12-31
+msks.ru	hosting	DIRECT_REQUIRED	Russian hosting provider; checked 2026-12-31
+ps.kz	hosting	DIRECT_REQUIRED	Kazakhstan hosting provider; checked 2026-12-31
+sprinthost.ru	hosting	DIRECT_REQUIRED	Russian hosting provider; checked 2026-12-31
+timeweb.ru	hosting	DIRECT_REQUIRED	Russian hosting provider; checked 2026-12-31
+ya.cc	search	DIRECT_REQUIRED	Yandex short links; checked 2026-12-31
+yandex.by	search	DIRECT_REQUIRED	Yandex Belarus; checked 2026-12-31
+yandex.cloud	cloud	DIRECT_REQUIRED	Yandex Cloud; checked 2026-12-31
+yandex.net	infrastructure	DIRECT_REQUIRED	Yandex infrastructure; checked 2026-12-31
+yandex.st	static	DIRECT_REQUIRED	Yandex static assets; checked 2026-12-31
+wikipedia.org	foreign_control	PROXY_REQUIRED	Foreign encyclopedia; checked 2026-12-31
+apple.com	foreign_control	PROXY_REQUIRED	Foreign technology company; checked 2026-12-31
+apnic.net	foreign_control	PROXY_REQUIRED	Asia Pacific regional registry; checked 2026-12-31
+ripe.net	foreign_control	PROXY_REQUIRED	European regional registry; checked 2026-12-31
+kernel.org	foreign_control	PROXY_REQUIRED	Linux kernel project; checked 2026-12-31
+ubuntu.com	foreign_control	PROXY_REQUIRED	Foreign Linux distribution; checked 2026-12-31
+mozilla.org	foreign_control	PROXY_REQUIRED	Foreign browser project; checked 2026-12-31
+python.org	foreign_control	PROXY_REQUIRED	Foreign programming language; checked 2026-12-31
+basealt.ru	services	DIRECT_REQUIRED	Russian Linux software vendor; checked 2026-12-31
+byfly.by	telecom	DIRECT_REQUIRED	Belarus broadband service; checked 2026-12-31
+cctld.kz	infrastructure	DIRECT_REQUIRED	Kazakhstan domain registry; checked 2026-12-31
+datahata.by	cloud	DIRECT_REQUIRED	Belarus data center; checked 2026-12-31
+dtln.ru	cloud	DIRECT_REQUIRED	Russian data center provider; checked 2026-12-31
+kazrena.kz	infrastructure	DIRECT_REQUIRED	Kazakhstan research network; checked 2026-12-31
+pscloud.io	cloud	DIRECT_REQUIRED	Kazakhstan cloud provider; checked 2026-12-31
+regery.ru	hosting	DIRECT_REQUIRED	Russian domain registrar; checked 2026-12-31
+regtime.net	hosting	DIRECT_REQUIRED	Russian domain registrar; checked 2026-12-31
+webnames.ru	hosting	DIRECT_REQUIRED	Russian domain registrar; checked 2026-12-31
+stack.ru	cloud	DIRECT_REQUIRED	Russian cloud provider; checked 2026-12-31
+disk.yandex.ru	cloud	DIRECT_REQUIRED	Yandex cloud storage; checked 2026-12-31
+metrika.yandex.ru	services	DIRECT_REQUIRED	Yandex analytics; checked 2026-12-31
+eda.yandex.ru	services	DIRECT_REQUIRED	Yandex food delivery; checked 2026-12-31
+translate.yandex.ru	services	DIRECT_REQUIRED	Yandex translation; checked 2026-12-31
