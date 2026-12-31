@@ -36,37 +36,10 @@ func (s blockDiagnosticState) validBaseline() bool {
 // by Run. Missing/malformed diagnostic metadata is unavailable, never a Core
 // routing failure or evidence of recovery. Repeated Core runs retain the
 // historical identity, without assigning it a new observation or healthy tag.
-func carryBlockDiagnosticState(previousCore bool, doc map[string]json.RawMessage, ref, tag, policySHA string) blockDiagnosticState {
+func carryBlockDiagnosticState(doc map[string]json.RawMessage) blockDiagnosticState {
 	var state blockDiagnosticState
-	if previousCore {
-		if json.Unmarshal(doc[blockDiagnosticField], &state) != nil || !state.validAnchor() {
-			return blockDiagnosticState{}
-		}
-	} else {
-		state = blockDiagnosticState{Release: ref, Tag: tag, PolicySHA: policySHA}
-		if !state.validAnchor() {
-			return blockDiagnosticState{}
-		}
-		var prior struct {
-			Contract  string `json:"contract"`
-			Advisory  string `json:"advisory_status"`
-			Baselines map[string]struct {
-				ObservedSHA string `json:"last_observed_sha256"`
-				HealthySHA  string `json:"last_healthy_sha256"`
-				HealthyTag  string `json:"last_healthy_snapshot"`
-			} `json:"advisory_baselines"`
-		}
-		if json.Unmarshal(doc["source_health"], &prior) == nil && prior.Contract == "F-043-v2" {
-			baseline := prior.Baselines[hostSource]
-			switch prior.Advisory {
-			case "PASS":
-				if baseline.ObservedSHA == baseline.HealthySHA && baseline.HealthyTag == tag {
-					state.ObservedSHA, state.HealthySHA, state.HealthyTag = baseline.ObservedSHA, baseline.HealthySHA, baseline.HealthyTag
-				}
-			case "DEGRADED":
-				state.ObservedSHA, state.HealthySHA, state.HealthyTag = baseline.ObservedSHA, baseline.HealthySHA, baseline.HealthyTag
-			}
-		}
+	if json.Unmarshal(doc[blockDiagnosticField], &state) != nil || !state.validAnchor() {
+		return blockDiagnosticState{}
 	}
 	if !state.validBaseline() {
 		state.ObservedSHA, state.HealthySHA, state.HealthyTag = "", "", ""

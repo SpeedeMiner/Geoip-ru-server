@@ -287,6 +287,7 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 	manPath := write("overlay.json", `{
 		"schema": 2,
 		"source_profile": "v42-authoritative-core", "pipeline_contract": "v42-core-v2",
+		"core_blocks": true,
 		"normalized_manifest_sha256": "`+normSHA+`", "review_as_of": "2026-12-19",
 		"reviewed_reachable_cdn": {"records": []},
 		"output_sha256": "`+mustSHA(datPath)+`",

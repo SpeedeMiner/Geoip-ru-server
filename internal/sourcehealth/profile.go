@@ -175,7 +175,7 @@ func verifyProfile(opts Options, manifest buildPolicy) error {
 		return err
 	}
 	for _, path := range []string{opts.BaseRIR, opts.BaseBlocked} {
-		if err := verifyBaseSidecar(path, path == opts.BaseBlocked, manifest.CoreBlocks); err != nil {
+		if err := verifyBaseSidecar(path, path == opts.BaseBlocked); err != nil {
 			return err
 		}
 	}
@@ -241,7 +241,7 @@ func admittedBase(opts Options, origins originRecords) (ipset.Space, error) {
 	return ipset.FromPrefixes(admitted)
 }
 
-func verifyBaseSidecar(path string, blocked, coreBlocks bool) error {
+func verifyBaseSidecar(path string, blocked bool) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -266,7 +266,7 @@ func verifyBaseSidecar(path string, blocked, coreBlocks bool) error {
 	if err := scanner.Err(); err != nil {
 		return err
 	}
-	if len(seen) == 0 || blocked && !coreBlocks && len(seen) < 1000 {
+	if len(seen) == 0 {
 		return errors.New("insufficient reduced base sidecar records")
 	}
 	return nil

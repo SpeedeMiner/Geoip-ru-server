@@ -119,7 +119,7 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("validate reviewed-ipv6", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		opts := gate.ReviewedIPv6Options{}
-		fs.StringVar(&opts.NormalizedDir, "normalized", "", "bound normalized directory for v42-core-v1")
+		fs.StringVar(&opts.NormalizedDir, "normalized", "", "bound normalized directory for v42-core-v2")
 		fs.StringVar(&opts.TablePath, "table", "", "")
 		fs.StringVar(&opts.RegionalTablePath, "regional-table", "", "")
 		fs.StringVar(&opts.CorePath, "core", "", "")
@@ -139,9 +139,8 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("validate base-artifacts", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		opts := gate.BaseArtifactsOptions{}
-		fs.BoolVar(&opts.CoreBlocks, "core-blocks", false, "validate Core-only block evidence")
-		fs.BoolVar(&opts.CoreUpstream, "core-upstream", false, "validate the complete Core generation inventory")
-		fs.BoolVar(&opts.NativeUpstream, "native-upstream", false, "validate the DAT-free native generation inventory")
+		fs.Bool("core-blocks", false, "deprecated: always enabled in v42")
+		fs.Bool("native-upstream", false, "deprecated: always enabled in v42")
 		fs.StringVar(&opts.Mode, "mode", "v42", "")
 		fs.StringVar(&opts.NormalizedDir, "normalized", "", "")
 		fs.StringVar(&opts.SourceFile, "source-file", "", "")

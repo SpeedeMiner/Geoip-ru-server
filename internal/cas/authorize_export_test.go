@@ -219,8 +219,7 @@ func TestRestoreNativeSnapshotArchives(t *testing.T) {
 	}
 	out := filepath.Join(t.TempDir(), "out")
 	opts := RestoreArchivesOptions{
-		Reduced: true, PreviousCoreBlocks: true, CandidateCoreBlocks: true,
-		PreviousNativeUpstream: true, CandidateNativeUpstream: true,
+		Reduced: true,
 		BaseURL: base, ManifestPath: asset(replay.ReleaseManifestName), OutputDir: out,
 		PreviousProvenance: asset("geoip_RU_input_provenance.tsv"), CandidateProvenance: asset("geoip_RU_input_provenance.tsv"),
 		CandidateUpstream: asset(UpstreamArchive), CandidateBlock: asset(BlockArchive), CandidateRegistry: asset(RegistryArchive), Transport: &syncTransport{fakeTransport: f.tr},
@@ -237,10 +236,6 @@ func TestRestoreNativeSnapshotArchives(t *testing.T) {
 		if len(entries) != 1 || entries[0].Name() != "telegram-official-cidrs.txt" {
 			t.Fatalf("unexpected %s members: %v", side, entries)
 		}
-	}
-	opts.PreviousCoreUpstream = true
-	if err := RestoreSnapshotArchives(opts); err == nil {
-		t.Fatal("accepted conflicting predecessor profiles")
 	}
 }
 

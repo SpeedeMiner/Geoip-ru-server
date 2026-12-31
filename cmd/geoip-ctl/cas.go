@@ -132,10 +132,10 @@ func runCASRestoreArchives(args []string, tr cas.Transport, stdout, stderr io.Wr
 	store := fs.String("store", "", "optional immutable archive cache directory")
 	useCAS := fs.Bool("cas", false, "try public CAS for pinned archive bytes")
 	reduced := fs.Bool("reduced", false, "restore full v42 archive set including registry/ipverse/ris")
-	previousCoreBlocks := fs.Bool("previous-core-blocks", false, "predecessor uses Core block archive")
-	candidateCoreBlocks := fs.Bool("candidate-core-blocks", false, "candidate uses Core block archive")
-	previousNativeUpstream := fs.Bool("previous-native-upstream", false, "predecessor uses native upstream archive")
-	candidateNativeUpstream := fs.Bool("candidate-native-upstream", false, "candidate uses native upstream archive")
+	fs.Bool("previous-core-blocks", false, "deprecated: always enabled in v42")
+	fs.Bool("candidate-core-blocks", false, "deprecated: always enabled in v42")
+	fs.Bool("previous-native-upstream", false, "deprecated: always enabled in v42")
+	fs.Bool("candidate-native-upstream", false, "deprecated: always enabled in v42")
 	baseURL := fs.String("url", "", "pinned snapshot releases/download/<tag> URL")
 	manifest := fs.String("manifest", "", "previous release manifest JSON path")
 	output := fs.String("output", "", "output directory for restored archives and bundles")
@@ -148,23 +148,19 @@ func runCASRestoreArchives(args []string, tr cas.Transport, stdout, stderr io.Wr
 		return exitIOError
 	}
 	opts := cas.RestoreArchivesOptions{
-		StoreDir:                *store,
-		UseCAS:                  *useCAS,
-		Reduced:                 *reduced,
-		PreviousCoreBlocks:      *previousCoreBlocks,
-		CandidateCoreBlocks:     *candidateCoreBlocks,
-		PreviousNativeUpstream:  *previousNativeUpstream,
-		CandidateNativeUpstream: *candidateNativeUpstream,
-		BaseURL:                 *baseURL,
-		ManifestPath:            *manifest,
-		OutputDir:               *output,
-		PreviousProvenance:      *prevProv,
-		CandidateProvenance:     *candProv,
-		CandidateUpstream:       *candUp,
-		CandidateBlock:          *candBlk,
-		CandidateRegistry:       *candReg,
-		Transport:               tr,
-		Stdout:                  stdout,
+		StoreDir:            *store,
+		UseCAS:              *useCAS,
+		Reduced:             *reduced,
+		BaseURL:             *baseURL,
+		ManifestPath:        *manifest,
+		OutputDir:           *output,
+		PreviousProvenance:  *prevProv,
+		CandidateProvenance: *candProv,
+		CandidateUpstream:   *candUp,
+		CandidateBlock:      *candBlk,
+		CandidateRegistry:   *candReg,
+		Transport:           tr,
+		Stdout:              stdout,
 	}
 	if err := cas.RestoreSnapshotArchives(opts); err != nil {
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)

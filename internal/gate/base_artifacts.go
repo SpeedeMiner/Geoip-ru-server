@@ -38,17 +38,6 @@ var (
 		"RE-FILTER CANDIDATES":            true,
 		"ANTIFILTER IPRESOLVE LIST":       true,
 	}
-	baseBlockedStatsMarkers = []string{
-		"antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-subnet.lst",
-		"community-antifilter-community.lst", "re-filter-ipsum.lst",
-		"runetfreedom-static-telegram", "v38-approved-baseline",
-	}
-	baseBlockedChecksumFiles = []string{
-		"antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-subnet.lst",
-		"antifilter-community.lst", "refilter-ipsum.lst", "geoip_RU_v38_approved_blocked_baseline.txt",
-		"geoip_RU_v38_pinned_antifilter-ip.lst", "geoip_RU_v38_pinned_antifilter-ipresolve.lst",
-		"geoip_RU_v38_pinned_antifilter-subnet.lst",
-	}
 	baseCompanyHeader = []string{
 		"ASN", "COMPANY_GROUP", "LEGAL_ENTITY_OR_NOTE", "EVIDENCE",
 		"ACTIVE_IN_IPVERSE", "IPVERSE_COUNTRY_CODE", "IPV4_PREFIXES", "IPV6_PREFIXES",
@@ -70,9 +59,6 @@ var (
 // BaseArtifactsOptions configures ValidateBaseArtifacts.
 type BaseArtifactsOptions struct {
 	Mode             string
-	CoreBlocks       bool
-	CoreUpstream     bool
-	NativeUpstream   bool
 	NormalizedDir    string
 	Output           string
 	Manifest         string
@@ -100,18 +86,10 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	if (opts.Mode == "v42") != (opts.NormalizedDir != "") {
 		return errors.New("v42 requires --normalized exclusively")
 	}
-	if (opts.CoreUpstream || opts.NativeUpstream) && !opts.CoreBlocks || (opts.CoreUpstream && opts.NativeUpstream) {
-		return errors.New("Core upstream requires Core blocks")
-	}
-	if opts.CoreBlocks && opts.Mode != "v42" {
-		return errors.New("Core block artifacts require v42 normalized inputs")
-	}
-	blockedMinBytes, blockedMinCount := int64(10000), 1000
-	if opts.CoreBlocks {
-		// Core has no legacy host floor; the mandatory bounded subnet
-		// row is independently required below, in addition to width checks.
-		blockedMinBytes, blockedMinCount = 1, 1
-	}
+	// v42 always validates the native Core block and upstream inventories.
+	// Core has no legacy host floor; its mandatory bounded subnet row is
+	// independently required below, in addition to width checks.
+	blockedMinBytes, blockedMinCount := int64(1), 1
 	type sizeCheck struct {
 		path string
 		min  int64
@@ -144,15 +122,12 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		return errors.New("Input provenance manifest has an unexpected or missing header")
 	}
 	coreExpected := map[string]bool{}
-	if opts.CoreUpstream || opts.NativeUpstream {
-		for _, name := range baseExpectedInputs {
-			if !upstream.RetiredV42[name] && !baseBlockAdvisory(name) {
-				coreExpected[name] = true
-			}
+	for _, name := range baseExpectedInputs {
+		if !upstream.RetiredV42[name] && !baseBlockAdvisory(name) {
+			coreExpected[name] = true
 		}
 	}
 	seenFiles := map[string]bool{}
-	entryCount := 0
 	coreBlockHashes := map[string]string{}
 	for {
 		row, rerr := r.Read()
@@ -162,21 +137,20 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		if rerr != nil || len(row) != 6 {
 			return fmt.Errorf("Malformed input provenance row: %v", row)
 		}
-		entryCount++
 		sourceName, localFile, fetchURL, digest, byteCount, status := row[0], row[1], row[2], row[3], row[4], row[5]
 		if seenFiles[localFile] {
 			return fmt.Errorf("Duplicate local file in input provenance manifest: %s", localFile)
 		}
 		seenFiles[localFile] = true
-		if (opts.CoreUpstream || opts.NativeUpstream) && (!coreExpected[localFile] || status != "downloaded") {
+		if !coreExpected[localFile] || status != "downloaded" {
 			return fmt.Errorf("unexpected Core provenance member: %s", localFile)
 		}
-		if opts.CoreBlocks && baseBlockAdvisory(localFile) {
+		if baseBlockAdvisory(localFile) {
 			// A pinned snapshot can also feed Core replay. Do not
 			// inspect its diagnostic placeholders or interpret their status.
 			continue
 		}
-		if opts.CoreBlocks && (localFile == "antifilter-subnet.lst" || localFile == "telegram-official-cidrs.txt") {
+		if localFile == "antifilter-subnet.lst" || localFile == "telegram-official-cidrs.txt" {
 			if status != "downloaded" {
 				return fmt.Errorf("Core required block input unavailable: %s", localFile)
 			}
@@ -200,12 +174,9 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 			return fmt.Errorf("Unknown input provenance status: %s", status)
 		}
 	}
-	if !opts.CoreBlocks && entryCount < 20 {
-		return fmt.Errorf("Input provenance manifest unexpectedly small: %d entries", entryCount)
-	}
 	var missing []string
 	for _, f := range baseExpectedInputs {
-		if (opts.NormalizedDir != "" && upstream.RetiredV42[f]) || (opts.CoreBlocks && baseBlockAdvisory(f)) {
+		if upstream.RetiredV42[f] || baseBlockAdvisory(f) {
 			continue
 		}
 		if !seenFiles[f] {
@@ -287,29 +258,12 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	if strings.TrimSpace(firstLine) != "SOURCE\tPREFIX\tREASON" {
 		return errors.New("Blocked review-only candidate file has an unexpected schema")
 	}
-	statsRaw, err := os.ReadFile(opts.BlockedStats)
-	if err != nil {
-		return err
-	}
 	sumRaw, err := os.ReadFile(opts.BlockedChecksums)
 	if err != nil {
 		return err
 	}
-	if opts.CoreBlocks {
-		if err := validateCoreBaseBlockEvidence(opts.BlockedStats, sumRaw, coreBlockHashes["antifilter-subnet.lst"]); err != nil {
-			return err
-		}
-	} else {
-		for _, m := range baseBlockedStatsMarkers {
-			if !strings.Contains(string(statsRaw), m) {
-				return fmt.Errorf("Blocked source statistics are missing source: %s", m)
-			}
-		}
-		for _, fn := range baseBlockedChecksumFiles {
-			if !strings.Contains(string(sumRaw), fn) {
-				return fmt.Errorf("Blocked-source checksum manifest is missing snapshot: %s", fn)
-			}
-		}
+	if err := validateCoreBaseBlockEvidence(opts.BlockedStats, sumRaw, coreBlockHashes["antifilter-subnet.lst"]); err != nil {
+		return err
 	}
 
 	// Normalized report byte equality in v42 mode (fail closed on missing/unreadable files)
@@ -353,11 +307,8 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		if err := json.Unmarshal(manRaw, &doc); err != nil {
 			return fmt.Errorf("invalid normalized manifest.json: %w", err)
 		}
-		if opts.CoreUpstream && (doc.Schema != "v42-core-v1" || doc.Profile != "core-v42") || opts.NativeUpstream && (doc.Schema != "v42-core-v2" || doc.Profile != "core-v42") {
+		if doc.Schema != "v42-core-v2" || doc.Profile != "core-v42" {
 			return errors.New("invalid Core normalized profile")
-		}
-		if !opts.CoreUpstream && !opts.NativeUpstream && (doc.Schema == "v42-core-v1" || doc.Schema == "v42-core-v2") {
-			return errors.New("Core normalized profile requires Core inventory")
 		}
 		sort.Slice(doc.Inputs, func(i, j int) bool { return doc.Inputs[i].SourceID < doc.Inputs[j].SourceID })
 		var sb strings.Builder

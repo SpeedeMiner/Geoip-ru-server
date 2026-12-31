@@ -22,10 +22,6 @@ func TestReplayModeFlagsCompatibility(t *testing.T) {
 	}
 
 	stderr.Reset()
-	code = runReplay([]string{"--core-upstream"}, &stdout, &stderr)
-	if code != exitIOError || !strings.Contains(stderr.String(), "--core-upstream is unsupported; v42 always uses the native Core inventory") {
-		t.Fatalf("--core-upstream was not rejected clearly: code=%d stderr=%s", code, stderr.String())
-	}
 }
 
 func TestCLISubcommandsAndExitCodes(t *testing.T) {
