@@ -23,27 +23,20 @@ const (
 
 // RestoreArchivesOptions configures predecessor archive acquisition and unpacking.
 type RestoreArchivesOptions struct {
-	StoreDir                string
-	UseCAS                  bool
-	Reduced                 bool
-	PreviousCoreBlocks      bool
-	CandidateCoreBlocks     bool
-	PreviousCoreUpstream    bool
-	CandidateCoreUpstream   bool
-	PreviousNativeUpstream  bool
-	CandidateNativeUpstream bool
-	PreviousCatalogPath     string
-	CatalogPath             string
-	BaseURL                 string
-	ManifestPath            string
-	OutputDir               string
-	PreviousProvenance      string
-	CandidateProvenance     string
-	CandidateUpstream       string
-	CandidateBlock          string
-	CandidateRegistry       string
-	Transport               Transport
-	Stdout                  io.Writer
+	StoreDir            string
+	UseCAS              bool
+	Reduced             bool
+	CatalogPath         string
+	BaseURL             string
+	ManifestPath        string
+	OutputDir           string
+	PreviousProvenance  string
+	CandidateProvenance string
+	CandidateUpstream   string
+	CandidateBlock      string
+	CandidateRegistry   string
+	Transport           Transport
+	Stdout              io.Writer
 }
 
 func copyVerifiedFile(src, dst string, wantSize int64, wantSHA string) error {
@@ -171,12 +164,6 @@ func AcquireArchive(name string, spec replay.ReleaseAsset, rawURL, dest, storeDi
 
 // RestoreSnapshotArchives fetches and unpacks predecessor/candidate bundles concurrently (max 4 workers).
 func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
-	if (opts.PreviousNativeUpstream && (opts.PreviousCoreUpstream || !opts.Reduced || !opts.PreviousCoreBlocks)) ||
-		(opts.CandidateNativeUpstream && (opts.CandidateCoreUpstream || !opts.Reduced || !opts.CandidateCoreBlocks)) ||
-		(opts.PreviousCoreUpstream && (!opts.Reduced || !opts.PreviousCoreBlocks || opts.PreviousCatalogPath == "")) ||
-		(opts.CandidateCoreUpstream && (!opts.Reduced || !opts.CandidateCoreBlocks)) {
-		return fmt.Errorf("Core upstream restore requires Core blocks, reduced archives and the predecessor catalog")
-	}
 	tr := opts.Transport
 	if tr == nil {
 		tr = NewDefaultTransport()
@@ -206,9 +193,6 @@ func RestoreSnapshotArchives(opts RestoreArchivesOptions) error {
 	}
 	if err := os.MkdirAll(opts.OutputDir, 0o755); err != nil {
 		return err
-	}
-	if !opts.PreviousCoreBlocks || !opts.CandidateCoreBlocks || !opts.PreviousNativeUpstream || !opts.CandidateNativeUpstream {
-		return errors.New("native Core archive restoration requires Core block and native upstream profiles")
 	}
 	paths := make(map[string]string, len(names))
 	for _, n := range names {

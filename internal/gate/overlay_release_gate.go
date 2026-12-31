@@ -193,15 +193,13 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 		return errors.New("overlay validation requires Core profile")
 	}
 
-	// The block profile is independent of the normalized DAT catalog.
+	// The block profile is mandatory and independent of the normalized DAT catalog.
 	var coreBlocks bool
-	if raw, ok := man["core_blocks"]; ok {
-		if json.Unmarshal(raw, &coreBlocks) != nil || !coreBlocks || !reduced {
-			return errors.New("invalid Core blocked-source profile")
-		}
-		if _, exists := inputSHA["antifilter_ipsum"]; exists {
-			return errors.New("advisory ipsum binding in Core block profile")
-		}
+	if json.Unmarshal(man["core_blocks"], &coreBlocks) != nil || !coreBlocks || !reduced {
+		return errors.New("invalid Core blocked-source profile")
+	}
+	if _, exists := inputSHA["antifilter_ipsum"]; exists {
+		return errors.New("advisory ipsum binding in Core block profile")
 	}
 
 	// Verify required manifest input hashes
@@ -299,7 +297,7 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 	bUnionSp, _ := ipset.FromPrefixes(bUnionList)
 	bExactSp, _ := ipset.FromPrefixes(bExactList)
 	bResSp, _ := ipset.FromPrefixes(bResList)
-	if coreBlocks && (!bResSp.IsEmpty() || !bUnionSp.Equal(bExactSp)) {
+	if !bResSp.IsEmpty() || !bUnionSp.Equal(bExactSp) {
 		return errors.New("Core approved blocks must equal exact evidence without resolver entries")
 	}
 	if !bUnionSp.Equal(bExactSp.Union(bResSp)) {
@@ -312,7 +310,7 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 		return errors.New("missing manifest safety flags")
 	}
 	for k, want := range requiredSafetyFlags {
-		if coreBlocks && k == "legacy_v38_reclassification_preserves_approved_union" {
+		if k == "legacy_v38_reclassification_preserves_approved_union" {
 			want = false
 		}
 		got, ok := safety[k].(bool)

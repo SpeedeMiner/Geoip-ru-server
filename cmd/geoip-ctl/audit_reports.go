@@ -63,7 +63,7 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("audit normalized", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		norm := fs.String("normalized", "", "normalized directory")
-		raw := fs.String("core-raw", "", "isolated Core raw directory (required for v42-core-v1)")
+		raw := fs.String("core-raw", "", "isolated Core raw directory")
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || *norm == "" {
 			return exitIOError
 		}
