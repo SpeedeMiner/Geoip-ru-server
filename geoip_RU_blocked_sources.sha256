@@ -1,5 +1,5 @@
 9e8267298be21d6c85011fe3ec4e62f687214e76912b59fb16ca660c19d1d25e  antifilter-subnet.lst  source=antifilter-subnet.lst
-82f7c328989d62cf2383fbe5d983a2efaf610272c292ab6930d0c7c3165240a3  v41-reviewed-rkn-ip-records.tsv  source=reviewed-rkn-ip-record
+68f0efdb9ad8d31dbcdf8075afa2eba8cf27ee57d9b64347caf87a5e43087164  v41-reviewed-rkn-ip-records.tsv  source=reviewed-rkn-ip-record
 9905f5187d21bded71e0cb8dc4fe89501d0ae64cce1f03b2119f0d5ed4791ecb  geoip_RU_blocked_ip_exclusions.txt  normalized=approved-union
 588e1b1764484c4a061ca729b7a64ee92e663cead7db11fc32132d023450a2f1  geoip_RU_blocked_ip_exact_and_legacy_hard.txt  normalized=exact-hard
 57ab2c10cb2387a820abf33008e0b029fece0746b75f26a2a82814d642dd3241  geoip_RU_blocked_ipresolve_resolver_only.txt  normalized=resolver-only
