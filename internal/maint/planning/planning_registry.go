@@ -173,7 +173,7 @@ var planningActionTypes = map[string]bool{
 }
 
 var planningImmutableFiles = map[string]bool{
-	"v41-global-infrastructure-asns.tsv": true, "v41-reviewed-rkn-ip-records.tsv": true, "v41-legacy-retention.tsv": true,
+	"v41-global-infrastructure-asns.tsv": true, "v41-reviewed-rkn-ip-records.tsv": true,
 }
 
 const (

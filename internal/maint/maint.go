@@ -555,7 +555,6 @@ type reviewSpec struct {
 
 var reviewSpecs = []reviewSpec{
 	{"v41-reviewed-operator-prefixes.tsv", "review_after", "prefix origin_asn", "country prefix origin_asn", true, true},
-	{"v41-legacy-retention.tsv", "review_on", "prefix", "prefix previous_release review_on", true, true},
 	{"v41-temporary-release-retention.tsv", "review_on", "prefix", "prefix previous_release review_on", false, false},
 	{"v41-static-overrides.tsv", "review_after", "cidr asn", "cidr asn reason added_date review_after", false, false},
 	{"v41-reviewed-corporate-byoip.tsv", "review_after", "prefix company", "prefix company evidence_url checked_on review_after", false, false},

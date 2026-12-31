@@ -33,7 +33,6 @@ type reviewSpec struct {
 
 var reviewSpecs = []reviewSpec{
 	{"v41-reviewed-operator-prefixes.tsv", "review_after", "prefix origin_asn", "country prefix origin_asn", true, true},
-	{"v41-legacy-retention.tsv", "review_on", "prefix", "prefix previous_release review_on", true, true},
 	{"v41-temporary-release-retention.tsv", "review_on", "prefix", "prefix previous_release review_on", false, false},
 	{"v41-static-overrides.tsv", "review_after", "cidr asn", "cidr asn reason added_date review_after", false, false},
 	{"v41-reviewed-corporate-byoip.tsv", "review_after", "prefix company", "prefix company evidence_url checked_on review_after", false, false},
@@ -147,9 +146,6 @@ func readReviewRegistry(path string, spec reviewSpec, today time.Time, entries m
 		if !date.IsZero() {
 			status = reviewDateStatus(date, today, spec.dateCol == "checked_on" || spec.dateCol == "reviewed_at")
 		}
-		if prev, ok := previous.(map[string]any); ok && spec.file == "v41-legacy-retention.tsv" && prev["status"] == "HISTORICAL_REVIEW_COMPLETED" {
-			status = "HISTORICAL_COMPLETED"
-		}
 		rowMap := make(map[string]string, len(header))
 		for col, idx := range columns {
 			if idx < len(row) {
@@ -182,7 +178,7 @@ func buildReviewSchedule(dataDir, statePath string, now time.Time) (map[string]a
 			return nil, err
 		}
 	}
-	counts := map[string]int{"OVERDUE": 0, "DUE_SOON": 0, "AGED": 0, "OK": 0, "HISTORICAL_COMPLETED": 0, "UNDATED": 0, "MISSING_FILE": 0, "CORRUPTED_FILE": 0, "INCOMPLETE_REGISTRY": 0, "DEFERRED_BUDGET": 0}
+	counts := map[string]int{"OVERDUE": 0, "DUE_SOON": 0, "AGED": 0, "OK": 0, "UNDATED": 0, "MISSING_FILE": 0, "CORRUPTED_FILE": 0, "INCOMPLETE_REGISTRY": 0, "DEFERRED_BUDGET": 0}
 	due := []ReviewItem{}
 	files := []map[string]any{}
 	incomplete, mandatoryOverdue, mandatoryDue := false, false, false
@@ -203,11 +199,11 @@ func buildReviewSchedule(dataDir, statePath string, now time.Time) (map[string]a
 			files = append(files, map[string]any{"file": spec.file, "status": status, "rows": rows})
 			continue
 		}
-		fc := map[string]int{"OVERDUE": 0, "DUE_SOON": 0, "AGED": 0, "OK": 0, "HISTORICAL_COMPLETED": 0}
+		fc := map[string]int{"OVERDUE": 0, "DUE_SOON": 0, "AGED": 0, "OK": 0}
 		for _, item := range items {
 			counts[item.Status]++
 			fc[item.Status]++
-			if item.Status != "OK" && item.Status != "HISTORICAL_COMPLETED" {
+			if item.Status != "OK" {
 				due = append(due, item)
 				if !item.AdvisoryOnly {
 					mandatoryDue = true

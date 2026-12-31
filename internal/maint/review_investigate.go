@@ -43,7 +43,6 @@ type ReviewProbeEvidence struct {
 	GlobalGuardOverlap               bool               `json:"global_guard_overlap,omitempty"`
 	DATCoveredIPs                    uint64             `json:"dat_covered_ips,omitempty"`
 	TotalIPs                         uint64             `json:"total_ips,omitempty"`
-	HistoricalReviewCompleted        bool               `json:"historical_review_completed,omitempty"`
 	ConfirmedRetentionFailure        bool               `json:"confirmed_retention_failure,omitempty"`
 	PreviousHoldState                map[string]any     `json:"previous_hold_state,omitempty"`
 	RecoveryEvidence                 map[string]any     `json:"recovery_evidence,omitempty"`
@@ -172,20 +171,6 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 
 	origins := normalizeSortedOrigins(probe.ObservedOrigins)
 	switch req.File {
-	case "v41-legacy-retention.tsv":
-		if probe.HistoricalReviewCompleted {
-			res.Decision = "HISTORICAL_REVIEW_COMPLETED"
-			res.Status = "HISTORICAL_COMPLETED"
-			res.SafeAction = "NONE"
-			res.Note = "Historical legacy retention review already completed"
-		} else {
-			res.Decision = "RETAIN_AND_RENEW"
-			res.Status = "CONFIRMED"
-			res.SafeAction = "RETAIN_AND_RECHECK"
-			res.RecommendedNextReview = today.AddDate(0, 0, 90).Format(time.DateOnly)
-			res.Note = "Legacy retention entry retained pending explicit fixed-input replacement proof"
-		}
-
 	case "v41-temporary-release-retention.tsv":
 		scope := req.Prefix
 		if scope == "" {
