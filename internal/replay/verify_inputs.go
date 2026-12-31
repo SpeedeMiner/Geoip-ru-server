@@ -176,10 +176,6 @@ func requireVerifiedInputs(verified map[string]bool, required []string) error {
 	return nil
 }
 
-func verifyProvenanceTSVProfile(inputsDir string, selected map[string]bool, coreBlocks bool, required ...string) (int, error) {
-	return verifyProvenanceTSVProfileCached(inputsDir, selected, coreBlocks, nil, required...)
-}
-
 func verifyProvenanceTSVProfileCached(inputsDir string, selected map[string]bool, coreBlocks bool, cache *FileHashCache, required ...string) (int, error) {
 	provPath := filepath.Join(inputsDir, "geoip_RU_input_provenance.tsv")
 	raw, err := os.ReadFile(provPath)
@@ -283,17 +279,6 @@ func verifyProvenanceTSVProfileCached(inputsDir string, selected map[string]bool
 }
 
 func blockAdvisoryInput(string) bool { return false }
-
-func requiredReplayInputs() []string {
-	required := []string{
-		"as-ip-blocks.tar.gz", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv",
-		"antifilter-subnet.lst", "telegram-official-cidrs.txt",
-	}
-	for _, name := range rirNames {
-		required = append(required, rirFileNames[name])
-	}
-	return required
-}
 
 var buildRegistryFiles = []string{
 	"geoip_RU_company_asns.tsv", "geoip_RU_company_asn_policy.tsv",
@@ -453,10 +438,6 @@ func verifyBuildRISBundle(path string, wanted map[string]string) error {
 	}
 	_, err = io.Copy(io.Discard, z)
 	return err
-}
-
-func buildReplayFiles(replayDir string, inputs map[string]string) (map[string]string, error) {
-	return buildReplayFilesInventory(replayDir, inputs, true)
 }
 
 func buildReplayFilesInventory(replayDir string, inputs map[string]string, coreUpstream bool) (map[string]string, error) {

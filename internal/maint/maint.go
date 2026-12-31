@@ -544,49 +544,6 @@ func attemptStateSyncPush(
 // 2. Production Health
 // =========================================================================
 
-// ClassifyFailure maps raw workflow/log failure text to a deterministic class.
-func ClassifyFailure(reason string) string {
-	r := strings.ToLower(reason)
-	switch {
-	case strings.Contains(r, "timeout") || strings.Contains(r, "timed out") ||
-		strings.Contains(r, "connection reset") || strings.Contains(r, "502") ||
-		strings.Contains(r, "503") || strings.Contains(r, "504"):
-		return "transient_upstream"
-	case strings.Contains(r, "sha256") || strings.Contains(r, "checksum") || strings.Contains(r, "mismatch"):
-		return "integrity_mismatch"
-	case strings.Contains(r, "permission") || strings.Contains(r, "403") || strings.Contains(r, "401"):
-		return "auth_error"
-	default:
-		return "unknown"
-	}
-}
-
-// PlanIssueAction returns create/comment/close/noop based on health status and open issue.
-func PlanIssueAction(status string, hasOpenIssue bool, issueNum int) map[string]any {
-	action := "noop"
-	switch status {
-	case "HEALTHY":
-		if hasOpenIssue {
-			action = "close"
-		}
-	case "DEGRADED", "UNHEALTHY":
-		if hasOpenIssue {
-			action = "comment"
-		} else {
-			action = "create"
-		}
-	}
-	var num any
-	if issueNum > 0 {
-		num = issueNum
-	}
-	return map[string]any{
-		"action":       action,
-		"issue_number": num,
-		"status":       status,
-	}
-}
-
 // =========================================================================
 // 3. Review Schedule & DNS/BGP Audit
 // =========================================================================

@@ -29,7 +29,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden|drift-gate|audit-wave|restore-ris|restore-snapshot|cas|bundle|release-manifest|hold|ipverse-verify|ris|rulesets|fetch|validate|report|pubgen|client-dns|source-health|audit|maint> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl <replay|build|audit-loo|verify-golden|drift-gate|audit-wave|restore-ris|restore-snapshot|cas|bundle|release-manifest|hold|ipverse-verify|ris|rulesets|validate|report|pubgen|client-dns|source-health|audit|maint> [flags]")
 		return exitIOError
 	}
 	switch args[0] {
@@ -66,8 +66,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runRIS(args[1:], stdout, stderr)
 	case "rulesets":
 		return runRulesets(args[1:], stdout, stderr)
-	case "fetch":
-		return runFetch(args[1:], stdout, stderr)
 	case "validate":
 		return runValidate(args[1:], stdout, stderr)
 	case "report":

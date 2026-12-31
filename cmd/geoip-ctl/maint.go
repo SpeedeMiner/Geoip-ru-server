@@ -98,7 +98,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 
 	case "health":
 		if len(rest) == 0 {
-			fmt.Fprintln(stderr, "usage: geoip-ctl maint health <check|recover|alert|classify-failure|plan-issue> [flags]")
+			fmt.Fprintln(stderr, "usage: geoip-ctl maint health <check|recover|alert> [flags]")
 			return exitIOError
 		}
 		op := rest[0]
@@ -123,16 +123,12 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		workflow := fs.String("workflow", "geoip-v41.yml", "target production workflow for recovery dispatch")
 		ref := fs.String("ref", "main", "target git ref for recovery dispatch")
 		dryRun := fs.Bool("dry-run", false, "evaluate without mutating state, dispatching recovery, or modifying issues")
-		reason := fs.String("reason", "", "")
-		status := fs.String("status", "HEALTHY", "")
-		hasOpen := fs.Bool("has-open-issue", false, "")
-		issueNum := fs.Int("issue-number", 0, "")
 		fixture := fs.String("dry-run-fixture", "", "isolated production health fixture JSON; stdout only")
 		if err := fs.Parse(rest[1:]); err != nil {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if op != "check" || *repo != "" || *state != "" || *healthPath != "" || *out != "" || *sum != "" || *mdOut != "" || *mdPath != "" || *issuePlanOut != "" || *reason != "" || *status != "HEALTHY" || *hasOpen || *issueNum != 0 || *dryRun {
+			if op != "check" || *repo != "" || *state != "" || *healthPath != "" || *out != "" || *sum != "" || *mdOut != "" || *mdPath != "" || *issuePlanOut != "" || *dryRun {
 				fmt.Fprintln(stderr, "ERROR: health --dry-run-fixture supports check only and cannot be combined with repo/state/output/summary or mutating flags")
 				return exitIOError
 			}
@@ -199,19 +195,6 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 			b, _ := json.MarshalIndent(res, "", "  ")
 			fmt.Fprintln(stdout, string(b))
-		case "classify-failure":
-			fmt.Fprintln(stdout, maint.ClassifyFailure(*reason))
-		case "plan-issue":
-			plan := maint.PlanIssueAction(*status, *hasOpen, *issueNum)
-			b, _ := json.MarshalIndent(plan, "", "  ")
-			if *out != "" {
-				if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
-					fmt.Fprintf(stderr, "ERROR: %v\n", err)
-					return exitIOError
-				}
-			} else {
-				fmt.Fprintln(stdout, string(b))
-			}
 		default:
 			fmt.Fprintf(stderr, "unknown health op %q\n", op)
 			return exitIOError

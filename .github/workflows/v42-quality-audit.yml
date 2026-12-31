@@ -445,7 +445,7 @@ jobs:
           retention-days: 14
 
   positive-discovery:
-    if: (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')) && needs.build-ctl.outputs.should_run == 'true'
+    if: needs.build-ctl.outputs.should_run == 'true'
     needs: build-ctl
     permissions:
       contents: read
