@@ -61,9 +61,8 @@ func scaledHealthCountAbove(value string, factor int64, baseline string) bool {
 func assessHealthCIDR(delta healthSourceDelta, raw bool) healthCIDRRow {
 	name := delta.Source
 	protected := name == "Telegram" || name == "IANA:PRIVATE"
-	pinned := raw && strings.HasPrefix(name, "geoip_RU_v38_")
 	if raw {
-		protected = pinned || strings.HasPrefix(name, "iana-") || name == "telegram-official-cidrs.txt"
+		protected = strings.HasPrefix(name, "iana-") || name == "telegram-official-cidrs.txt"
 	}
 	pool := strings.HasPrefix(name, "delegated-") &&
 		(strings.HasSuffix(name, ":available") || strings.HasSuffix(name, ":reserved"))
@@ -86,9 +85,6 @@ func assessHealthCIDR(delta healthSourceDelta, raw bool) healthCIDRRow {
 	}
 	if raw && delta.NewBroad && !pool {
 		reasons = append(reasons, "NEW_OVERBROAD_PREFIX")
-	}
-	if pinned && added {
-		reasons = append(reasons, "PINNED_SEGMENT_CHANGED")
 	}
 	row := healthCIDRRow{
 		Source: name, Family: delta.Family,

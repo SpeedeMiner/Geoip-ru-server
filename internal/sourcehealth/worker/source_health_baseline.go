@@ -152,26 +152,13 @@ func decodeExactHealthFields(raw json.RawMessage, out *map[string]json.RawMessag
 }
 
 func priorHealthPoliciesMatch(profile string, policies map[string]map[string]string) bool {
-	expectedCount := len(healthPublicationPolicies)
-	switch profile {
-	case "legacy":
-		// Validate the policy recorded by a predecessor. The current
-		// publication decision always uses the v42 classifications.
-		expectedCount++
-		if !maps.Equal(policies["antifilter-ipresolve.lst"], map[string]string{"routing_role": "ROUTING_CRITICAL", "integrity_policy": "FAIL_CLOSED"}) {
-			return false
-		}
-	case "v42":
-	default:
+	if profile != "v42" {
 		return false
 	}
-	if len(policies) != expectedCount {
+	if len(policies) != len(healthPublicationPolicies) {
 		return false
 	}
 	for name, expected := range healthPublicationPolicies {
-		if profile == "legacy" {
-			expected.RoutingRole = "ROUTING_CRITICAL"
-		}
 		if !maps.Equal(policies[name], map[string]string{"routing_role": expected.RoutingRole, "integrity_policy": expected.IntegrityPolicy}) {
 			return false
 		}

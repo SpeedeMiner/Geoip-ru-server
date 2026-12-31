@@ -503,7 +503,7 @@ func parseHealthBlock(input io.Reader, name string) (healthPrefixSet, error) {
 		}
 		prefix, family, hostBits, err := parsePythonCIDR(strings.Trim(line, `[](){}"'`))
 		if err != nil || hostBits || family == 4 && prefix.Bits() < 8 ||
-			family == 6 && (prefix.Bits() < 16 || name != "geoip_RU_v38_approved_blocked_baseline.txt") {
+			family == 6 && prefix.Bits() < 16 {
 			return nil, errors.New("invalid or broad block record")
 		}
 		if _, duplicate := prefixes[prefix]; duplicate {
