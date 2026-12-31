@@ -37,7 +37,7 @@ var (
 		"geoip-v41.yml/dispatch-health":                    {"actions": "write"},
 		"geoip-v41.yml/repair-generation":                  {"contents": "write", "actions": "read"},
 		"v42-daily-maintenance.yml/persist-managed-state":  {"contents": "write"},
-		"v42-production-health.yml/recover-health":         {"contents": "read", "actions": "write"},
+		"v42-production-health.yml/recover-health":         {"contents": "read", "actions": "write", "issues": "read"},
 		"v42-production-health.yml/alert-health":           {"contents": "read", "issues": "write"},
 		"v42-production-health.yml/persist-health-state":   {"contents": "write"},
 		"v42-quality-audit.yml/persist-quality-state":      {"contents": "write"},
@@ -591,7 +591,7 @@ func TestManagedWriterBoundaries(t *testing.T) {
 		t.Fatal("v42-production-health.yml must retain its daily watchdog and workflow_dispatch without a workflow_run trigger")
 	}
 	if !maps.Equal(hwf.Jobs["health-check"].Permissions, map[string]string{"contents": "read", "actions": "read", "issues": "read"}) ||
-		!maps.Equal(hwf.Jobs["recover-health"].Permissions, map[string]string{"contents": "read", "actions": "write"}) ||
+		!maps.Equal(hwf.Jobs["recover-health"].Permissions, map[string]string{"contents": "read", "actions": "write", "issues": "read"}) ||
 		!maps.Equal(hwf.Jobs["alert-health"].Permissions, map[string]string{"contents": "read", "issues": "write"}) ||
 		!maps.Equal(hwf.Jobs["persist-health-state"].Permissions, map[string]string{"contents": "write"}) {
 		t.Fatal("v42-production-health.yml writer boundary mismatch")

@@ -1,6 +1,7 @@
 package health
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -61,5 +62,19 @@ func TestRunHealthCheckDoesNotWriteIssuePlanWhenOpenIssueFetchFails(t *testing.T
 	}
 	if _, statErr := os.Stat(issuePlanPath); !os.IsNotExist(statErr) {
 		t.Fatalf("failed issue lookup must not write a plan that could create a duplicate issue; stat error=%v", statErr)
+	}
+}
+
+func TestFinishHealthRecoverReadbackReturnsReadbackError(t *testing.T) {
+	want := "fetch open health issues: forbidden"
+	res, err := finishHealthRecoverReadback(HealthRecoverResult{
+		Action: "REPAIR_CDN",
+		Status: "CDN_STALE",
+	}, errors.New(want), filepath.Join(t.TempDir(), "health.json"))
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("expected readback error %q to be returned, got %v", want, err)
+	}
+	if res.ReadbackHealthy {
+		t.Fatal("failed readback must not be reported as healthy")
 	}
 }

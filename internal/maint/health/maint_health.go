@@ -2153,11 +2153,18 @@ func RunHealthRecover(opts HealthRecoverOptions) (HealthRecoverResult, error) {
 		Token:              token,
 		FailedLogFetcher:   opts.FailedLogFetcher,
 	})
+	return finishHealthRecoverReadback(res, rbErr, outPath)
+}
+
+func finishHealthRecoverReadback(res HealthRecoverResult, rbErr error, outPath string) (HealthRecoverResult, error) {
+	if rbErr != nil {
+		return res, fmt.Errorf("health readback failed: %w", rbErr)
+	}
 	if updatedReport, rErr := readJSONMap(outPath); rErr == nil {
 		res.ReadbackStatus = healthString(updatedReport, "status")
 		res.Status = res.ReadbackStatus
 	}
-	res.ReadbackHealthy = rbErr == nil && res.ReadbackStatus == "HEALTHY"
+	res.ReadbackHealthy = res.ReadbackStatus == "HEALTHY"
 	if res.ReadbackHealthy {
 		res.Reason = "repair_cdn_verified_healthy"
 	} else {
