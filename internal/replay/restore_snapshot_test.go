@@ -129,7 +129,7 @@ func TestRestoreSnapshotRejectsCorruptManifestBeforeOutput(t *testing.T) {
 func TestSnapshotNativeProvenance(t *testing.T) {
 	names := []string{upstreamArchive}
 	for archive := range snapshotMembers {
-		names = append(names, snapshotMemberNames(archive, BundleScopeCoreBlock, BundleScopeNativeUpstream)...)
+		names = append(names, snapshotMemberNames(archive)...)
 	}
 	for _, tc := range []struct {
 		names []string

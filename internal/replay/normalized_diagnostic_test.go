@@ -74,7 +74,7 @@ func TestNativeReplayInventory(t *testing.T) {
 	prov.WriteString("SOURCE\tLOCAL_FILE\tFETCH_URL\tSHA256\tBYTES\tSTATUS\n")
 	names := []string{upstreamArchive}
 	for archive := range snapshotMembers {
-		names = append(names, snapshotMemberNames(archive, BundleScopeCoreBlock, BundleScopeNativeUpstream)...)
+		names = append(names, snapshotMemberNames(archive)...)
 	}
 	for _, name := range names {
 		body := []byte("x")

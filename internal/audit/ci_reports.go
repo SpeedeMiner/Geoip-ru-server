@@ -38,7 +38,6 @@ const (
 var (
 	sha40Re      = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	asnTokenRe   = regexp.MustCompile(`^AS[1-9][0-9]*$`)
-	repoSlugRe   = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	ipverseMemRe = regexp.MustCompile(`(?:^|/)as/([0-9]+)/aggregated\.json$`)
 	ipv4Mapped   = netip.MustParsePrefix("::ffff:0:0/96")
 )
@@ -1365,129 +1364,6 @@ func readOriginPrefixesMap(path string) (map[uint32][]netip.Prefix, error) {
 		out[uint32(n)] = append(out[uint32(n)], p.Masked())
 	}
 	return out, sc.Err()
-}
-
-// =========================================================================
-// 7. Global infrastructure shadow audit (port of v41_global_infrastructure_shadow.py)
-// =========================================================================
-
-// RunGlobalInfraShadow writes advisory global-ASN overlap diagnostics using the Go BGP index when supplied.
-func RunGlobalInfraShadow(root, dataDir, registryPath, risDir, bgpIndexDir, outDir, summaryPath string) error {
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return err
-	}
-	manBytes, err := os.ReadFile(filepath.Join(root, "geoip_RU_v41_manifest.json"))
-	if err != nil {
-		return err
-	}
-	var man map[string]any
-	if err := json.Unmarshal(manBytes, &man); err != nil {
-		return err
-	}
-	datPath := filepath.Join(root, "geoip_RU.dat")
-	cats, datSHA, err := gate.ReadStrictDAT(datPath)
-	if err != nil {
-		return err
-	}
-	if want, ok := man["output_sha256"].(string); ok && want != "" && want != datSHA {
-		return fmt.Errorf("DAT differs from bound manifest")
-	}
-	final := cats["RU"]
-	preGuard := filepath.Join(root, "v41-global-pre-guard.dat")
-	if _, err := os.Stat(preGuard); err == nil {
-		if pgCats, _, err := gate.ReadStrictDAT(preGuard); err == nil {
-			final = pgCats["RU"]
-		}
-	}
-
-	asns, err := readGlobalASNRegistry(registryPath)
-	if err != nil {
-		return err
-	}
-
-	engine := "go-index"
-	if bgpIndexDir == "" {
-		engine = "archive-only"
-	} else {
-		idxMan := filepath.Join(bgpIndexDir, "index-manifest.json")
-		rawIdx, err := os.ReadFile(idxMan)
-		if err != nil {
-			return fmt.Errorf("read bgp index manifest: %w", err)
-		}
-		var im map[string]any
-		if err := json.Unmarshal(rawIdx, &im); err != nil {
-			return fmt.Errorf("invalid bgp index manifest: %w", err)
-		}
-	}
-
-	// Best-effort count of candidate global prefixes from ipverse archive or local BGP index.
-	var globalUnion ipset.Space
-	archive := filepath.Join(root, "as-ip-blocks.tar.gz")
-	if selected, err := readIPVerseSelectedASNs(archive, asns); err == nil {
-		var all []netip.Prefix
-		for _, sp := range selected {
-			all = append(all, sp.V4.ToCIDRs()...)
-			all = append(all, sp.V6.ToCIDRs()...)
-		}
-		globalUnion = buildSpace(all)
-	}
-	ov4 := spaceIntersect(final, ipset.Space{V4: globalUnion.V4})
-	ov6 := spaceIntersect(final, ipset.Space{V6: globalUnion.V6})
-
-	report := map[string]any{
-		"schema":           1,
-		"candidate_sha256": datSHA,
-		"engine":           engine,
-		"registry_asns":    len(asns),
-		"ris_dir":          risDir,
-		"data_dir":         dataDir,
-		"overlap_ipv4":     spaceSizeString(ov4, 4),
-		"overlap_ipv6":     spaceSizeString(ov6, 6),
-	}
-	if err := writeJSONFile(filepath.Join(outDir, "v41-global-infrastructure-shadow.json"), report); err != nil {
-		return err
-	}
-	var sb strings.Builder
-	sb.WriteString("### Global infrastructure shadow audit (advisory)\n")
-	fmt.Fprintf(&sb, "- Engine: `%s`; registry ASNs: %d\n", engine, len(asns))
-	fmt.Fprintf(&sb, "- Final RU overlap: IPv4=%s, IPv6=%s addresses\n", report["overlap_ipv4"], report["overlap_ipv6"])
-	return appendSummary(summaryPath, sb.String())
-}
-
-func readGlobalASNRegistry(path string) (map[uint32]bool, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	r := csv.NewReader(f)
-	r.Comma = '\t'
-	hdr, err := r.Read()
-	if err != nil {
-		return nil, err
-	}
-	col := 0
-	for i, h := range hdr {
-		if h == "asn" {
-			col = i
-			break
-		}
-	}
-	out := map[uint32]bool{}
-	for {
-		rec, err := r.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil || col >= len(rec) {
-			continue
-		}
-		raw := strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(rec[col])), "AS")
-		if n, err := strconv.ParseUint(raw, 10, 32); err == nil && n > 0 {
-			out[uint32(n)] = true
-		}
-	}
-	return out, nil
 }
 
 // =========================================================================

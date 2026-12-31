@@ -521,8 +521,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 
 	if *emitCompat {
 		datMeta := buildMan.Artifacts["geoip_RU.dat"]
-		coreRaw := ""
-		coreRaw = filepath.Join(effectiveReplayDir, replay.CoreNormalizedRawDir)
+		coreRaw := filepath.Join(effectiveReplayDir, replay.CoreNormalizedRawDir)
 		if err := policy.EmitCompatReports(res, policy.CompatReportOptions{
 			OutDir:        *outDir,
 			InputsDir:     *inputsDir,

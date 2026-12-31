@@ -129,18 +129,11 @@ func TestTraceDeltaOverlaps(t *testing.T) {
 	}
 }
 
-func TestReadGlobalASNRegistryAndWatchlist(t *testing.T) {
+func TestReadWatchlistASNs(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "asns.tsv")
 	if err := os.WriteFile(p, []byte("asn\tname\nAS13335\tCloudflare\n15169\tGoogle\n"), 0o644); err != nil {
 		t.Fatal(err)
-	}
-	m, err := readGlobalASNRegistry(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !m[13335] || !m[15169] || len(m) != 2 {
-		t.Fatalf("unexpected registry: %v", m)
 	}
 	wl, err := readWatchlistASNs(p)
 	if err != nil {

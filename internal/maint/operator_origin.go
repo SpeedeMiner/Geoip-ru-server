@@ -145,11 +145,6 @@ func annotateWeakRIS(entries []operatorEntry, index bgpindex.OperatorOrigins, fi
 	return queue
 }
 
-// RunOperatorOriginAudit reports exact-prefix observations without modifying policy.
-func RunOperatorOriginAudit(registry, archive, risDir, output string) error {
-	return RunOperatorOriginAuditWithOptions(OperatorOriginAuditOptions{Registry: registry, Archive: archive, RISDir: risDir, Output: output})
-}
-
 type OperatorOriginAuditOptions struct {
 	Registry, Archive, RISDir, Output string
 	EnqueueResearchStatePath          string
