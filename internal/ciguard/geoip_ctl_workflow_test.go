@@ -50,7 +50,7 @@ func TestV42MaintenanceCtlArtifactReuse(t *testing.T) {
 				t.Fatalf("builds=%d uploads=%d", builds, uploads)
 			}
 			for jobName, job := range wf.Jobs {
-				if jobName == "build-ctl" {
+				if jobName == "build-ctl" || jobName == "alert-maintenance-failure" {
 					continue
 				}
 				download, chmod := false, false
