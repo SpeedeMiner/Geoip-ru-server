@@ -266,9 +266,8 @@ jobs:
           ris_sha="$(jq -r --arg name "$bundle" '.assets[$name].sha256' "$manifest")"
           run_url="$(jq -r '.workflow_run // ""' "$manifest")"
           attempt="$(jq -r '.run_attempt // ""' "$manifest")"
-          if [[ "$run_url" =~ ^https://github\.com/${GITHUB_REPOSITORY//\//\/}/actions/runs/([1-9][0-9]{0,19})$ && "$attempt" =~ ^[1-9][0-9]*$ ]]; then
-            run_id="${BASH_REMATCH[1]}"
-          else
+          run_id="${run_url##*/}"
+          if [[ ! "$run_id" =~ ^[1-9][0-9]{0,19}$ || ! "$attempt" =~ ^[1-9][0-9]*$ || "$run_url" != "https://github.com/$GITHUB_REPOSITORY/actions/runs/$run_id" ]]; then
             finish ERROR 'Invalid release workflow identity'
             exit 0
           fi

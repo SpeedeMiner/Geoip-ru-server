@@ -108,3 +108,33 @@ func TestQualityAuditPositiveDiscoveryBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestQualityAuditRPKIWorkflowIdentityParsing(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", "v42-quality-audit.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	if strings.ContainsRune(src, '\r') {
+		t.Fatal("workflow must use LF line endings")
+	}
+	wf, err := ParseWorkflow("v42-quality-audit.yml", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run string
+	for _, job := range wf.Jobs {
+		for _, step := range job.Steps {
+			if step.Name == "Audit RPKI validity (advisory)" {
+				run = step.Run
+			}
+		}
+	}
+	if run == "" || !strings.Contains(run, `run_id="${run_url##*/}"`) ||
+		!strings.Contains(run, `! "$run_id" =~ ^[1-9][0-9]{0,19}$`) ||
+		!strings.Contains(run, `! "$attempt" =~ ^[1-9][0-9]*$`) ||
+		!strings.Contains(run, `"$run_url" != "https://github.com/$GITHUB_REPOSITORY/actions/runs/$run_id"`) ||
+		strings.Contains(run, "BASH_REMATCH") {
+		t.Fatal("RPKI workflow identity parsing must validate the extracted run ID and attempt without BASH_REMATCH")
+	}
+}
