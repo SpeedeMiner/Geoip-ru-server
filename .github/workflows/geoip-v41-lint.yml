@@ -36,25 +36,11 @@ jobs:
           done <<< "$changed"
           echo "go_changed=$go_changed" >> "$GITHUB_OUTPUT"
           echo "github_changed=$github_changed" >> "$GITHUB_OUTPUT"
-      - name: Cache Go modules, build outputs, and V41 compilers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Setup Go and build geoip-ctl
+        uses: ./.github/actions/setup-go-and-build-ctl
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-            ${{ runner.temp }}/v41-compiler-cache
-          key: v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
-          restore-keys: |
-            v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-
-
-      - name: Setup Go
-        shell: bash
-        env:
-          V41_COMPILER_CACHE_DIR: ${{ runner.temp }}/v41-compiler-cache
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          build_ctl: 'false'
+          output_path: /tmp/geoip-ctl
 
       - name: Run ShellCheck on active shell scripts
         run: |

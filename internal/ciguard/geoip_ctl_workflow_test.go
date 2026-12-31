@@ -56,7 +56,7 @@ func TestV42MaintenanceCtlArtifactReuse(t *testing.T) {
 			artifact := name + "-geoip-ctl-${{ github.run_id }}-${{ github.run_attempt }}"
 			uploads, builds := 0, 0
 			for _, step := range build.Steps {
-				if strings.Contains(step.Run, "go build -mod=readonly") {
+				if step.Uses == "./.github/actions/setup-go-and-build-ctl" && step.With["build_ctl"] == "true" && step.With["output_path"] == "/tmp/geoip-ctl" {
 					builds++
 				}
 				if strings.HasPrefix(step.Uses, "actions/upload-artifact@") && step.ID == "tool_upload" &&
@@ -73,7 +73,7 @@ func TestV42MaintenanceCtlArtifactReuse(t *testing.T) {
 				}
 				download, chmod := false, false
 				for _, step := range job.Steps {
-					if strings.Contains(step.Run, "go build -mod=readonly") {
+					if strings.Contains(step.Run, "go build -mod=readonly") || step.Uses == "./.github/actions/setup-go-and-build-ctl" {
 						t.Errorf("%s rebuilds geoip-ctl", jobName)
 					}
 					if strings.HasPrefix(step.Uses, "actions/download-artifact@") &&
@@ -175,13 +175,8 @@ func TestRemainingGeoipCtlArtifactReuse(t *testing.T) {
 			}
 			builds, uploads := 0, 0
 			for _, step := range build.Steps {
-				if strings.Contains(step.Run, "go build ") {
-					builds += strings.Count(step.Run, "go build ")
-					for _, required := range []string{"CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=local go build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o /tmp/geoip-ctl ./cmd/geoip-ctl"} {
-						if !strings.Contains(step.Run, required) {
-							t.Errorf("build missing %q", required)
-						}
-					}
+				if step.Uses == "./.github/actions/setup-go-and-build-ctl" && step.With["build_ctl"] == "true" && step.With["output_path"] == "/tmp/geoip-ctl" {
+					builds++
 				}
 				if strings.HasPrefix(step.Uses, "actions/upload-artifact@") && step.ID == "tool_upload" &&
 					step.With["name"] == name+"-geoip-ctl-${{ github.run_id }}-${{ github.run_attempt }}" &&
@@ -200,7 +195,7 @@ func TestRemainingGeoipCtlArtifactReuse(t *testing.T) {
 				testOnly := name == "locked-inputs-cas" && jobName == "regression"
 				download, chmod := false, false
 				for _, step := range job.Steps {
-					if strings.Contains(step.Run, "go build ") {
+					if strings.Contains(step.Run, "go build ") || step.Uses == "./.github/actions/setup-go-and-build-ctl" {
 						t.Errorf("%s rebuilds geoip-ctl", jobName)
 					}
 					if strings.Contains(step.Run, "install_v41_go_sdk") &&
@@ -334,5 +329,17 @@ func TestGeoipCtlArtifactReuse(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "sha256sum -c SHA256SUMS") || !strings.Contains(string(raw), "v41-offline-tools") {
 		t.Fatal("offline replay must retain its verified tool bundle")
+	}
+}
+
+func TestCompositeCtlBuildFlags(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), ".github/actions/setup-go-and-build-ctl/action.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, required := range []string{"CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=local go build", "-mod=readonly", "-trimpath", "-buildvcs=false", "./cmd/geoip-ctl", "if: inputs.build_ctl == 'true'"} {
+		if !strings.Contains(string(raw), required) {
+			t.Errorf("composite build missing %q", required)
+		}
 	}
 }
