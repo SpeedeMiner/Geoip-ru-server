@@ -24,7 +24,7 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|discovery-gaps|direct-provenance|bgp-observations|prefix-candidates|asn-regressions|ground-truth|geosite-compat|rpki-validity> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|discovery-gaps|direct-provenance|bgp-observations|prefix-candidates|asn-regressions|ground-truth|ris-visibility|rpki-validity> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -251,43 +251,6 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		}
 		_, err := audit.RunGroundTruth(opts, stdout)
 		if errors.Is(err, audit.ErrGroundTruthGateFailed) {
-			return exitIntegrity
-		}
-		if err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		return exitOK
-
-	case "geosite-compat":
-		fs := flag.NewFlagSet("audit geosite-compat", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		opts := audit.GeositeCompatOptions{}
-		var hardCIDRs stringSliceFlag
-		fs.StringVar(&opts.AsOf, "as-of", "", "")
-		fs.StringVar(&opts.RollingTag, "rolling-tag", "", "")
-		fs.StringVar(&opts.GeositeTag, "geosite-tag", "", "")
-		fs.StringVar(&opts.Contract, "contract", "", "")
-		fs.StringVar(&opts.Artifacts, "artifacts", "", "")
-		fs.StringVar(&opts.Manifest, "manifest", "", "")
-		fs.StringVar(&opts.GeoIPReadme, "geoip-readme", "", "")
-		fs.StringVar(&opts.GeositeReadme, "geosite-readme", "", "")
-		fs.StringVar(&opts.Panel, "panel", "", "")
-		fs.Var(&hardCIDRs, "hard-cidrs", "")
-		fs.StringVar(&opts.SingBox, "sing-box", "", "")
-		fs.StringVar(&opts.Mihomo, "mihomo", "", "")
-		fs.StringVar(&opts.RUSRSJSON, "ru-srs-json", "", "")
-		fs.StringVar(&opts.PrivateSRSJSON, "private-srs-json", "", "")
-		fs.StringVar(&opts.RUMRSCIDRs, "ru-mrs-cidrs", "", "")
-		fs.StringVar(&opts.JSONOut, "json-out", "", "")
-		fs.StringVar(&opts.MDOut, "md-out", "", "")
-		fs.BoolVar(&opts.FailOnBreaking, "fail-on-breaking", false, "")
-		if err := fs.Parse(rest); err != nil {
-			return exitIOError
-		}
-		opts.HardCIDRs = hardCIDRs
-		_, err := audit.RunGeositeCompat(opts)
-		if errors.Is(err, audit.ErrGeositeUnbound) {
 			return exitIntegrity
 		}
 		if err != nil {
