@@ -433,17 +433,57 @@ func DefaultSnapshotPruneAPI() SnapshotPruneAPI {
 }
 
 func ghDelete(path string, tolerate404 bool) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "gh", "api", "--method", "DELETE", path)
-	out, err := cmd.CombinedOutput()
-	if err == nil {
-		return nil
+	return ghDeleteWithSleep(path, tolerate404, time.Sleep)
+}
+
+var retryDelays = []time.Duration{0, 2 * time.Second, 5 * time.Second, 10 * time.Second}
+
+func transientGitHubError(s string) bool {
+	s = strings.ToLower(s)
+	for _, status := range []string{"500", "502", "503", "504", "429"} {
+		if strings.Contains(s, "http "+status) {
+			return true
+		}
 	}
-	if tolerate404 && strings.Contains(string(out), "HTTP 404") {
-		return ErrSnapshotTagNotFound
+	if strings.Contains(s, "http 403") {
+		return strings.Contains(s, "rate limit") || strings.Contains(s, "secondary rate")
 	}
-	return fmt.Errorf("gh api DELETE failed: %w: %s", err, strings.TrimSpace(string(out)))
+	if regexp.MustCompile(`http 4[0-9][0-9]`).MatchString(s) {
+		return false
+	}
+	for _, message := range []string{"timeout", "timed out", "deadline exceeded", "connection reset", "connection refused", "unexpected eof"} {
+		if strings.Contains(s, message) {
+			return true
+		}
+	}
+	return false
+}
+
+func ghDeleteWithSleep(path string, tolerate404 bool, sleep func(time.Duration)) error {
+	var last error
+	for _, delay := range retryDelays {
+		if delay > 0 {
+			sleep(delay)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		cmd := exec.CommandContext(ctx, "gh", "api", "--method", "DELETE", path)
+		out, err := cmd.CombinedOutput()
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		cancel()
+		if err == nil {
+			return nil
+		}
+		if tolerate404 && strings.Contains(string(out), "HTTP 404") {
+			return ErrSnapshotTagNotFound
+		}
+		last = fmt.Errorf("gh api DELETE failed: %w: %s", err, strings.TrimSpace(string(out)))
+		if !transientGitHubError(last.Error()) {
+			return last
+		}
+	}
+	return last
 }
 
 // DefaultFetch fetches <=16384 bytes via HTTPS with a custom User-Agent.
@@ -757,23 +797,42 @@ func DiscoverPending(repo, sha string, fetch FetchFunc, api APIFunc) (map[string
 }
 
 func releaseAPI(path string, allowMissing bool) (any, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "gh", "api", path)
-	var stdout, stderr strings.Builder
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if allowMissing && strings.Contains(stderr.String(), "(HTTP 404)") {
-			return nil, nil
+	return releaseAPIWithSleep(path, allowMissing, time.Sleep)
+}
+
+func releaseAPIWithSleep(path string, allowMissing bool, sleep func(time.Duration)) (any, error) {
+	var last error
+	for _, delay := range retryDelays {
+		if delay > 0 {
+			sleep(delay)
 		}
-		return nil, fmt.Errorf("release API request failed: %s", path)
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		cmd := exec.CommandContext(ctx, "gh", "api", path)
+		var stdout, stderr strings.Builder
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		cancel()
+		if err != nil {
+			if allowMissing && strings.Contains(stderr.String(), "(HTTP 404)") {
+				return nil, nil
+			}
+			last = fmt.Errorf("release API request failed: %s: %w: %s", path, err, stderr.String())
+			if transientGitHubError(last.Error()) {
+				continue
+			}
+			return nil, last
+		}
+		var out any
+		if err := json.Unmarshal([]byte(stdout.String()), &out); err != nil {
+			return nil, err
+		}
+		return out, nil
 	}
-	var out any
-	if err := json.Unmarshal([]byte(stdout.String()), &out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return nil, last
 }
 
 func releaseView(repo, tag string) (map[string]any, error) {
@@ -899,7 +958,7 @@ func verifyReleaseAsset(repo, tag, path string, asset map[string]any, expected r
 	name := filepath.Base(path)
 	sz, szOK := asset["size"].(float64)
 	state, hasState := asset["state"].(string)
-	if !szOK || int64(sz) != expected.Bytes || (hasState && state != "" && state != "uploaded") {
+	if !szOK || sz != float64(expected.Bytes) || (hasState && state != "" && state != "uploaded") {
 		return fmt.Errorf("release asset size or upload state mismatch: %s", name)
 	}
 	if digest, ok := asset["digest"].(string); ok && digest != "" {
@@ -1003,8 +1062,11 @@ func ReconcileSnapshot(
 		return err
 	}
 	stdDelays := []time.Duration{0, 2 * time.Second, 4 * time.Second, 8 * time.Second, 8 * time.Second, 8 * time.Second}
-	if view == nil {
-		if err := create(); err != nil {
+	for attempt := 0; view == nil && attempt < len(retryDelays); attempt++ {
+		if attempt > 0 {
+			sleep(retryDelays[attempt])
+		}
+		if err := create(); err != nil && !transientGitHubError(err.Error()) {
 			return err
 		}
 		view, err = observeSnapshot(read, readyAny, sleep, stdDelays)
@@ -1030,8 +1092,11 @@ func ReconcileSnapshot(
 			missing = append(missing, p)
 		}
 	}
-	if len(missing) > 0 {
-		if err := upload(missing); err != nil {
+	for attempt := 0; len(missing) > 0 && attempt < len(retryDelays); attempt++ {
+		if attempt > 0 {
+			sleep(retryDelays[attempt])
+		}
+		if err := upload(missing); err != nil && !transientGitHubError(err.Error()) {
 			return err
 		}
 		view, err = observeSnapshot(read, func(v map[string]any) (bool, error) {
@@ -1050,7 +1115,13 @@ func ReconcileSnapshot(
 			return err
 		}
 		if view == nil {
-			return errors.New("snapshot asset write not observed: incomplete inventory")
+			view, err = read()
+			if err != nil {
+				return err
+			}
+			if view == nil {
+				return errors.New("snapshot draft disappeared")
+			}
 		}
 		cur, _, err := checked(view)
 		if err != nil {
@@ -1061,6 +1132,15 @@ func ReconcileSnapshot(
 				return err
 			}
 		}
+		missing = nil
+		for _, p := range paths {
+			if _, ok := cur[filepath.Base(p)]; !ok {
+				missing = append(missing, p)
+			}
+		}
+	}
+	if len(missing) > 0 {
+		return errors.New("snapshot asset write not observed: incomplete inventory")
 	}
 	view, err = observeSnapshot(read, func(v map[string]any) (bool, error) {
 		a, _, err := checked(v)
@@ -1081,8 +1161,11 @@ func ReconcileSnapshot(
 			return err
 		}
 	}
-	if draft {
-		if err := publish(); err != nil {
+	for attempt := 0; draft && attempt < len(retryDelays); attempt++ {
+		if attempt > 0 {
+			sleep(retryDelays[attempt])
+		}
+		if err := publish(); err != nil && !transientGitHubError(err.Error()) {
 			return err
 		}
 		view, err = observeSnapshot(read, func(v map[string]any) (bool, error) {
@@ -1091,6 +1174,9 @@ func ReconcileSnapshot(
 		}, sleep, stdDelays)
 		if err != nil {
 			return err
+		}
+		if view != nil {
+			draft = false
 		}
 	}
 	if view == nil {
@@ -1274,6 +1360,229 @@ func ReconcileSnapshotLive(repo, tag, expectedSHA, manifestPath string, paths []
 		return err
 	}
 	return checkRef()
+}
+
+// RollingFuncs supplies the operations needed for rolling release reconciliation.
+type RollingFuncs struct {
+	Read   func() (map[string]any, error)
+	Create func() error
+	Update func() error
+	Delete func(int64) error
+	Upload func(string) error
+	Verify func(string, map[string]any) error
+}
+
+// ReconcileRolling replaces only assets that differ, one at a time.
+func ReconcileRolling(tag string, paths []string, api RollingFuncs, sleep func(time.Duration)) error {
+	if sleep == nil {
+		sleep = time.Sleep
+	}
+	if tag == "" || len(paths) == 0 || api.Read == nil || api.Create == nil || api.Update == nil || api.Delete == nil || api.Upload == nil || api.Verify == nil {
+		return errors.New("invalid rolling reconciliation options")
+	}
+	seen := map[string]bool{}
+	for _, p := range paths {
+		n := filepath.Base(p)
+		if seen[n] {
+			return errors.New("duplicate rolling asset name")
+		}
+		seen[n] = true
+	}
+	view, err := api.Read()
+	if err != nil {
+		return err
+	}
+	for attempt := 0; view == nil && attempt < len(retryDelays); attempt++ {
+		if attempt > 0 {
+			sleep(retryDelays[attempt])
+		}
+		err = api.Create()
+		if err != nil && !transientGitHubError(err.Error()) {
+			return err
+		}
+		view, err = api.Read()
+		if err != nil {
+			return err
+		}
+	}
+	if view == nil {
+		return errors.New("rolling release creation not observed")
+	}
+	if draft, ok := view["isDraft"].(bool); !ok || draft {
+		return errors.New("rolling release unavailable")
+	}
+	for attempt := range retryDelays {
+		if attempt > 0 {
+			sleep(retryDelays[attempt])
+		}
+		err = api.Update()
+		if err == nil {
+			break
+		}
+		if !transientGitHubError(err.Error()) {
+			return err
+		}
+	}
+	if err != nil {
+		return err
+	}
+	for _, p := range paths {
+		verified := false
+		for attempt := range retryDelays {
+			if attempt > 0 {
+				sleep(retryDelays[attempt])
+			}
+			view, err = api.Read()
+			if err != nil {
+				return err
+			}
+			if view == nil {
+				return errors.New("rolling release disappeared")
+			}
+			assets, err := assetMap(view, tag)
+			if err != nil {
+				return err
+			}
+			asset := assets[filepath.Base(p)]
+			if asset != nil && api.Verify(p, asset) == nil {
+				verified = true
+				break
+			}
+			if asset != nil {
+				id, ok := numericInt64(asset["id"])
+				if !ok {
+					return errors.New("invalid rolling asset id")
+				}
+				delErr := api.Delete(id)
+				if delErr != nil && !errors.Is(delErr, ErrSnapshotTagNotFound) && !transientGitHubError(delErr.Error()) {
+					return delErr
+				}
+				view, err = api.Read()
+				if err != nil {
+					return err
+				}
+				if view == nil {
+					return errors.New("rolling release disappeared")
+				}
+				assets, err = assetMap(view, tag)
+				if err != nil {
+					return err
+				}
+				if current := assets[filepath.Base(p)]; current != nil {
+					currentID, ok := numericInt64(current["id"])
+					if !ok {
+						return errors.New("invalid rolling asset id")
+					}
+					if currentID == id {
+						continue
+					}
+					if api.Verify(p, current) == nil {
+						verified = true
+						break
+					}
+					continue
+				}
+			}
+			upErr := api.Upload(p)
+			if upErr != nil && !transientGitHubError(upErr.Error()) {
+				return upErr
+			}
+			view, err = api.Read()
+			if err != nil {
+				return err
+			}
+			if view == nil {
+				return errors.New("rolling release disappeared")
+			}
+			assets, err = assetMap(view, tag)
+			if err != nil {
+				return err
+			}
+			if a := assets[filepath.Base(p)]; a != nil && api.Verify(p, a) == nil {
+				verified = true
+				break
+			}
+		}
+		if !verified {
+			return fmt.Errorf("rolling asset not verified: %s", filepath.Base(p))
+		}
+	}
+	view, err = api.Read()
+	if err != nil {
+		return err
+	}
+	if view == nil {
+		return errors.New("rolling release disappeared")
+	}
+	assets, err := assetMap(view, tag)
+	if err != nil {
+		return err
+	}
+	for _, p := range paths {
+		a := assets[filepath.Base(p)]
+		if a == nil {
+			return fmt.Errorf("rolling asset missing: %s", filepath.Base(p))
+		}
+		if err := api.Verify(p, a); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ReconcileRollingLive binds rolling reconciliation to GitHub and local assets.
+func ReconcileRollingLive(repo, root, mode, bodyFile, tag, name string) error {
+	if !repoRe.MatchString(repo) || tag == "" || name == "" {
+		return errors.New("invalid rolling release options")
+	}
+	if _, err := os.ReadFile(bodyFile); err != nil {
+		return err
+	}
+	rel, err := RollingPathsForCandidate(root, mode)
+	if err != nil {
+		return err
+	}
+	paths := make([]string, 0, len(rel))
+	local := map[string]replay.ReleaseAsset{}
+	for _, p := range rel {
+		p = filepath.Join(root, p)
+		desc, err := replay.DescribeAsset(p, replay.MaxAssetBytes)
+		if err != nil {
+			return err
+		}
+		paths = append(paths, p)
+		local[p] = desc
+	}
+	command := func(args ...string) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second)
+		defer cancel()
+		args = append(append([]string{"release"}, args...), "--repo", repo)
+		out, err := exec.CommandContext(ctx, "gh", args...).CombinedOutput()
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		if err != nil {
+			return fmt.Errorf("release write failed: %w: %s", err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	return ReconcileRolling(tag, paths, RollingFuncs{
+		Read: func() (map[string]any, error) { return releaseView(repo, tag) },
+		Create: func() error {
+			return command("create", tag, "--latest=false", "--title", name, "--notes-file", bodyFile)
+		},
+		Update: func() error { return command("edit", tag, "--latest=false", "--title", name, "--notes-file", bodyFile) },
+		Delete: func(id int64) error {
+			return ghDelete("repos/"+repo+"/releases/assets/"+strconv.FormatInt(id, 10), true)
+		},
+		Upload: func(p string) error { return command("upload", tag, p, "--clobber") },
+		Verify: func(p string, a map[string]any) error {
+			if a["state"] != "uploaded" || a["digest"] != "sha256:"+local[p].SHA256 {
+				return fmt.Errorf("rolling asset state or digest mismatch: %s", filepath.Base(p))
+			}
+			return verifyReleaseAsset(repo, tag, p, a, local[p])
+		},
+	}, nil)
 }
 
 // VerifyRollingInventory checks every asset in latest-geoip-client-v41 against local files.

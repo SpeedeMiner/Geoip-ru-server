@@ -1605,15 +1605,11 @@ jobs:
 
       - name: Publish GitHub Release
         if: steps.rolling_state.outputs.verified != 'true'
-        # v3.0.3; pin the action implementation to an immutable commit.
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
-        with:
-          tag_name: latest-geoip-client-v41
-          name: "GeoIP DIRECT RU+BY+KZ CLIENT v41"
-          make_latest: false
-          fail_on_unmatched_files: true
-          files: ${{ steps.rolling_inventory.outputs.files }}
-          body_path: docs/V41_ROLLING_RELEASE_NOTES.md
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$GEOIP_CTL" pubgen reconcile-rolling --body-file ../docs/V41_ROLLING_RELEASE_NOTES.md "$GITHUB_REPOSITORY" . "$V42_PIPELINE_MODE"
 
       - name: Verify public rolling files against the release commit
         id: verify_rolling
