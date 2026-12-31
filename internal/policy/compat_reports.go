@@ -676,8 +676,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"shared_infrastructure_prefixes":        fileSHA(opts.OutDir, "geoip_RU_shared_infrastructure_bgp_prefixes.txt"),
 			"regional_origin_prefixes":              fileSHA(opts.OutDir, "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt"),
 			"blocked_exclusions":                    fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt"),
-			"blocked_exact_and_legacy":              fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt"),
-			"blocked_resolver_only":                 fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt"),
 		},
 	}
 	manifest["core_blocks"] = true

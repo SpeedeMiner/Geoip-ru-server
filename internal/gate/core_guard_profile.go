@@ -31,7 +31,6 @@ var coreOverlayKeys = map[string]bool{
 }
 
 var coreOverlayInputs = map[string]bool{
-	"blocked_exact_and_legacy": true, "blocked_resolver_only": true,
 	"corporate_asn_policy": true, "corporate_company_asn_origin_prefixes": true,
 	"corporate_core_prefixes": true, "regional_admission_exclusions": true,
 	"regional_origin_prefixes": true, "regional_rir_inventory": true,

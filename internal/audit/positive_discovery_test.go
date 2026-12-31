@@ -81,7 +81,7 @@ func TestPositiveDiscoveryReleaseBinding(t *testing.T) {
 	dataManifest["schema"] = 2
 	dataManifest["output_sha256"] = dat.SHA256
 	dataManifest["input_sha256"] = map[string]string{
-		"blocked_exact_and_legacy":           hard,
+		"blocked_exclusions":                 hard,
 		"regional_admission_exclusions":      reg,
 		"reviewed_ipv6_admission_exclusions": v6,
 	}

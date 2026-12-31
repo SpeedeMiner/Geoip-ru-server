@@ -112,7 +112,7 @@ func setupQualityAuditFixtures(t *testing.T) (dataDir, releaseDir string) {
 		},
 		"blocked": map[string]any{"ipsum_auto_carved": false, "ipsum_sha256": "legacy"},
 		"input_sha256": map[string]string{
-			"blocked_exact_and_legacy":           sha256HexFile(t, hardPath),
+			"blocked_exclusions":                 sha256HexFile(t, hardPath),
 			"regional_admission_exclusions":      sha256HexFile(t, regPath),
 			"reviewed_ipv6_admission_exclusions": sha256HexFile(t, v6Path),
 			"antifilter_ipsum":                   "legacy",

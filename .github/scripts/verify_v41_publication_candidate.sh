@@ -54,7 +54,7 @@ native_profile "$V41_MANIFEST"
 [[ "$V42_PIPELINE_MODE" == v42 ]]
 upstream_args=(--native-upstream)
 bundle_profile=(--core-block-inputs)
-count_profile=(--core-blocks --subnet "$BLOCKED_SUBNET_INPUT")
+count_profile=(--subnet "$BLOCKED_SUBNET_INPUT")
 if [[ "$stage" == --check-health ]]; then
   "$geoip_ctl" release-manifest verify . --manifest "$RELEASE_MANIFEST"
 elif [[ "$stage" == publish ]]; then

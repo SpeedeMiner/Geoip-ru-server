@@ -93,8 +93,8 @@ func newPrePublishFixture(t *testing.T) *prePublishFixture {
 	confirmed := write("confirmed.tsv", "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n")
 	o := OverlayOptions{
 		NormalizedDir: normalized, GeoIPPath: dat, TelegramFeedPath: tg,
-		BlockedUnionPath: hard, BlockedExactPath: hard, BlockedResolvedPath: hard,
-		CompanyAllPath: core, CompanyCorePath: core, CompanySharedPath: shared,
+		BlockedUnionPath: hard,
+		CompanyAllPath:   core, CompanyCorePath: core, CompanySharedPath: shared,
 		RegionalOriginPrefixesPath: orig, RegionalAdmissionPath: reg,
 		ReviewedIPv6AdmissionPath: v6, ReviewedOperatorPrefixesPath: operators,
 		EffectiveBlockedPath: effective, ManifestPath: manifestPath, QualityPath: quality,
@@ -126,7 +126,7 @@ func newPrePublishFixture(t *testing.T) *prePublishFixture {
 		inputs: map[string]string{
 			"corporate_company_asn_origin_prefixes": core, "corporate_core_prefixes": core,
 			"shared_infrastructure_prefixes": shared, "blocked_exclusions": hard,
-			"blocked_exact_and_legacy": hard, "blocked_resolver_only": hard, "regional_origin_prefixes": orig,
+			"regional_origin_prefixes":      orig,
 			"regional_admission_exclusions": reg, ReviewedIPv6RecordKey: v6,
 			"reviewed_operator_prefixes": operators, "reviewed_corporate_byoip": byoip,
 			"corporate_asn_policy": policy, "routing_fixtures": fixtures,

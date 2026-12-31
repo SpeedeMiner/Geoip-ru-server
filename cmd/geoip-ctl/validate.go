@@ -171,11 +171,8 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 }
 
 func runValidateBlockFeedCounts(args []string, stdout, stderr io.Writer) int {
-	// Parse manually to support multi-value --feeds IP IPRESOLVE SUBNET and --provenance PREV CAND
-	// matching the exact CLI contract of validate_v41_block_feed_counts.py.
+	// Parse manually to support the two-value --provenance option.
 	var prev, cand, reviewed, prevProv, candProv string
-	var feeds [3]string
-	var hasFeeds, coreBlocks bool
 	var subnet string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
@@ -200,8 +197,6 @@ func runValidateBlockFeedCounts(args []string, stdout, stderr io.Writer) int {
 				return exitIOError
 			}
 			reviewed = args[i]
-		case "--core-blocks":
-			coreBlocks = true
 		case "--subnet":
 			i++
 			if i >= len(args) {
@@ -209,14 +204,6 @@ func runValidateBlockFeedCounts(args []string, stdout, stderr io.Writer) int {
 				return exitIOError
 			}
 			subnet = args[i]
-		case "--feeds":
-			if i+3 >= len(args) {
-				fmt.Fprintln(stderr, "ERROR: --feeds requires 3 paths")
-				return exitIOError
-			}
-			feeds = [3]string{args[i+1], args[i+2], args[i+3]}
-			hasFeeds = true
-			i += 3
 		case "--provenance":
 			if i+2 >= len(args) {
 				fmt.Fprintln(stderr, "ERROR: --provenance requires 2 paths")
@@ -229,22 +216,11 @@ func runValidateBlockFeedCounts(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 	}
-	if coreBlocks {
-		if prev == "" || cand == "" || subnet == "" || hasFeeds {
-			fmt.Fprintln(stderr, "ERROR: Core counts require --previous, --candidate, --subnet and no --feeds")
-			return exitIOError
-		}
-		if err := gate.ValidateCoreBlockFeedCounts(prev, cand, subnet, prevProv, candProv, reviewed, stdout); err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		return exitOK
-	}
-	if prev == "" || cand == "" || !hasFeeds || subnet != "" {
-		fmt.Fprintln(stderr, "ERROR: --previous, --candidate, and --feeds are required")
+	if prev == "" || cand == "" || subnet == "" {
+		fmt.Fprintln(stderr, "ERROR: --previous, --candidate, and --subnet are required")
 		return exitIOError
 	}
-	if err := gate.ValidateBlockFeedCounts(prev, cand, feeds, prevProv, candProv, reviewed, stdout); err != nil {
+	if err := gate.ValidateCoreBlockFeedCounts(prev, cand, subnet, prevProv, candProv, reviewed, stdout); err != nil {
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return exitIOError
 	}
@@ -276,8 +252,6 @@ func bindOverlayFlags(fs *flag.FlagSet, opts *gate.OverlayOptions) {
 	fs.StringVar(&opts.GeoIPPath, "geoip", "", "")
 	fs.StringVar(&opts.TelegramFeedPath, "telegram-feed", "", "")
 	fs.StringVar(&opts.BlockedUnionPath, "blocked-union", "", "")
-	fs.StringVar(&opts.BlockedExactPath, "blocked-exact", "", "")
-	fs.StringVar(&opts.BlockedResolvedPath, "blocked-resolved", "", "")
 	fs.StringVar(&opts.CompanyAllPath, "company-all", "", "")
 	fs.StringVar(&opts.CompanyCorePath, "company-core", "", "")
 	fs.StringVar(&opts.CompanySharedPath, "company-shared", "", "")
@@ -307,7 +281,7 @@ func runValidatePrePublish(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&opts.ReferencePath, "reference", "", "reference DAT")
 	fs.StringVar(&opts.ReviewedSHA256, "reviewed-sha256", "", "reviewed candidate SHA-256")
 	// Accept the legacy release-gate flag names for the shared paths.
-	fs.StringVar(&o.BlockedExactPath, "hard", "", "")
+	fs.StringVar(&o.BlockedUnionPath, "hard", "", "")
 	fs.StringVar(&o.CompanyCorePath, "core", "", "")
 	fs.StringVar(&o.CompanySharedPath, "shared", "", "")
 	fs.StringVar(&o.EffectiveBlockedPath, "effective", "", "")
@@ -323,7 +297,7 @@ func runValidatePrePublish(args []string, stdout, stderr io.Writer) int {
 	r.GlobalGuardRoot, r.RISDir, r.Engine = o.GlobalGuardRoot, o.RISDir, o.Engine
 	r.BGPIndexDir, r.NormalizedDir, r.BasePath = o.BGPIndexDir, o.NormalizedDir, o.BasePath
 	r.GeoIPPath, r.ManifestPath, r.QualityPath = o.GeoIPPath, o.ManifestPath, o.QualityPath
-	r.HardPath, r.TelegramFeedPath = o.BlockedExactPath, o.TelegramFeedPath
+	r.HardPath, r.TelegramFeedPath = o.BlockedUnionPath, o.TelegramFeedPath
 	r.RegionalAdmissionPath, r.ReviewedIPv6AdmissionPath = o.RegionalAdmissionPath, o.ReviewedIPv6AdmissionPath
 	r.ReviewedOperatorPrefixesPath, r.TemporaryRetentionPath = o.ReviewedOperatorPrefixesPath, o.TemporaryRetentionPath
 	r.EffectiveBlockedPath, r.CorePath, r.SharedPath = o.EffectiveBlockedPath, o.CompanyCorePath, o.CompanySharedPath

@@ -97,14 +97,6 @@ var (
 		"geoip_RU_rir_registered_prefixes.txt",
 		"geoip_RU_rir_stats.txt",
 	}
-	RollingLegacy = []string{
-		"geoip_RU_v37_additional_provenance.tsv",
-		"kyoresuas-ru-standard-ipv4.txt",
-		"kyoresuas-ru-standard-ipv6.txt",
-		"kyoresuas-services.json",
-		"hxehex-ipwhitelist.txt",
-		"escapingworm-operator-cidr.txt",
-	}
 )
 
 // Generation represents one verified immutable publication generation.
@@ -132,14 +124,9 @@ func ValidRepairNonce(nonce string) bool {
 	return repairNonceRe.MatchString(nonce)
 }
 
-// RollingPaths returns the rolling release asset inventory for mode ("legacy" or "v42").
+// RollingPaths returns the rolling release asset inventory for mode ("v42").
 func RollingPaths(mode string) ([]string, error) {
 	switch mode {
-	case "legacy":
-		out := make([]string, 0, len(RollingCommon)+len(RollingLegacy))
-		out = append(out, RollingCommon...)
-		out = append(out, RollingLegacy...)
-		return out, nil
 	case "v42":
 		out := make([]string, 0, len(RollingCommon)+1)
 		out = append(out, RollingCommon...)

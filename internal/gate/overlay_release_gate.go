@@ -97,8 +97,6 @@ type OverlayOptions struct {
 	GeoIPPath                    string
 	TelegramFeedPath             string
 	BlockedUnionPath             string
-	BlockedExactPath             string
-	BlockedResolvedPath          string
 	CompanyAllPath               string
 	CompanyCorePath              string
 	CompanySharedPath            string
@@ -188,8 +186,7 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 		"corporate_company_asn_origin_prefixes": opts.CompanyAllPath,
 		"corporate_core_prefixes":               opts.CompanyCorePath,
 		"shared_infrastructure_prefixes":        opts.CompanySharedPath,
-		"blocked_exact_and_legacy":              opts.BlockedExactPath,
-		"blocked_resolver_only":                 opts.BlockedResolvedPath,
+		"blocked_exclusions":                    opts.BlockedUnionPath,
 		"regional_origin_prefixes":              opts.RegionalOriginPrefixesPath,
 		"regional_admission_exclusions":         opts.RegionalAdmissionPath,
 		"reviewed_operator_prefixes":            opts.ReviewedOperatorPrefixesPath,
@@ -263,20 +260,6 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 	bUnionList, err := ctx.readCIDRs(opts.BlockedUnionPath, true)
 	if err != nil {
 		return err
-	}
-	bExactList, err := ctx.readCIDRs(opts.BlockedExactPath, true)
-	if err != nil {
-		return err
-	}
-	bResList, err := ctx.readCIDRs(opts.BlockedResolvedPath, true)
-	if err != nil {
-		return err
-	}
-	bUnionSp, _ := ipset.FromPrefixes(bUnionList)
-	bExactSp, _ := ipset.FromPrefixes(bExactList)
-	bResSp, _ := ipset.FromPrefixes(bResList)
-	if !bUnionSp.Equal(bExactSp) || !bUnionSp.Equal(bResSp) {
-		return errors.New("Core approved blocks must use one unified exclusion set")
 	}
 
 	// Safety flags
@@ -386,7 +369,7 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 		"private_cidrs":                  len(priv.ToCIDRs()),
 		"approved_blocked_prefixes":      len(bUnionList),
 		"effective_blocked_prefixes":     len(effList),
-		"exact_hard_prefixes":            len(bExactList),
+		"exact_hard_prefixes":            len(bUnionList),
 		"company_prefixes":               len(compAllList),
 		"core_company_prefixes":          len(compCoreList),
 		"shared_infrastructure_prefixes": len(compSharedList),
@@ -1080,7 +1063,11 @@ func ReadASNResearchMasks(manifestPath, datSHA, hardPath, telegramPath, regional
 	if err := json.Unmarshal(raw, &man); err != nil || man.Schema != 2 || datSHA == "" || man.OutputSHA != datSHA {
 		return zero, zero, errors.New("research data manifest does not bind DAT")
 	}
-	if err := verifyHashMatch(man.InputSHA, "blocked_exact_and_legacy", hardPath); err != nil {
+	key := "blocked_exclusions"
+	if _, ok := man.InputSHA[key]; !ok {
+		key = "blocked_exact_and_legacy"
+	}
+	if err := verifyHashMatch(man.InputSHA, key, hardPath); err != nil {
 		return zero, zero, err
 	}
 	tgSHA, err := replay.SHA256FileHex(telegramPath)

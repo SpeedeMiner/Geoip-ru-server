@@ -592,8 +592,6 @@ jobs:
             --geoip "$V41_OUTPUT_FILE" --reference "$V41_OUTPUT_FILE" \
             --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
             --blocked-union "$BLOCKED_IP_INPUT" \
-            --blocked-exact "$BLOCKED_IP_INPUT" \
-            --blocked-resolved "$BLOCKED_IP_INPUT" \
             --company-all "$COMPANY_ASN_PREFIXES" \
             --company-core "$CORE_COMPANY_PREFIXES" \
             --company-shared "$SHARED_INFRASTRUCTURE_PREFIXES" \

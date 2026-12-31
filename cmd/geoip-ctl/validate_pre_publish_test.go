@@ -24,8 +24,8 @@ func TestValidatePrePublishCLI(t *testing.T) {
 		"--current-subnet-feed", filepath.Join(dir, "subnet"), "--confirmed-ip-records", filepath.Join(dir, "confirmed"),
 		"--company-all", filepath.Join(dir, "all"), "--company-core", filepath.Join(dir, "core"),
 		"--company-shared", filepath.Join(dir, "shared"), "--effective-blocked", filepath.Join(dir, "effective"),
-		"--blocked-union", filepath.Join(dir, "union"), "--blocked-exact", filepath.Join(dir, "hard"),
-		"--blocked-resolved", filepath.Join(dir, "resolved"), "--rir", filepath.Join(dir, "rir"),
+		"--blocked-union", filepath.Join(dir, "hard"),
+		"--rir", filepath.Join(dir, "rir"),
 	}, &stdout, &stderr)
 	if code == exitOK || !strings.Contains(stderr.String(), "pre-publish validation") || stdout.Len() != 0 {
 		t.Fatalf("expected fail-closed CLI, code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
