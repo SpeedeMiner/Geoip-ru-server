@@ -121,9 +121,7 @@ func readHealthGuardASNs(path string) (map[uint32]bool, error) {
 
 func healthSentinelRoles(name string) []string {
 	switch name {
-	case "Telegram", "telegram-official-cidrs.txt", "antifilter-ip.lst", "antifilter-subnet.lst",
-		"geoip_RU_v38_approved_blocked_baseline.txt", "geoip_RU_v38_pinned_antifilter-ip.lst",
-		"geoip_RU_v38_pinned_antifilter-ipresolve.lst", "geoip_RU_v38_pinned_antifilter-subnet.lst":
+	case "Telegram", "telegram-official-cidrs.txt", "antifilter-ip.lst", "antifilter-subnet.lst":
 		return []string{"PROXY"}
 	case "IANA:PRIVATE":
 		return []string{"PRIVATE"}

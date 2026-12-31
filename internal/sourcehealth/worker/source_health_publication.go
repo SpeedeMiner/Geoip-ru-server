@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/big"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -134,7 +132,7 @@ func healthReviewDigest(predecessor, rowsDigest string) string {
 func nonRecoverableHealthReason(reason string) bool {
 	switch reason {
 	case "RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "NEW_OVERBROAD_PREFIX",
-		"PROTECTED_SEGMENT_LOST", "PROTECTED_SENTINEL_LOST", "PINNED_SEGMENT_CHANGED",
+		"PROTECTED_SEGMENT_LOST", "PROTECTED_SENTINEL_LOST",
 		"PROTECTED_SEGMENT_CHANGED", "MANDATORY_HARD_EXCLUSION_VIOLATED", "PROTECTED_COVERAGE_LOST":
 		return true
 	}
@@ -143,7 +141,6 @@ func nonRecoverableHealthReason(reason string) bool {
 
 type healthPublicationRequest struct {
 	Rows         []healthPublicationRow `json:"semantic_sources"`
-	CoreBlocks   bool                   `json:"core_blocks,omitempty"`
 	Predecessor  string                 `json:"predecessor_release_sha"`
 	HealthySHA   string                 `json:"-"`
 	ObservedSHA  string                 `json:"observed_sha256"`
@@ -202,25 +199,19 @@ type healthPublicationReport struct {
 }
 
 func assessHealthPublication(req healthPublicationRequest) (healthPublicationReport, error) {
-	if !healthReleaseRef.MatchString(req.Predecessor) || !healthSnapshotTag.MatchString(req.CandidateTag) || len(req.Rows) == 0 ||
-		(!req.CoreBlocks && (!healthSHA256.MatchString(req.HealthySHA) ||
-			!healthSHA256.MatchString(req.ObservedSHA) || !healthSnapshotTag.MatchString(req.HealthyTag))) {
+	if !healthReleaseRef.MatchString(req.Predecessor) || !healthSnapshotTag.MatchString(req.CandidateTag) || len(req.Rows) == 0 {
 		return healthPublicationReport{}, errors.New("missing source health publication evidence")
 	}
 	report := healthPublicationReport{
 		Contract: "F-043-v2", Profile: "v42", Predecessor: req.Predecessor,
-		Integrity: "PASS", RoutingCritical: "PASS", Advisory: "PASS",
-		Policies: healthPublicationPolicies, Losses: []healthAdvisoryLoss{},
+		Integrity: "PASS", RoutingCritical: "PASS", Advisory: "UNAVAILABLE",
+		Policies: make(map[string]healthSourcePolicy), Losses: []healthAdvisoryLoss{},
+		Baselines: map[string]healthAdvisoryBaseline{},
 	}
-	if req.CoreBlocks {
-		report.Advisory = "UNAVAILABLE"
-		report.Policies = make(map[string]healthSourcePolicy)
-		for name, source := range healthPublicationPolicies {
-			if source.RoutingRole == "ROUTING_CRITICAL" {
-				report.Policies[name] = source
-			}
+	for name, source := range healthPublicationPolicies {
+		if source.RoutingRole == "ROUTING_CRITICAL" {
+			report.Policies[name] = source
 		}
-		report.Baselines = map[string]healthAdvisoryBaseline{}
 	}
 	if !req.IntegrityOK {
 		report.Integrity = "FAIL"
@@ -228,7 +219,6 @@ func assessHealthPublication(req healthPublicationRequest) (healthPublicationRep
 	if req.ReviewedDigest != "" && (os.Getenv("GITHUB_EVENT_NAME") == "pull_request" || !healthSHA256.MatchString(req.ReviewedDigest)) {
 		return healthPublicationReport{}, &healthWorkerError{"REVIEWED_SEMANTIC_DRIFT_MISMATCH", "comparison"}
 	}
-	var worst float64
 	var blocking []healthPublicationRow
 	recoverable := true
 	for _, row := range req.Rows {
@@ -238,24 +228,11 @@ func assessHealthPublication(req healthPublicationRequest) (healthPublicationRep
 		}
 		// Block advisories belong to the separate diagnostic evaluation.
 		// They must not become routing evidence, even if supplied by mistake.
-		if req.CoreBlocks && role == "ADVISORY" {
+		if role == "ADVISORY" {
 			continue
 		}
 		if !row.NeedsReview {
 			continue
-		}
-		if role == "ADVISORY" && string(row.Family) == "4" && slices.Equal(row.Reasons, []string{"EXCESSIVE_LOSS"}) {
-			removed, validRemoved := new(big.Int).SetString(row.Removed, 10)
-			previous, validPrevious := new(big.Int).SetString(row.PreviousAddresses, 10)
-			if !validRemoved || !validPrevious {
-				return healthPublicationReport{}, errors.New("invalid source health loss counts")
-			}
-			if previous.Sign() > 0 && scaledHealthCountAbove(row.Removed, 10, row.PreviousAddresses) {
-				numerator := removed.Mul(removed, big.NewInt(100))
-				percent, _ := new(big.Rat).SetFrac(numerator, previous).Float64()
-				worst = max(worst, percent)
-				continue
-			}
 		}
 		blocking = append(blocking, row)
 		if role == "ROUTING_CRITICAL" {
@@ -297,20 +274,6 @@ func assessHealthPublication(req healthPublicationRequest) (healthPublicationRep
 		return healthPublicationReport{}, &healthWorkerError{"REVIEWED_SEMANTIC_DRIFT_MISMATCH", "comparison"}
 	}
 	report.PublicationAllowed = report.Integrity == "PASS" && (report.RoutingCritical == "PASS" || report.ReviewedRecovery != nil)
-	if req.CoreBlocks {
-		return report, nil
-	}
-	baseline := healthAdvisoryBaseline{req.ObservedSHA, req.HealthySHA, req.HealthyTag}
-	if worst > 0 && report.PublicationAllowed {
-		report.Advisory = "DEGRADED"
-		report.Losses = append(report.Losses, healthAdvisoryLoss{
-			Source: healthHostSource, Class: "ADVISORY", Family: 4, Reason: "EXCESSIVE_LOSS",
-			Percent: json.Number(strconv.FormatFloat(worst, 'f', 6, 64)), Status: "ADVISORY_SEMANTIC_DRIFT",
-		})
-	} else if report.PublicationAllowed {
-		baseline.HealthySHA, baseline.HealthyTag = req.ObservedSHA, req.CandidateTag
-	}
-	report.Baselines = map[string]healthAdvisoryBaseline{healthHostSource: baseline}
 	return report, nil
 }
 
@@ -332,12 +295,7 @@ func runHealthPublicationCLI(args []string) error {
 		Error        *healthWorkerError        `json:"error,omitempty"`
 		ReviewDigest string                    `json:"semantic_review_digest,omitempty"`
 	}
-	var comparison healthBaselineComparison
-	if !req.CoreBlocks {
-		comparison, err = applyHealthBaseline(&req, req.Baseline)
-	} else {
-		comparison = healthBaselineComparison{Recovered: []int{}, Rows: []healthyComparisonRow{}}
-	}
+	comparison := healthBaselineComparison{Recovered: []int{}, Rows: []healthyComparisonRow{}}
 	if err == nil {
 		var report healthPublicationReport
 		report, err = assessHealthPublication(req)

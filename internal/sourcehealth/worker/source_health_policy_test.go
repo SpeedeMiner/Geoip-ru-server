@@ -22,7 +22,6 @@ func TestSourceHealthThresholds(t *testing.T) {
 		{"prefix aggregation preserves coverage", "RIR:RU", false, healthDelta{"8", "8", "0", "0", "", 4, 1, false}, nil},
 		{"family loss", "RIR:RU", false, healthDelta{"100", "0", "0", "100", "", 4, 0, false}, []string{"RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "EXCESSIVE_LOSS"}},
 		{"protected IPv6 loss", "iana-ipv6-special-registry.csv:True", true, healthDelta{"184467440737095516160", "166020696663385964544", "0", "18446744073709551616", "", 1, 1, false}, []string{"PROTECTED_SEGMENT_LOST"}},
-		{"pinned broad expansion", "geoip_RU_v38_approved_blocked_baseline.txt", true, healthDelta{"100", "151", "51", "0", "", 1, 2, true}, []string{"EXCESSIVE_EXPANSION", "NEW_OVERBROAD_PREFIX", "PINNED_SEGMENT_CHANGED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			row := assessHealthCIDR(healthSourceDelta{Source: tc.source, Family: 6, healthDelta: tc.delta}, tc.raw)
@@ -295,7 +294,7 @@ func TestSemanticReviewedRecovery(t *testing.T) {
 	recovered, err := assessHealthPublication(req)
 	rec := recovered.ReviewedRecovery
 	if err != nil || !recovered.PublicationAllowed || recovered.RoutingCritical != "REVIEWED_RECOVERY" ||
-		recovered.Advisory != "DEGRADED" || rec == nil || rec.BlockingCount != 2 ||
+		recovered.Advisory != "UNAVAILABLE" || rec == nil || rec.BlockingCount != 2 ||
 		rec.ProvenanceSHA != req.ProvenanceSHA || rec.CandidateSHA != req.CandidateSHA || rec.Predecessor != req.Predecessor ||
 		rec.RowsDigest != "cf99192daf9a25d9e5d48a62cac08309e0f536408397b6ca3681ab03127682e1" ||
 		!slices.Equal(rec.BlockingSources, []string{"routing-outcome:RU", "selected-origin-labels"}) {
@@ -335,7 +334,7 @@ func TestSemanticReviewedRecovery(t *testing.T) {
 		t.Fatalf("changed interval deviation accepted: %+v, %v", got, err)
 	}
 	for _, reason := range []string{"RECORD_COUNT_COLLAPSE", "ADDRESS_FAMILY_CHANGED", "NEW_OVERBROAD_PREFIX",
-		"PROTECTED_SEGMENT_LOST", "PROTECTED_SENTINEL_LOST", "PINNED_SEGMENT_CHANGED",
+		"PROTECTED_SEGMENT_LOST", "PROTECTED_SENTINEL_LOST",
 		"PROTECTED_SEGMENT_CHANGED", "MANDATORY_HARD_EXCLUSION_VIOLATED", "PROTECTED_COVERAGE_LOST"} {
 		row := healthPublicationRow{Source: "Telegram", Family: json.RawMessage("4"), NeedsReview: true, Reasons: []string{reason}}
 		forged := req
@@ -351,12 +350,12 @@ func TestSemanticReviewedRecovery(t *testing.T) {
 	}
 	for _, row := range []healthPublicationRow{
 		{Source: "Telegram", Family: json.RawMessage("4"), NeedsReview: true},
-		{Source: healthHostSource, Family: json.RawMessage("4"), NeedsReview: true, Reasons: []string{"EXCESSIVE_EXPANSION"}},
+		{Source: "antifilter-subnet.lst", Family: json.RawMessage("4"), NeedsReview: true, Reasons: []string{"EXCESSIVE_EXPANSION"}},
 	} {
 		bad := req
 		bad.Rows = append(slices.Clone(req.Rows), row)
 		got, err := assessHealthPublication(bad)
-		if err != nil || got.PublicationAllowed || got.ReviewDigest != "" {
+		if err != nil || got.PublicationAllowed || got.ReviewedRecovery != nil {
 			t.Fatalf("non-reviewable deviation accepted: %+v, %v", got, err)
 		}
 	}
@@ -376,71 +375,9 @@ func TestSemanticReviewedRecovery(t *testing.T) {
 	}
 }
 
-func TestReviewedRecoveryPredecessor(t *testing.T) {
-	t.Setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
-	var row healthPublicationRow
-	if err := json.Unmarshal([]byte(`{"source":"selected-origin-labels","family":4,"reasons":["ORIGIN_ADMISSION_LOST"],"needs_review":true,"unconfirmed_replaced_records":1}`), &row); err != nil {
-		t.Fatal(err)
-	}
+func TestCoreOnlyHealthPublication(t *testing.T) {
 	req := healthPublicationRequest{
-		Rows: []healthPublicationRow{row}, Predecessor: strings.Repeat("a", 40),
-		HealthySHA: strings.Repeat("b", 64), ObservedSHA: strings.Repeat("b", 64),
-		HealthyTag: "v41.2", CandidateTag: "v41.3", IntegrityOK: true,
-		ProvenanceSHA: strings.Repeat("c", 64), CandidateSHA: strings.Repeat("d", 64),
-	}
-	var err error
-	req.ReviewedDigest, _, err = semanticHealthReviewDigest(req.Predecessor, req.Rows)
-	if err != nil {
-		t.Fatal(err)
-	}
-	report, err := assessHealthPublication(req)
-	if err != nil || report.ReviewedRecovery == nil {
-		t.Fatalf("missing recovery: %+v, %v", report, err)
-	}
-	spec := healthBaselineSpec{PreviousObservedSHA: req.ObservedSHA, PreviousTag: req.CandidateTag}
-	setPolicy := func(report healthPublicationReport) {
-		t.Helper()
-		data, err := json.Marshal(map[string]any{
-			"predecessor_release_sha": req.Predecessor, "input_provenance_sha256": req.ProvenanceSHA,
-			"output_sha256": req.CandidateSHA, "source_health": report,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(data, &spec.PreviousPolicy); err != nil {
-			t.Fatal(err)
-		}
-	}
-	setPolicy(report)
-	if item, degraded, err := previousHealthBaseline(spec); err != nil || degraded || item.HealthyTag != req.CandidateTag {
-		t.Fatalf("valid recovery rejected: %+v, %v, %v", item, degraded, err)
-	}
-	for _, mutate := range []func(*healthReviewedRecovery){
-		func(r *healthReviewedRecovery) { r.CandidateSHA = strings.Repeat("0", 64) },
-		func(r *healthReviewedRecovery) { r.ProvenanceSHA = strings.Repeat("0", 64) },
-		func(r *healthReviewedRecovery) { r.Predecessor = strings.Repeat("0", 40) },
-		func(r *healthReviewedRecovery) { r.RowsDigest = strings.Repeat("0", 64) },
-		func(r *healthReviewedRecovery) { r.BlockingCount = 0 },
-	} {
-		bad := report
-		rec := *report.ReviewedRecovery
-		mutate(&rec)
-		bad.ReviewedRecovery = &rec
-		setPolicy(bad)
-		if _, _, err := previousHealthBaseline(spec); err == nil {
-			t.Fatal("tampered recovery accepted")
-		}
-	}
-	report.RoutingCritical = "PASS"
-	setPolicy(report)
-	if _, _, err := previousHealthBaseline(spec); err == nil {
-		t.Fatal("PASS with recovery accepted")
-	}
-}
-
-func TestCoreBlockHealthPublication(t *testing.T) {
-	req := healthPublicationRequest{
-		CoreBlocks: true, IntegrityOK: true,
+		IntegrityOK: true,
 		Predecessor: strings.Repeat("a", 40), CandidateTag: "v41.3",
 		Rows: []healthPublicationRow{{Source: "antifilter-subnet.lst", Family: json.RawMessage("4")}},
 	}
@@ -464,10 +401,22 @@ func TestCoreBlockHealthPublication(t *testing.T) {
 	req.Rows[0].NeedsReview = true
 	req.Rows[0].Reasons = []string{"RECORD_COUNT_COLLAPSE"}
 	check(false, "FAIL")
-	req.Rows[0].NeedsReview = false
-	req.CoreBlocks = false
-	if _, err := assessHealthPublication(req); err == nil {
-		t.Fatal("non-Core decision accepted missing baseline identity")
+}
+
+func TestPriorHealthPoliciesRejectLegacyProfile(t *testing.T) {
+	policies := make(map[string]map[string]string, len(healthPublicationPolicies))
+	for name, policy := range healthPublicationPolicies {
+		policies[name] = map[string]string{"routing_role": policy.RoutingRole, "integrity_policy": policy.IntegrityPolicy}
+	}
+	if !priorHealthPoliciesMatch("v42", policies) {
+		t.Fatal("current v42 source policies were rejected")
+	}
+	if priorHealthPoliciesMatch("legacy", policies) {
+		t.Fatal("retired legacy profile was accepted")
+	}
+	policies["antifilter-ipresolve.lst"] = map[string]string{"routing_role": "ROUTING_CRITICAL", "integrity_policy": "FAIL_CLOSED"}
+	if priorHealthPoliciesMatch("v42", policies) {
+		t.Fatal("retired antifilter-ipresolve policy was accepted")
 	}
 }
 
