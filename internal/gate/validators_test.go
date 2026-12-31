@@ -361,7 +361,7 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 		VerifiedServiceOverlayPath:   ovPath,
 		DataDir:                      dataDir,
 	}
-	err := ValidateReleaseGate(opts, nil)
+	err = ValidateReleaseGate(opts, nil)
 	if err == nil || !strings.Contains(err.Error(), "unprotected hard-block leak") {
 		t.Fatalf("expected unprotected hard-block leak error, got: %v", err)
 	}
