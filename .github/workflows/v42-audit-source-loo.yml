@@ -52,32 +52,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Cache Go modules and build outputs
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Setup Go and build geoip-ctl
+        uses: ./.github/actions/setup-go-and-build-ctl
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-            ${{ runner.temp }}/v41-compiler-cache
-          key: v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
-          restore-keys: |
-            v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-
-      - name: Install pinned Go SDK
-        shell: bash
-        env:
-          V41_COMPILER_CACHE_DIR: ${{ runner.temp }}/v41-compiler-cache
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+          build_ctl: 'true'
+          output_path: ${{ runner.temp }}/loo-tools/geoip-ctl
+
       - name: Build current Go CLI and install pinned client compilers
         shell: bash
         run: |
           set -euo pipefail
           tools="$RUNNER_TEMP/loo-tools"
-          mkdir "$tools"
+          mkdir -p "$tools"
           GOTOOLCHAIN=local go mod verify
-          GOTOOLCHAIN=local go build -mod=readonly -buildvcs=false -o "$tools/geoip-ctl" ./cmd/geoip-ctl
           source .github/scripts/install_v41_rule_compilers.sh
           install_v41_sing_box "$tools"
           install_v41_mihomo "$tools"

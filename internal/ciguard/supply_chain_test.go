@@ -163,6 +163,9 @@ func validateWorkflowWithPins(name, src string, seen map[string]actionPin) error
 
 	for _, ref := range wf.UsesRefs {
 		if strings.HasPrefix(ref.Value, "./") {
+			if !regexp.MustCompile(`^\./\.github/actions/[a-zA-Z0-9_-]+$`).MatchString(ref.Value) {
+				return fmt.Errorf("%s:%d: invalid local action %s", name, ref.Line, ref.Value)
+			}
 			continue
 		}
 		idx := strings.LastIndexByte(ref.Value, '@')
@@ -222,6 +225,30 @@ func TestAllWorkflowsSupplyChain(t *testing.T) {
 		}
 		if err := validateWorkflowWithPins(filepath.Base(p), string(raw), seen); err != nil {
 			t.Errorf("%v", err)
+		}
+	}
+	paths, err = filepath.Glob(filepath.Join(root, ".github", "actions", "*", "action.yml"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no local action files found: %v", err)
+	}
+	for _, p := range paths {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Reuse workflow validation, including shell checks and the shared pin registry.
+		parts := strings.SplitN(string(raw), "  steps:\n", 2)
+		if len(parts) != 2 || !strings.Contains(parts[0], "  using: composite\n") {
+			t.Errorf("%s: expected composite action steps", p)
+			continue
+		}
+		var body strings.Builder
+		body.WriteString("permissions: {}\njobs:\n  action:\n    permissions: {}\n    steps:\n")
+		for _, line := range strings.Split(parts[1], "\n") {
+			body.WriteString("  " + line + "\n")
+		}
+		if err := validateWorkflowWithPins(p, body.String(), seen); err != nil {
+			t.Error(err)
 		}
 	}
 }

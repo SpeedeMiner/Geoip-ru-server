@@ -1,0 +1,48 @@
+name: Setup Go and build geoip-ctl
+description: Install the pinned Go SDK, cache Go artifacts, and optionally build geoip-ctl
+inputs:
+  cache_prefix:
+    description: Cache key prefix
+    required: false
+    default: v42-geoip-ctl-go
+  build_ctl:
+    description: Build geoip-ctl
+    required: false
+    default: 'true'
+  output_path:
+    description: Output path for geoip-ctl
+    required: false
+    default: /tmp/geoip-ctl
+runs:
+  using: composite
+  steps:
+    - name: Cache Go SDK and build artifacts
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ runner.temp }}/v42-go
+          ~/go/pkg/mod
+          ~/.cache/go-build
+          ${{ runner.temp }}/v41-compiler-cache
+        key: ${{ inputs.cache_prefix }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ inputs.build_ctl == 'true' && hashFiles('internal/**/*.go', 'cmd/**/*.go') || 'sdk-only' }}
+        restore-keys: |
+          ${{ inputs.cache_prefix }}-${{ runner.os }}-${{ runner.arch }}-
+    - name: Install pinned Go SDK
+      shell: bash
+      env:
+        V41_COMPILER_CACHE_DIR: ${{ runner.temp }}/v41-compiler-cache
+      run: |
+        set -euo pipefail
+        source .github/scripts/install_v41_rule_compilers.sh
+        install_v41_go_sdk "$RUNNER_TEMP/v42-go"
+    - name: Build geoip-ctl
+      if: inputs.build_ctl == 'true'
+      shell: bash
+      env:
+        OUTPUT_PATH: ${{ inputs.output_path }}
+      run: |
+        set -euo pipefail
+        out="$OUTPUT_PATH"
+        mkdir -p "$(dirname "$out")"
+        GOTOOLCHAIN=local go mod verify
+        CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=local go build -mod=readonly -trimpath -buildvcs=false -o "$out" ./cmd/geoip-ctl

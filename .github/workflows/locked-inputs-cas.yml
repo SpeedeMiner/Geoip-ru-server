@@ -40,25 +40,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Cache Go modules and build outputs
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-            ${{ runner.temp }}/v41-compiler-cache
-          key: v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
-          restore-keys: |
-            v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-
       - name: Setup Go and build geoip-ctl
-        shell: bash
-        env:
-          V41_COMPILER_CACHE_DIR: ${{ runner.temp }}/v41-compiler-cache
-        run: |
-          set -euo pipefail
-          source .github/scripts/install_v41_rule_compilers.sh
-          install_v41_go_sdk "$RUNNER_TEMP/v42-go"
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=local go build -mod=readonly -trimpath -buildvcs=false -o /tmp/geoip-ctl ./cmd/geoip-ctl
+        uses: ./.github/actions/setup-go-and-build-ctl
+        with:
+          build_ctl: 'true'
+          output_path: /tmp/geoip-ctl
+
       - name: Upload geoip-ctl
         id: tool_upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
