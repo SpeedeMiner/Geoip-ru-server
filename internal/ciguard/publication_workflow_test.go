@@ -90,7 +90,7 @@ func TestPublishStepOrderingAndAggregateGates(t *testing.T) {
 		"publish_v41_git_refs.sh",
 		"publish_v41_snapshot_release.sh",
 		"promote_v41_release.sh",
-		"tag_name: latest-geoip-client-v41",
+		"pubgen reconcile-rolling --body-file",
 	}
 	prev := -1
 	for i, name := range names {

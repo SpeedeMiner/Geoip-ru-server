@@ -14,11 +14,30 @@ import (
 
 func runPubgen(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl pubgen <verify-repair|candidate-tag|discover-pending|reconcile-snapshot|verify-rolling-inventory|rolling-paths|prune-snapshots|prune-rolling-assets> [args]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl pubgen <verify-repair|candidate-tag|discover-pending|reconcile-snapshot|reconcile-rolling|verify-rolling-inventory|rolling-paths|prune-snapshots|prune-rolling-assets> [args]")
 		return exitIOError
 	}
 	action, rest := args[0], args[1:]
 	switch action {
+	case "reconcile-rolling":
+		fs := flag.NewFlagSet("pubgen reconcile-rolling", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		body := fs.String("body-file", "docs/V41_ROLLING_RELEASE_NOTES.md", "release notes file")
+		tag := fs.String("tag", "latest-geoip-client-v41", "rolling release tag")
+		name := fs.String("name", "GeoIP DIRECT RU+BY+KZ CLIENT v41", "rolling release title")
+		if err := fs.Parse(rest); err != nil {
+			return exitIOError
+		}
+		if fs.NArg() != 3 {
+			fmt.Fprintln(stderr, "usage: geoip-ctl pubgen reconcile-rolling [--body-file path] [--tag tag] [--name name] <repo> <candidate-root> <mode>")
+			return exitIOError
+		}
+		if err := pubgen.ReconcileRollingLive(fs.Arg(0), fs.Arg(1), fs.Arg(2), *body, *tag, *name); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
 	case "prune-rolling-assets":
 		fs := flag.NewFlagSet("pubgen prune-rolling-assets", flag.ContinueOnError)
 		fs.SetOutput(stderr)

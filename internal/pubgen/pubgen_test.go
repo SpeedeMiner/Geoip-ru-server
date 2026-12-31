@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -232,6 +233,112 @@ func TestSelectRepairRunAndVerifyCurrentRepair(t *testing.T) {
 	gen, gotRaw, err := VerifyCurrentRepair("example/geoip", identity, fetch, api)
 	if err != nil || gen.Token() != identity || string(gotRaw) != string(raw) {
 		t.Fatalf("VerifyCurrentRepair: gen=%+v err=%v", gen, err)
+	}
+}
+
+func TestTransientGitHubError(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want bool
+	}{
+		{"HTTP 500", true}, {"HTTP 502", true}, {"HTTP 503", true}, {"HTTP 504", true}, {"HTTP 429", true},
+		{"HTTP 403 secondary rate limit", true}, {"connection reset", true}, {"HTTP 404", false}, {"HTTP 422", false}, {"HTTP 403 forbidden", false},
+	} {
+		if got := transientGitHubError(tc.text); got != tc.want {
+			t.Errorf("%q: got %v", tc.text, got)
+		}
+	}
+}
+
+func TestReconcileSnapshotRetries(t *testing.T) {
+	created, published := false, false
+	creates, uploads, publishes := 0, 0, 0
+	assets := map[string]bool{}
+	read := func() (map[string]any, error) {
+		if !created {
+			return nil, nil
+		}
+		var list []any
+		for n := range assets {
+			list = append(list, map[string]any{"name": n, "state": "uploaded"})
+		}
+		return map[string]any{"tagName": "v41.1", "isDraft": !published, "isPrerelease": false, "assets": list}, nil
+	}
+	err := ReconcileSnapshot("v41.1", []string{"a", "b"}, read,
+		func() error { creates++; created = creates == 2; return nil },
+		func(p []string) error {
+			uploads++
+			if uploads == 1 {
+				assets[p[0]] = true
+			} else {
+				if len(p) != 1 || p[0] != "b" {
+					t.Fatalf("unexpected retry: %v", p)
+				}
+				assets[p[0]] = true
+			}
+			return nil
+		},
+		func() error { publishes++; published = publishes == 2; return nil },
+		func(_ string, _ map[string]any) error { return nil }, func(time.Duration) {})
+	if err != nil || creates != 2 || uploads != 2 || publishes != 2 {
+		t.Fatalf("err=%v creates=%d uploads=%d publishes=%d", err, creates, uploads, publishes)
+	}
+}
+
+func TestReconcileRollingRetriesAndSkips(t *testing.T) {
+	assets := map[string]map[string]any{"a": {"name": "a", "id": float64(1), "good": true}, "b": {"name": "b", "id": float64(2)}}
+	deletes, uploads := 0, 0
+	read := func() (map[string]any, error) {
+		list := []any{}
+		for _, a := range assets {
+			list = append(list, a)
+		}
+		return map[string]any{"tagName": "rolling", "isDraft": false, "isPrerelease": false, "assets": list}, nil
+	}
+	api := RollingFuncs{Read: read, Create: func() error { return nil }, Update: func() error { return nil },
+		Delete: func(id int64) error {
+			if id != 2 {
+				t.Fatalf("unexpected deletion %d", id)
+			}
+			deletes++
+			delete(assets, "b")
+			return errors.New("HTTP 500")
+		},
+		Upload: func(p string) error {
+			uploads++
+			if uploads == 1 {
+				return errors.New("HTTP 500")
+			}
+			assets[p] = map[string]any{"name": p, "id": float64(3), "good": true}
+			return nil
+		},
+		Verify: func(_ string, a map[string]any) error {
+			if a["good"] != true {
+				return errors.New("mismatch")
+			}
+			return nil
+		},
+	}
+	if err := ReconcileRolling("rolling", []string{"a", "b"}, api, func(time.Duration) {}); err != nil || deletes != 1 || uploads != 2 {
+		t.Fatalf("err=%v deletes=%d uploads=%d", err, deletes, uploads)
+	}
+}
+
+func TestReconciliationExhaustsRetries(t *testing.T) {
+	sleep := func(time.Duration) {}
+	creates := 0
+	err := ReconcileSnapshot("v41.1", []string{"a"}, func() (map[string]any, error) { return nil, nil },
+		func() error { creates++; return nil }, func([]string) error { return nil }, func() error { return nil }, func(string, map[string]any) error { return nil }, sleep)
+	if err == nil || creates != 4 {
+		t.Fatalf("snapshot err=%v creates=%d", err, creates)
+	}
+	uploads := 0
+	read := func() (map[string]any, error) {
+		return map[string]any{"tagName": "rolling", "isDraft": false, "isPrerelease": false, "assets": []any{}}, nil
+	}
+	api := RollingFuncs{Read: read, Create: func() error { return nil }, Update: func() error { return nil }, Delete: func(int64) error { return nil }, Upload: func(string) error { uploads++; return nil }, Verify: func(string, map[string]any) error { return nil }}
+	if err := ReconcileRolling("rolling", []string{"a"}, api, sleep); err == nil || uploads != 4 {
+		t.Fatalf("rolling err=%v uploads=%d", err, uploads)
 	}
 }
 
