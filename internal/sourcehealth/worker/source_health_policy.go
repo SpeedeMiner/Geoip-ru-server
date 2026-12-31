@@ -53,8 +53,14 @@ type healthRecordRow struct {
 
 func scaledHealthCountAbove(value string, factor int64, baseline string) bool {
 	// Counts come from intervalSet.size and can exceed uint64 for IPv6.
-	n, _ := new(big.Int).SetString(value, 10)
-	limit, _ := new(big.Int).SetString(baseline, 10)
+	n, ok := new(big.Int).SetString(value, 10)
+	if !ok {
+		return false
+	}
+	limit, ok := new(big.Int).SetString(baseline, 10)
+	if !ok {
+		return false
+	}
 	return n.Mul(n, big.NewInt(factor)).Cmp(limit) > 0
 }
 

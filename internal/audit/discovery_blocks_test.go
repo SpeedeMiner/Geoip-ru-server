@@ -45,7 +45,7 @@ func TestCoreDiscoveryWithoutLegacyBlocks(t *testing.T) {
 	if err != nil || space.V4.Count() != "1" {
 		t.Fatalf("reviewed fallback: %v %v", space.V4.Count(), err)
 	}
-	write("antifilter-subnet.lst", "9.9.9.0/24\n11.0.0.0/8\n")
+	write("antifilter-subnet.lst", "9.9.9.0/24\n11.0.0.0/8\n2001:db8:1::/112\n2001:db8:2::/64\n")
 	space, err = discoveryinput.ReadDiscoveryBlockFeed(dir, dir, legacy)
 	if err != nil || space.V4.Count() != "257" {
 		t.Fatalf("subnet fallback: %v %v", space.V4.Count(), err)
@@ -53,6 +53,9 @@ func TestCoreDiscoveryWithoutLegacyBlocks(t *testing.T) {
 	hard, _, err := discoveryinput.ReadDiscoveryMasks(dir, dir, dat)
 	if err != nil || hard.IsEmpty() {
 		t.Fatalf("Core masks: %v", err)
+	}
+	if !hard.V4.ContainsAddr(netip.MustParseAddr("9.9.9.1")) || hard.V4.ContainsAddr(netip.MustParseAddr("11.0.0.1")) || !hard.V6.ContainsAddr(netip.MustParseAddr("2001:db8:1::1")) || hard.V6.ContainsAddr(netip.MustParseAddr("2001:db8:2::1")) {
+		t.Fatal("Core masks do not respect subnet bounds")
 	}
 	if _, _, err := discoveryinput.ReadDiscoveryMasks(dir, dir, strings.Repeat("b", 64)); err == nil {
 		t.Fatal("accepted wrong DAT")

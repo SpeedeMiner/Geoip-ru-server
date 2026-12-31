@@ -116,6 +116,15 @@ func ReadDiscoveryMasks(releaseDir, dataDir, datSHA string) (ipset.Space, ipset.
 	for p := range reviewed {
 		telegram = append(telegram, p)
 	}
+	subnets, err := ReadSubnetFeed(releaseDir)
+	if err != nil && !os.IsNotExist(err) {
+		return zero, zero, err
+	}
+	for _, p := range subnets {
+		if (p.Addr().Is4() && p.Bits() >= 16) || (p.Addr().Is6() && p.Bits() >= 112) {
+			telegram = append(telegram, p)
+		}
+	}
 	reg, regRows, err := readDiscoveryAdmission(regPath)
 	if err != nil {
 		return zero, zero, err
