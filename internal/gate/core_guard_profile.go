@@ -15,8 +15,8 @@ const corePipelineContract = "v42-core-v2"
 var coreOverlayKeys = map[string]bool{
 	"base_v37_address_space": true, "block_diagnostic_state": true, "blocked": true, "core_blocks": true,
 	"corporate_company_asn_prefixes": true, "corporate_core_prefixes": true,
-	"corporate_priority_conflicts": true, "diagnostic_sources": true,
-	"final_v41_address_space": true, "generated_at": true,
+	"corporate_priority_conflicts": true,
+	"final_v41_address_space":      true, "generated_at": true,
 	"global_infrastructure_guard": true, "input_provenance_sha256": true,
 	"input_sha256": true, "normalized_manifest_sha256": true,
 	"output_bytes": true, "output_sha256": true, "pipeline_contract": true,

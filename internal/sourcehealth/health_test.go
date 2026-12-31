@@ -321,6 +321,67 @@ func TestVerifyPreviousReleaseDAT(t *testing.T) {
 	}
 }
 
+func TestPreviousLegacyManifestLoadsBesideCleanCandidate(t *testing.T) {
+	dir := t.TempDir()
+	previousManifest := filepath.Join(dir, "previous.json")
+	candidateManifest := filepath.Join(dir, "candidate.json")
+	previousProvenance := filepath.Join(dir, "previous.tsv")
+	candidateProvenance := filepath.Join(dir, "candidate.tsv")
+	previousDAT := filepath.Join(dir, "previous.dat")
+	release := filepath.Join(dir, "release.json")
+	for path, data := range map[string][]byte{
+		previousProvenance:  []byte("legacy previous provenance\n"),
+		candidateProvenance: []byte("candidate provenance\n"),
+		previousDAT:         []byte("previous DAT"),
+	} {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	previousBytes := []byte(fmt.Sprintf(`{"output_sha256":%q,"input_provenance_sha256":%q,"source_profile":"v42-authoritative-core","core_blocks":true,"pipeline_contract":"v42-core-v2","reduced":true,"pre_overlay_sha256":%q,"normalized_manifest_sha256":%q,"input_sha256":{},"diagnostic_sources":{"hxehex-mobile-hosts":{"status":"RETIRED"}},"safety":{"legacy_v38_reclassification_preserves_approved_union":false,"ipsum_24_auto_carved":false},"blocked":{"ipsum_auto_carved":false,"ipsum_sha256":"legacy"}}`, strings.Repeat("a", 64), testManifestFileSHA(t, previousProvenance), strings.Repeat("b", 64), strings.Repeat("c", 64)))
+	candidateBytes := []byte(fmt.Sprintf(`{"output_sha256":%q,"input_provenance_sha256":%q,"source_profile":"v42-authoritative-core","core_blocks":true,"pipeline_contract":"v42-core-v2","reduced":true,"pre_overlay_sha256":%q,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("d", 64), testManifestFileSHA(t, candidateProvenance), strings.Repeat("e", 64), strings.Repeat("f", 64)))
+	if err := os.WriteFile(previousManifest, previousBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(candidateManifest, candidateBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prev, prevDoc, err := loadPolicy(previousManifest, previousProvenance)
+	if err != nil {
+		t.Fatalf("legacy previous policy rejected: %v", err)
+	}
+	candidate, _, err := loadPolicy(candidateManifest, candidateProvenance)
+	if err != nil {
+		t.Fatalf("clean candidate rejected: %v", err)
+	}
+	if !prev.CoreBlocks || prev.Pipeline != candidate.Pipeline || prev.OutputSHA != strings.Repeat("a", 64) {
+		t.Fatalf("previous policy fields were not retained: %+v", prev)
+	}
+	if prevDoc["diagnostic_sources"] == nil || prevDoc["safety"] == nil || prevDoc["blocked"] == nil {
+		t.Fatal("legacy previous manifest fields were not retained in comparison document")
+	}
+	if candidate.OutputSHA == prev.OutputSHA {
+		t.Fatal("test candidate should represent a new release")
+	}
+	releaseBytes := []byte(fmt.Sprintf(`{"assets":{"geoip_RU_v41_manifest.json":{"bytes":%d,"sha256":"%x"},"geoip_RU.dat":{"bytes":%d,"sha256":"%x"}}}`, len(previousBytes), sha256.Sum256(previousBytes), len([]byte("previous DAT")), sha256.Sum256([]byte("previous DAT"))))
+	if err := os.WriteFile(release, releaseBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyPreviousRelease(previousManifest, release, previousDAT); err != nil {
+		t.Fatalf("legacy previous release binding rejected: %v", err)
+	}
+}
+
+func testManifestFileSHA(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	return fmt.Sprintf("%x", sum)
+}
+
 func TestReviewedRecoveryPublicationBinding(t *testing.T) {
 	ref := strings.Repeat("a", 40)
 	recovery := map[string]any{

@@ -112,7 +112,6 @@ func newPrePublishFixture(t *testing.T) *prePublishFixture {
 	for key, value := range requiredSafetyFlags {
 		safety[key] = value
 	}
-	safety["legacy_v38_reclassification_preserves_approved_union"] = false
 	f := &prePublishFixture{
 		opts:  PrePublishOptions{Overlay: o, ReleaseGate: r, ReferencePath: dat},
 		write: write,
@@ -120,7 +119,7 @@ func newPrePublishFixture(t *testing.T) *prePublishFixture {
 			"schema": 2, "source_profile": "v42-authoritative-core", "pipeline_contract": "v42-core-v2",
 			"core_blocks":                true,
 			"normalized_manifest_sha256": fixtureSHA(t, normMan), "review_as_of": "2026-12-19",
-			"safety": safety, "blocked": map[string]any{"ipsum_auto_carved": false},
+			"safety": safety, "blocked": map[string]any{},
 			"regional_admission_exclusions": map[string]any{"role": DirectAdmissionRole, "records": []any{}},
 			ReviewedIPv6RecordKey:           map[string]any{"role": DirectAdmissionRole, "records": []any{}},
 			"reviewed_reachable_cdn":        map[string]any{"records": []any{}},
