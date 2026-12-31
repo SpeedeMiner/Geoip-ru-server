@@ -128,7 +128,3 @@ const (
 	planningRetentionFile = "v41-temporary-release-retention.tsv"
 	planningRegionalFile  = "v41-regional-admission-exclusions.tsv"
 )
-
-func RunPlanningFixture(mode, path string, stdout io.Writer) error {
-	return planning.RunPlanningFixture(mode, path, stdout)
-}

@@ -10,6 +10,11 @@ import (
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint"
+	maintasn "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/asn"
+	mainthealth "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/health"
+	maintplanning "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/planning"
+	maintpr "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/pr"
+	maintstate "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/state"
 )
 
 func runMaint(args []string, stdout, stderr io.Writer) int {
@@ -33,7 +38,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "ERROR: --shadow and --findings-state are required")
 			return exitIOError
 		}
-		count, err := maint.EnqueuePositiveDiscovery(*shadow, *findings, *data, time.Now().UTC())
+		count, err := maintasn.EnqueuePositiveDiscovery(*shadow, *findings, *data, time.Now().UTC())
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
@@ -84,7 +89,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "ERROR: state-sync merge requires --dry-run-fixture only and cannot be combined with writer/repo/state-dir flags")
 				return exitIOError
 			}
-			if err := maint.RunStateMergeFixture(*fixture, stdout); err != nil {
+			if err := maintstate.RunStateMergeFixture(*fixture, stdout); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
@@ -140,7 +145,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		}
 		switch op {
 		case "check":
-			if err := maint.RunHealthCheckWithOptions(maint.HealthCheckOptions{
+			if err := mainthealth.RunHealthCheckWithOptions(mainthealth.HealthCheckOptions{
 				Repo:               *repo,
 				StatePath:          *state,
 				OutPath:            *out,
@@ -160,7 +165,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				return exitIOError
 			}
 		case "recover":
-			res, err := maint.RunHealthRecover(maint.HealthRecoverOptions{
+			res, err := mainthealth.RunHealthRecover(mainthealth.HealthRecoverOptions{
 				Repo:             *repo,
 				HealthPath:       *healthPath,
 				StatePath:        *state,
@@ -181,7 +186,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			b, _ := json.MarshalIndent(res, "", "  ")
 			fmt.Fprintln(stdout, string(b))
 		case "alert":
-			res, err := maint.RunHealthAlert(maint.HealthAlertOptions{
+			res, err := mainthealth.RunHealthAlert(mainthealth.HealthAlertOptions{
 				Repo:             *repo,
 				HealthPath:       *healthPath,
 				MDPath:           *mdPath,
@@ -239,7 +244,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 	case "telegram-cidr-audit":
 		fs := flag.NewFlagSet("maint telegram-cidr-audit", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		var opts maint.TelegramCIDRAuditOptions
+		var opts maintplanning.TelegramCIDRAuditOptions
 		fs.StringVar(&opts.OfficialURL, "official-url", "https://core.telegram.org/resources/cidr.txt", "official CIDR URL")
 		fs.StringVar(&opts.LocalPath, "local-file", ".github/data/v41-telegram-official-cidrs.txt", "local CIDR list")
 		fs.StringVar(&opts.ReleaseDir, "release-dir", "", "release directory")
@@ -248,7 +253,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
-		if err := maint.RunTelegramCIDRAudit(opts); err != nil {
+		if err := maintplanning.RunTelegramCIDRAudit(opts); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}
@@ -257,7 +262,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 	case "quality-alert":
 		fs := flag.NewFlagSet("maint quality-alert", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		var opts maint.QualityAlertOptions
+		var opts mainthealth.QualityAlertOptions
 		fs.StringVar(&opts.Repo, "repo", "", "GitHub repository")
 		fs.StringVar(&opts.DNSBGPPath, "dns-bgp", "", "DNS/BGP audit JSON")
 		fs.StringVar(&opts.RPKIPath, "rpki", "", "RPKI validity JSON")
@@ -277,7 +282,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
 			return exitIOError
 		}
-		res, err := maint.RunQualityAlert(opts)
+		res, err := mainthealth.RunQualityAlert(opts)
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
@@ -481,7 +486,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "ERROR: known discovery is stdout-only and cannot modify state")
 				return exitIOError
 			}
-			if err := maint.RunKnownIncrementalShadow(*data, *dat, *risDir, *ipverse, *importedState, time.Now().UTC(), stdout); err != nil {
+			if err := maintasn.RunKnownIncrementalShadow(*data, *dat, *risDir, *ipverse, *importedState, time.Now().UTC(), stdout); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
@@ -496,7 +501,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "ERROR: --import-candidates requires only --state; import updates a local checkpoint")
 				return exitIOError
 			}
-			total, added, err := maint.ImportCandidateTSV(*state, *candidateTSV, time.Now())
+			total, added, err := maintasn.ImportCandidateTSV(*state, *candidateTSV, time.Now())
 			if err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
@@ -513,7 +518,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "ERROR: incremental shadow is stdout-only and has no managed state")
 				return exitIOError
 			}
-			if err := maint.RunIncrementalShadow(*data, *seeds, rir, *dat, *hard, *offset, *limit, *budget, stdout); err != nil {
+			if err := maintasn.RunIncrementalShadow(*data, *seeds, rir, *dat, *hard, *offset, *limit, *budget, stdout); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
@@ -581,8 +586,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
 		releaseDir := fs.String("release-dir", "", "optional release directory for exact coverage recomputation")
 		baseSHA := fs.String("base-sha", "", "base commit SHA for plan metadata")
-		branch := fs.String("branch", maint.ManagedAdmissionBranch, "managed admission branch name")
-		maxBatchASNs := fs.Int("max-batch-asns", maint.DefaultMaxAdmissionBatchASNs, "maximum ASNs per admission batch (1..25)")
+		branch := fs.String("branch", maintpr.ManagedAdmissionBranch, "managed admission branch name")
+		maxBatchASNs := fs.Int("max-batch-asns", maintplanning.DefaultMaxAdmissionBatchASNs, "maximum ASNs per admission batch (1..25)")
 		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
 		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
 		kind := fs.String("kind", "admission", "state kind for record-auth-blocked (admission|maintenance)")
@@ -597,7 +602,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
 				return exitIOError
 			}
-			if err := maint.RunPlanningFixture("admission", *fixture, stdout); err != nil {
+			if err := maintplanning.RunPlanningFixture("admission", *fixture, stdout); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
@@ -611,7 +616,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		})
 		switch op {
 		case "plan":
-			if err := maint.RunASNAdmissionPlanWithOptions(maint.ASNAdmissionPlanOptions{
+			if err := maintplanning.RunASNAdmissionPlanWithOptions(maintplanning.ASNAdmissionPlanOptions{
 				StatePath:       *state,
 				AuditPath:       *audit,
 				DataDir:         *dataDir,
@@ -667,7 +672,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
 				return exitIOError
 			}
-			if err := maint.RunPlanningFixture("maintenance", *fixture, stdout); err != nil {
+			if err := maintplanning.RunPlanningFixture("maintenance", *fixture, stdout); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
@@ -732,7 +737,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, "ERROR: admission-pr --dry-run-fixture supports reconcile/reconcile-maintenance only and cannot be combined with --repo, --state, --plan or --output flags")
 				return exitIOError
 			}
-			if err := maint.RunPRLifecycleFixture(op, *fixture, stdout); err != nil {
+			if err := maintpr.RunPRLifecycleFixture(op, *fixture, stdout); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError
 			}
@@ -750,7 +755,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stdout, string(b))
 			}
 		case "reconcile", "reconcile-maintenance":
-			if err := maint.RunAdmissionPRReconcileWithOptions(maint.ManagedPRReconcileOptions{
+			if err := maintpr.RunAdmissionPRReconcileWithOptions(maintpr.ManagedPRReconcileOptions{
 				Mode:             op,
 				Repo:             *repo,
 				StatePath:        *state,
@@ -774,7 +779,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			if op == "publish-maintenance" {
 				kind = "maintenance"
 			}
-			res, err := maint.RunManagedPRPublish(maint.ManagedPRPublishOptions{
+			res, err := maintpr.RunManagedPRPublish(maintpr.ManagedPRPublishOptions{
 				Kind:           kind,
 				Repo:           *repo,
 				RepoDir:        *repoDir,

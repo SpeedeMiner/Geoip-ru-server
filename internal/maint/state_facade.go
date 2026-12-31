@@ -30,7 +30,6 @@ var RecoveryWatermark = maintstate.RecoveryWatermark
 var RetentionFailureAnchor = maintstate.RetentionFailureAnchor
 var MergeRetentionFailureAnchor = maintstate.MergeRetentionFailureAnchor
 var RetentionFailureDiagnostics = maintstate.RetentionFailureDiagnostics
-var RunStateMergeFixture = maintstate.RunStateMergeFixture
 
 func cloneStateMap(value map[string]any) map[string]any { return maintstate.CloneStateMap(value) }
 
