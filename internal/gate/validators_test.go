@@ -109,17 +109,17 @@ func TestValidateBlockFeedCounts(t *testing.T) {
 		_ = os.WriteFile(f, []byte("x"), 0o644)
 	}
 	var out bytes.Buffer
-	if err := ValidateBlockFeedCounts(prev, cand, [3]string{f1, f2, f3}, "", "", "", &out); err != nil {
+	if err := ValidateCoreBlockFeedCounts(prev, cand, f3, "", "", "", &out); err != nil {
 		t.Fatalf("expected valid block feed counts: %v", err)
 	}
-	if err := ValidateBlockFeedCounts(prev, abrupt, [3]string{f1, f2, f3}, "", "", "", nil); err == nil {
+	if err := ValidateCoreBlockFeedCounts(prev, abrupt, f3, "", "", "", nil); err == nil {
 		t.Fatal("expected abrupt change failure")
 	}
-	sha, err := BlockFeedReviewDigest(abrupt, [3]string{f1, f2, f3})
+	sha, err := CoreBlockFeedReviewDigest(abrupt, f3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateBlockFeedCounts(prev, abrupt, [3]string{f1, f2, f3}, "", "", sha, nil); err != nil {
+	if err := ValidateCoreBlockFeedCounts(prev, abrupt, f3, "", "", sha, nil); err != nil {
 		t.Fatalf("expected reviewed SHA to pass: %v", err)
 	}
 }
@@ -296,8 +296,6 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 		"reviewed_ipv6_admission_exclusions": {"role": "`+DirectAdmissionRole+`", "records": []},
 		"input_sha256": {
 			"blocked_exclusions": "`+mustSHA(hardPath)+`",
-			"blocked_exact_and_legacy": "`+mustSHA(hardPath)+`",
-			"blocked_resolver_only": "`+mustSHA(hardPath)+`",
 			"corporate_core_prefixes": "`+mustSHA(corePath)+`",
 			"shared_infrastructure_prefixes": "`+mustSHA(sharedPath)+`",
 			"regional_rir_inventory": "`+mustSHA(rirPath)+`",
@@ -317,6 +315,27 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 	subnet, _ := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")})
 	if maskErr != nil || mandatory.IsEmpty() || !mandatory.Intersect(subnet).IsEmpty() || !admission.IsEmpty() {
 		t.Fatalf("unexpected research masks: %v", maskErr)
+	}
+	original, err := os.ReadFile(manPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := strings.Replace(string(original), `"blocked_exclusions"`, `"blocked_exact_and_legacy"`, 1)
+	if err := os.WriteFile(manPath, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ReadASNResearchMasks(manPath, mustSHA(datPath), hardPath, tgPath, regAdmPath, v6AdmPath); err != nil {
+		t.Fatalf("historical key rejected: %v", err)
+	}
+	conflict := strings.Replace(legacy, `"blocked_exact_and_legacy":`, `"blocked_exclusions": "invalid", "blocked_exact_and_legacy":`, 1)
+	if err := os.WriteFile(manPath, []byte(conflict), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ReadASNResearchMasks(manPath, mustSHA(datPath), hardPath, tgPath, regAdmPath, v6AdmPath); err == nil {
+		t.Fatal("invalid canonical key accepted via legacy fallback")
+	}
+	if err := os.WriteFile(manPath, original, 0o644); err != nil {
+		t.Fatal(err)
 	}
 	if _, _, err := ReadASNResearchMasks(manPath, "wrong-digest", hardPath, tgPath, regAdmPath, v6AdmPath); err == nil {
 		t.Fatal("unbound data manifest accepted")
@@ -342,7 +361,7 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 		VerifiedServiceOverlayPath:   ovPath,
 		DataDir:                      dataDir,
 	}
-	err := ValidateReleaseGate(opts, nil)
+	err = ValidateReleaseGate(opts, nil)
 	if err == nil || !strings.Contains(err.Error(), "unprotected hard-block leak") {
 		t.Fatalf("expected unprotected hard-block leak error, got: %v", err)
 	}

@@ -276,7 +276,7 @@ func LoadPrePublishContext(opts PrePublishOptions) (*PrePublishContext, error) {
 			return nil, err
 		}
 	}
-	for _, path := range []string{o.BlockedUnionPath, o.BlockedExactPath, o.BlockedResolvedPath, o.EffectiveBlockedPath} {
+	for _, path := range []string{o.BlockedUnionPath, o.EffectiveBlockedPath} {
 		if _, err := c.readCIDRs(path, true); err != nil {
 			return nil, err
 		}
@@ -316,7 +316,7 @@ func loadPrePublishContext(opts PrePublishOptions, overlay, release, bounds bool
 		manifestPath = o.ManifestPath
 		c.loadDAT(o.GeoIPPath)
 		c.loadTelegram(telegramPath(o.TelegramFeedPath, resolveDataDir(o.DataDir, o.RegionalAdmissionPath)))
-		for _, p := range []string{o.BlockedUnionPath, o.BlockedExactPath, o.BlockedResolvedPath, o.EffectiveBlockedPath} {
+		for _, p := range []string{o.BlockedUnionPath, o.EffectiveBlockedPath} {
 			c.loadCIDRs(p, true)
 		}
 		for _, p := range []string{o.CompanyAllPath, o.CompanyCorePath, o.CompanySharedPath} {

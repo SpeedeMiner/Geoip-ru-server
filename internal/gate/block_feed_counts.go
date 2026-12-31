@@ -127,18 +127,6 @@ func readBlockFeedHashes(path string, required []string) (map[string]string, err
 	return out, nil
 }
 
-// BlockFeedReviewDigest computes the exact review digest bound to stats and feed bytes.
-func BlockFeedReviewDigest(statsPath string, feeds [3]string) (string, error) {
-	return CoreBlockFeedReviewDigest(statsPath, feeds[2])
-}
-
-// ValidateBlockFeedCounts compares candidate live block-feed counts against previous release stats.
-func ValidateBlockFeedCounts(previousPath, candidatePath string, feeds [3]string, prevProv, candProv, reviewedSHA string, stdout io.Writer) error {
-	return validateBlockFeedCounts(previousPath, candidatePath, blockFeedRequired, prevProv, candProv, reviewedSHA, stdout, func() (string, error) {
-		return BlockFeedReviewDigest(candidatePath, feeds)
-	})
-}
-
 // CoreBlockFeedReviewDigest binds a review to only the critical subnet feed and
 // its candidate stats.
 func CoreBlockFeedReviewDigest(statsPath, subnetPath string) (string, error) {

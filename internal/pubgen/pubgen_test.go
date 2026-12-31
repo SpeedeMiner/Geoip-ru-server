@@ -497,3 +497,9 @@ func TestPruneRollingAssets(t *testing.T) {
 		t.Fatalf("second pass should be idempotent: result=%+v err=%v deleted=%v", result, err, api.deletedAsset)
 	}
 }
+
+func TestRollingPathsRejectsLegacy(t *testing.T) {
+	if _, err := RollingPaths("legacy"); err == nil {
+		t.Fatal("legacy mode accepted")
+	}
+}
