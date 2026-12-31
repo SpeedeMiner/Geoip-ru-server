@@ -54,6 +54,7 @@ var healthValidStatuses = map[string]bool{
 	"RELEASE_STALE":       true,
 	"DELIVERY_MISMATCH":   true,
 	"CDN_STALE":           true,
+	"CDN_PROPAGATING":     true,
 	"SOURCE_UNAVAILABLE":  true,
 	"RETRY_PENDING":       true,
 	"POLICY_VIOLATION":    true,
@@ -642,6 +643,7 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 	originUnavailable := []string{}
 	cdnStaleFiles := []string{}
 	cdnUnavailable := []string{}
+	rollingManifestUpdatedAt := ""
 	originHealthy := false
 	active := false
 	casUnavailableOnly := false
@@ -726,7 +728,7 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 			healthState = "HEALTHY"
 		case "SOURCE_UNAVAILABLE":
 			healthState = "UNKNOWN_UNAVAILABLE"
-		case "CDN_STALE", "RELEASE_STALE", "SCHEDULE_MISSING", "RUN_IN_PROGRESS", "RETRY_PENDING", "CAS_UNSEEDED":
+		case "CDN_PROPAGATING", "CDN_STALE", "RELEASE_STALE", "SCHEDULE_MISSING", "RUN_IN_PROGRESS", "RETRY_PENDING", "CAS_UNSEEDED":
 			healthState = "DEGRADED"
 		}
 		report["health_state"] = healthState
@@ -999,6 +1001,9 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 			item, _ := raw.(map[string]any)
 			byName[healthString(item, "name")] = item
 		}
+		if release == rollingHealthTag {
+			rollingManifestUpdatedAt = healthString(byName[pubgen.ManifestName], "updated_at")
+		}
 		for _, name := range healthClientFiles {
 			item, ok := byName[name]
 			if !ok {
@@ -1108,10 +1113,12 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 				recoveryAction = "REPAIR_CDN"
 			}
 		}
-	} else if len(cdnUnavailable) > 0 {
+	}
+	if len(cdnUnavailable) > 0 {
 		issues = append(issues, cdnUnavailable...)
-		if status == "HEALTHY" {
+		if status == "HEALTHY" || status == "CDN_STALE" {
 			status = "SOURCE_UNAVAILABLE"
+			recoveryAction = "NONE"
 		}
 	}
 
@@ -1165,7 +1172,7 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 	}
 	if g := report["ipv6_guard"].(map[string]any); healthString(g, "status") != "APPLIED" {
 		issues = append(issues, fmt.Sprintf("IPv6 guard: %s (%v)", g["status"], g["reason_code"]))
-		if status == "HEALTHY" {
+		if status == "HEALTHY" || status == "CDN_STALE" {
 			status = "SOURCE_UNAVAILABLE"
 			recoveryAction = "NONE"
 		}
@@ -1178,10 +1185,15 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 		} else {
 			recoveryAction = "NONE"
 		}
-	} else if casStatus == "UNAVAILABLE" && status == "HEALTHY" {
+	} else if casStatus == "UNAVAILABLE" && (status == "HEALTHY" || status == "CDN_STALE") {
 		status = "SOURCE_UNAVAILABLE"
+		recoveryAction = "NONE"
 		issues = append(issues, "locked-inputs-cas observation unavailable")
 		casUnavailableOnly = true
+	}
+	if status == "CDN_STALE" && len(cdnUnavailable) == 0 && casStatus != "UNAVAILABLE" && casStatus != "TIMEOUT" && casStatus != "ERROR" && !active && pendingSHA == "" && generationToken != "" && cdnWithinGrace(rollingManifestUpdatedAt, nowUTC, effectiveCDNRetries) {
+		status = "CDN_PROPAGATING"
+		recoveryAction = "NONE"
 	}
 
 	return report
@@ -1268,7 +1280,7 @@ func UpdateHealthState(state, report map[string]any, now time.Time, recoveryRunI
 		return state
 	}
 
-	if status == "RUN_IN_PROGRESS" {
+	if status == "RUN_IN_PROGRESS" || status == "CDN_PROPAGATING" {
 		state["updated_at"] = current
 		return state
 	}

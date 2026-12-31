@@ -278,11 +278,14 @@ jobs:
           while IFS= read -r f; do
             [[ -z "$f" ]] && continue
             case "$f" in
+              *_test.go|internal/ciguard/**)
+                continue
+                ;;
               .github/workflows/geoip-v41.yml|\
               internal/policy/**|internal/replay/**|internal/gate/**|internal/emit/**|internal/bgpindex/**|\
               internal/ipset/**|internal/sourcehealth/**|internal/upstream/**|internal/pubgen/**|internal/fileutil/**|internal/geoipproto/**|\
               cmd/geoip-ctl/**|go.mod|go.sum|\
-              .github/scripts/*|.github/data/v42-temporary-hold-policy.json|\
+              .github/scripts/*|.github/data/**|.github/data/v42-temporary-hold-policy.json|\
               .github/data/geoip_RU_company_*|.github/data/v41-*|.github/data/v42-verified-service-overlay.tsv|\
               geoip_RU_company_asns.txt|docs/V41_ROLLING_RELEASE_NOTES.md)
                 relevant="true"
