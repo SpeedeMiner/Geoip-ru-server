@@ -469,7 +469,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		maxDiscovery := fs.Int("max-discovery-queries", 20, "maximum RIPE DB inverse discovery queries")
 		discoveryIdle := fs.Duration("discovery-idle-interval", 7*24*time.Hour, "minimum idle discovery interval; 0 disables throttling")
 		limit := fs.Int("max-research", 50, "")
-		budget := fs.Int("budget-seconds", 1500, "")
+		budget := addBudgetSecondsFlag(fs)
 		dueRecheck := fs.Bool("due-recheck", false, "run bounded due findings/BGP recheck only")
 		maxDueItems := fs.Int("max-due-items", 20, "maximum due findings to recheck per run")
 		asOf := fs.String("as-of", "", "optional YYYY-MM-DD or RFC3339 reference timestamp")
@@ -814,4 +814,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "unknown maint subcommand %q\n", sub)
 		return exitIOError
 	}
+}
+
+func addBudgetSecondsFlag(fs *flag.FlagSet) *int {
+	return fs.Int("budget-seconds", 0, "")
 }

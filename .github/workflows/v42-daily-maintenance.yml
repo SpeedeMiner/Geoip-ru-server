@@ -335,6 +335,7 @@ jobs:
           rc=0
           timeout 10m /tmp/geoip-ctl maint asn-audit \
             --due-recheck \
+            --budget-seconds 540 \
             --max-due-items "$MAX_DUE_ITEMS" \
             --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
             --state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
@@ -348,6 +349,7 @@ jobs:
             exit "$rc"
           fi
 
+          rc=0
           timeout 10m /tmp/geoip-ctl maint review-schedule \
             --investigate \
             --due-only \
@@ -358,7 +360,12 @@ jobs:
             --output "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
             --actions-out "$RUNNER_TEMP/v42-maint-out/proposed_actions.json" \
             --summary "$GITHUB_STEP_SUMMARY" \
-            "${common_flags[@]}"
+            "${common_flags[@]}" || rc=$?
+          if [[ "$rc" == 124 ]]; then
+            echo "::warning::Review schedule investigation reached 10 minutes; preserving checkpoint"
+          elif [[ "$rc" != 0 ]]; then
+            exit "$rc"
+          fi
 
           telegram_flags=()
           if [[ "$TELEGRAM_AUDIT_READY" == "true" ]]; then
@@ -680,7 +687,8 @@ jobs:
           fi
 
           rc=0
-          timeout 25m /tmp/geoip-ctl maint asn-audit "${audit_flags[@]}" || rc=$?
+          timeout 25m /tmp/geoip-ctl maint asn-audit \
+            --budget-seconds 1320 "${audit_flags[@]}" || rc=$?
           if [[ "$rc" == 124 ]]; then
             echo "::warning::ASN research reached 25 minutes; preserving checkpoint"
           elif [[ "$rc" != 0 ]]; then
