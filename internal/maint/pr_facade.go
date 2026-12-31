@@ -44,7 +44,6 @@ var NewInMemoryPRTransport = maintpr.NewInMemoryPRTransport
 var NewGitHubPRTransport = maintpr.NewGitHubPRTransport
 var RunManagedPRPublish = maintpr.RunManagedPRPublish
 var RunAdmissionPRReconcileWithOptions = maintpr.RunAdmissionPRReconcileWithOptions
-var RunPRLifecycleFixture = maintpr.RunPRLifecycleFixture
 var IsValidSHA40 = maintpr.IsValidSHA40
 var CheckManagedBranchSafety = maintpr.CheckManagedBranchSafety
 var EvaluatePRChecks = maintpr.EvaluatePRChecks

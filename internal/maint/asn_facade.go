@@ -46,10 +46,6 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	return maintasn.RunASNAuditWithOptions(opts)
 }
 
-func EnqueuePositiveDiscovery(shadowPath, findingsPath, dataDir string, now time.Time) (int, error) {
-	return maintasn.EnqueuePositiveDiscovery(shadowPath, findingsPath, dataDir, now)
-}
-
 func readASNMonitorTargets(dataDir string) ([]asnMonitorTarget, map[uint32]bool, error) {
 	targets, guards, err := maintasn.ReadASNMonitorTargets(dataDir)
 	if err != nil {
@@ -204,10 +200,6 @@ func FinalizeCoveredImportedCandidates(state map[string]any, masks researchCover
 
 func RunKnownIncrementalShadow(dataDir, datPath, risDir, ipversePath, importedState string, now time.Time, stdout io.Writer) error {
 	return maintasn.RunKnownIncrementalShadow(dataDir, datPath, risDir, ipversePath, importedState, now, stdout)
-}
-
-func RunIncrementalShadow(dataDir, seedPath string, rirPaths []string, datPath, hardPath string, offset, limit, budgetSeconds int, stdout io.Writer) error {
-	return maintasn.RunIncrementalShadow(dataDir, seedPath, rirPaths, datPath, hardPath, offset, limit, budgetSeconds, stdout)
 }
 
 type incrementalObservation = maintasn.IncrementalObservation
