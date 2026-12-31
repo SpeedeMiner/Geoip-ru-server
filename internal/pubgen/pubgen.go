@@ -1423,6 +1423,23 @@ func DefaultRollingAssetPruneAPI() RollingAssetPruneAPI {
 			if err := json.Unmarshal(out, &release); err != nil {
 				return nil, fmt.Errorf("unexpected rolling release payload: %w", err)
 			}
+			id, ok := release["id"].(float64)
+			if !ok || id <= 0 || id != float64(int64(id)) {
+				return nil, errors.New("invalid rolling release id")
+			}
+			out, err = exec.CommandContext(ctx, "gh", "api", "--paginate", "--slurp", fmt.Sprintf("repos/%s/releases/%d/assets?per_page=100", repo, int64(id))).Output()
+			if err != nil {
+				return nil, err
+			}
+			var pages [][]any
+			if err := json.Unmarshal(out, &pages); err != nil {
+				return nil, fmt.Errorf("unexpected rolling release assets payload: %w", err)
+			}
+			assets := []any{}
+			for _, page := range pages {
+				assets = append(assets, page...)
+			}
+			release["assets"] = assets
 			return release, nil
 		},
 		Delete: func(repo string, id int64) error {

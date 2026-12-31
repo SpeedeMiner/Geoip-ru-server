@@ -411,7 +411,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		normManSHA, _ = readFileSHA(filepath.Join(opts.NormalizedDir, "manifest.json"))
 	}
 	preOverlaySHA := PreOverlaySHA256(res.PRIVATE, res.Stages["P06"])
-	regRemV4, revRemV6Str, unreachRemV4, unreachRemV6 := computeAdmissionRemovalCounts(res, dataDir)
+	regRemV4, revRemV6Str, unreachRemV4, unreachRemV6Str := computeAdmissionRemovalCounts(res, dataDir)
 	regionalUnobsRetained := computeRegionalUnobservedRetained(replayDir, opts.InputsDir, res.PreGuardRU)
 	vsoPerASN, _ := computeOverlayPerASN(vsoRecords, opts.InputsDir, replayDir, risRoutes)
 
@@ -582,7 +582,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"core_protection":            "regional resources, selected regional origins, company ASNs and reviewed operators",
 			"effective_cidrs":            0,
 			"records":                    readTSVRecords(filepath.Join(dataDir, "v41-reviewed-unreachable.tsv")),
-			"removed_after_other_policy": map[string]int64{"ipv4": unreachRemV4, "ipv6": unreachRemV6},
+			"removed_after_other_policy": map[string]any{"ipv4": unreachRemV4, "ipv6": json.Number(unreachRemV6Str)},
 		},
 		"reviewed_reachable_cdn": map[string]any{
 			"records": readTSVRecords(filepath.Join(dataDir, "v41-reviewed-reachable-cdn.tsv")),
