@@ -30,7 +30,7 @@ type Options struct {
 	Previous, Candidate                                                      Snapshot
 	PreviousReleaseManifest, CandidateReleaseManifest, CandidateDAT, DataDir string
 	PreviousDAT                                                              string
-	PreviousTag, CandidateTag, Predecessor, HealthyArchive, Mode             string
+	PreviousTag, CandidateTag, Predecessor, Mode                             string
 	NormalizedDir, BaseOrigins, BaseRIR, BaseBlocked                         string
 
 	ReviewedSemanticDriftSHA string
@@ -226,29 +226,6 @@ func runWorker(dir, command, filename string, req, result any) error {
 	return readJSON(response, result)
 }
 
-// HealthyTag identifies the degraded predecessor's separately bound baseline archive.
-func HealthyTag(path string) (string, error) {
-	var prior struct {
-		Health struct {
-			Advisory  string `json:"advisory_status"`
-			Baselines map[string]struct {
-				Tag string `json:"last_healthy_snapshot"`
-			} `json:"advisory_baselines"`
-		} `json:"source_health"`
-	}
-	if err := readJSON(path, &prior); err != nil {
-		return "", err
-	}
-	if prior.Health.Advisory != "DEGRADED" {
-		return "", nil
-	}
-	tag := prior.Health.Baselines[hostSource].Tag
-	if tag == "" {
-		return "", errors.New("missing last healthy baseline tag")
-	}
-	return tag, nil
-}
-
 func candidateTag(opts Options) (string, error) {
 	if opts.CandidateTag != "" {
 		return opts.CandidateTag, nil
@@ -332,7 +309,6 @@ func Run(opts Options, stdout io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	baselineDoc, baselineTag := previousDoc, opts.PreviousTag
 	comparisonProvenance := opts.Previous.Provenance
 	var availability struct {
 		Rows []json.RawMessage `json:"rows"`
@@ -418,7 +394,6 @@ func Run(opts Options, stdout io.Writer) error {
 	warnUnchangedWeakRISLoss(integrity, inventory.RIS, outcomeRows)
 	rows := slices.Concat(inventory.Derived, originRows,
 		inventory.DerivedSentinels, inventory.Raw, inventory.RawSentinels, inventory.Records, inventory.RIS, outcomeRows)
-	var before, after string
 	tag, err := candidateTag(opts)
 	if err != nil {
 		return err
@@ -426,29 +401,15 @@ func Run(opts Options, stdout io.Writer) error {
 	var decision struct {
 		Report       json.RawMessage
 		ReviewDigest string `json:"semantic_review_digest"`
-		Baseline     struct {
-			Recovered []int
-			Rows      []any
-		}
 	}
 	if err := runWorker(dir, "source-health-publication", "health-publication.json", map[string]any{
-		"semantic_sources": rows, "predecessor_release_sha": opts.Predecessor, "observed_sha256": after,
+		"semantic_sources": rows, "predecessor_release_sha": opts.Predecessor,
 		"candidate_snapshot": tag, "integrity_ok": integrity, "core_blocks": candidate.CoreBlocks,
 		"input_provenance_sha256": candidate.ProvenanceSHA, "candidate_sha256": candidate.OutputSHA,
 		"reviewed_semantic_drift_sha256": opts.ReviewedSemanticDriftSHA,
-		"baseline": map[string]any{"previous_policy": baselineDoc, "previous_observed_sha256": before,
-			"previous_snapshot": baselineTag, "healthy_archive": opts.HealthyArchive, "candidate_hosts": newPaths[hostSource]},
 	}, &decision); err != nil {
 		return err
 	}
-	for _, index := range decision.Baseline.Recovered {
-		row, ok := rows[index].(map[string]any)
-		if !ok {
-			return errors.New("invalid recovered Source Health row")
-		}
-		row["needs_review"], row["recovered_against"] = false, "last_healthy"
-	}
-	rows = append(rows, decision.Baseline.Rows...)
 	var verdict struct {
 		Allowed   bool              `json:"publication_allowed"`
 		Degraded  []json.RawMessage `json:"degraded_sources"`

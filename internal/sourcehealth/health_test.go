@@ -112,43 +112,6 @@ func TestWriteBindingBindAndCheck(t *testing.T) {
 	}
 }
 
-func TestHealthyTag(t *testing.T) {
-	dir := t.TempDir()
-	write := func(name, content string) string {
-		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-
-	passPath := write("pass.json", `{"source_health":{"advisory_status":"PASS"}}`)
-	tag, err := HealthyTag(passPath)
-	if err != nil || tag != "" {
-		t.Fatalf("PASS expected empty tag and nil err, got %q, %v", tag, err)
-	}
-
-	degradedPath := write("degraded.json", `{"source_health":{"advisory_status":"DEGRADED","advisory_baselines":{"antifilter-ip.lst":{"last_healthy_snapshot":"geoip-v41-snapshot-48969993891.1"}}}}`)
-	tag, err = HealthyTag(degradedPath)
-	if err != nil || tag != "geoip-v41-snapshot-48969993891.1" {
-		t.Fatalf("DEGRADED expected baseline tag, got %q, %v", tag, err)
-	}
-
-	missingTagPath := write("degraded-empty.json", `{"source_health":{"advisory_status":"DEGRADED","advisory_baselines":{"antifilter-ip.lst":{}}}}`)
-	if _, err := HealthyTag(missingTagPath); err == nil {
-		t.Fatalf("expected error for degraded policy with missing last_healthy_snapshot")
-	}
-
-	if _, err := HealthyTag(filepath.Join(dir, "absent.json")); err == nil {
-		t.Fatalf("expected error for missing manifest file")
-	}
-
-	invalidPath := write("invalid.json", `{not-json`)
-	if _, err := HealthyTag(invalidPath); err == nil {
-		t.Fatalf("expected error for invalid JSON manifest")
-	}
-}
-
 func TestWriteFailureEnvelope(t *testing.T) {
 	var buf bytes.Buffer
 	WriteFailure(&buf, failure("SOURCE_HEALTH_MISMATCH", "policy"))

@@ -64,7 +64,6 @@ func TestPublicationCandidateScript(t *testing.T) {
 	mockCTL := writeMock("geoip-ctl", `
 cmd="${1:-}"; shift || true
 sub="${1:-}"
-if [[ "$cmd" == source-health && "$sub" == --print-healthy-tag ]]; then exit 0; fi
 echo "$cmd:$sub" >> "$TEST_CALLS"
 if [[ "${TEST_FAIL_VALIDATOR:-}" == "$cmd" || "${TEST_FAIL_VALIDATOR:-}" == "$cmd:$sub" ]]; then
   exit 19

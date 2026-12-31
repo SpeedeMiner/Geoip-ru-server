@@ -147,7 +147,6 @@ type healthPublicationRequest struct {
 	HealthyTag   string                 `json:"-"`
 	CandidateTag string                 `json:"candidate_snapshot"`
 	IntegrityOK  bool                   `json:"integrity_ok"`
-	Baseline     healthBaselineSpec     `json:"baseline"`
 
 	ProvenanceSHA  string `json:"input_provenance_sha256"`
 	CandidateSHA   string `json:"candidate_sha256"`
@@ -290,18 +289,13 @@ func runHealthPublicationCLI(args []string) error {
 		return err
 	}
 	var result struct {
-		Report       *healthPublicationReport  `json:"report,omitempty"`
-		Baseline     *healthBaselineComparison `json:"baseline,omitempty"`
-		Error        *healthWorkerError        `json:"error,omitempty"`
-		ReviewDigest string                    `json:"semantic_review_digest,omitempty"`
+		Report       *healthPublicationReport `json:"report,omitempty"`
+		Error        *healthWorkerError       `json:"error,omitempty"`
+		ReviewDigest string                   `json:"semantic_review_digest,omitempty"`
 	}
-	comparison := healthBaselineComparison{Recovered: []int{}, Rows: []healthyComparisonRow{}}
+	report, err := assessHealthPublication(req)
 	if err == nil {
-		var report healthPublicationReport
-		report, err = assessHealthPublication(req)
-		if err == nil {
-			result.Report, result.Baseline, result.ReviewDigest = &report, &comparison, report.ReviewDigest
-		}
+		result.Report, result.ReviewDigest = &report, report.ReviewDigest
 	}
 	if err != nil {
 		if !errors.As(err, &result.Error) {

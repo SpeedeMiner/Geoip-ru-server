@@ -32,11 +32,6 @@ var (
 		"iana-ipv6-special-registry.csv", "as-ip-blocks.tar.gz",
 		"antifilter-subnet.lst",
 	}
-	baseAllowedUnavailable = map[string]bool{
-		"ANTIFILTER COMMUNITY CANDIDATES": true,
-		"RE-FILTER CANDIDATES":            true,
-		"ANTIFILTER IPRESOLVE LIST":       true,
-	}
 	baseCompanyHeader = []string{
 		"ASN", "COMPANY_GROUP", "LEGAL_ENTITY_OR_NOTE", "EVIDENCE",
 		"ACTIVE_IN_IPVERSE", "IPVERSE_COUNTRY_CODE", "IPV4_PREFIXES", "IPV6_PREFIXES",
@@ -122,7 +117,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		if rerr != nil || len(row) != 6 {
 			return fmt.Errorf("Malformed input provenance row: %v", row)
 		}
-		sourceName, localFile, fetchURL, digest, byteCount, status := row[0], row[1], row[2], row[3], row[4], row[5]
+		localFile, fetchURL, digest, byteCount, status := row[1], row[2], row[3], row[4], row[5]
 		if seenFiles[localFile] {
 			return fmt.Errorf("Duplicate local file in input provenance manifest: %s", localFile)
 		}
@@ -130,33 +125,12 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		if !coreExpected[localFile] || status != "downloaded" {
 			return fmt.Errorf("unexpected Core provenance member: %s", localFile)
 		}
-		if baseBlockAdvisory(localFile) {
-			// A pinned snapshot can also feed Core replay. Do not
-			// inspect its diagnostic placeholders or interpret their status.
-			continue
-		}
 		if localFile == "antifilter-subnet.lst" || localFile == "telegram-official-cidrs.txt" {
-			if status != "downloaded" {
-				return fmt.Errorf("Core required block input unavailable: %s", localFile)
-			}
 			coreBlockHashes[localFile] = digest
 		}
-		switch status {
-		case "downloaded":
-			bc, berr := strconv.ParseInt(byteCount, 10, 64)
-			if !strings.HasPrefix(fetchURL, "https://") || !hex64Re.MatchString(digest) || berr != nil || bc <= 0 {
-				return fmt.Errorf("Invalid downloaded-source provenance row: %v", row)
-			}
-		case upstream.DiagnosticUnavailableStatus:
-			if err := verifyUnavailablePlaceholder(localFile, sourceName, fetchURL, digest, byteCount); err != nil {
-				return fmt.Errorf("Invalid unavailable diagnostic provenance: %w", err)
-			}
-		case "unavailable":
-			if !baseAllowedUnavailable[sourceName] || digest != "-" || byteCount != "0" {
-				return fmt.Errorf("Unexpected unavailable input in provenance manifest: %v", row)
-			}
-		default:
-			return fmt.Errorf("Unknown input provenance status: %s", status)
+		bc, berr := strconv.ParseInt(byteCount, 10, 64)
+		if !strings.HasPrefix(fetchURL, "https://") || !hex64Re.MatchString(digest) || berr != nil || bc <= 0 {
+			return fmt.Errorf("Invalid downloaded-source provenance row: %v", row)
 		}
 	}
 	var missing []string
@@ -402,26 +376,6 @@ func validateCoreBaseBlockEvidence(statsPath string, sums []byte, subnetSHA stri
 	}
 	if len(seen) != 2 {
 		return errors.New("missing Core blocked-source checksums")
-	}
-	return nil
-}
-
-func verifyUnavailablePlaceholder(name, source, fetchURL, digest, size string) error {
-	allowed := false
-	switch {
-	case upstream.AdvisoryDAT[name].Repo != "":
-		allowed = source == "ROLLING "+name && fetchURL == upstream.AdvisoryURL(name)
-	}
-	if !allowed || digest != "-" || size != "0" {
-		return fmt.Errorf("unexpected unavailable diagnostic input: %s", name)
-	}
-	expected := upstream.Placeholder(fetchURL)
-	got, err := os.ReadFile(name)
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(got, expected) {
-		return fmt.Errorf("diagnostic placeholder mismatch: %s", name)
 	}
 	return nil
 }
