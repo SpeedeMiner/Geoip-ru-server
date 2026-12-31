@@ -83,14 +83,18 @@ func fetchPrefixOriginObservation(fetch auditJSONFetcher, prefix string) PrefixO
 	if !ok {
 		return PrefixOriginObservation{SourceStatus: "SOURCE_UNAVAILABLE"}
 	}
-	rawASNs, _ := data["asns"].([]any)
+	rawASNs, ok := data["asns"].([]any)
+	if !ok {
+		return PrefixOriginObservation{SourceStatus: "SOURCE_UNAVAILABLE"}
+	}
 	origins := make([]uint32, 0, len(rawASNs))
 	for _, raw := range rawASNs {
 		entry, _ := raw.(map[string]any)
 		n, ok := auditInt(entry["asn"])
-		if ok && n > 0 && n <= 4294967295 {
-			origins = append(origins, uint32(n))
+		if !ok || n <= 0 || n > 4294967295 {
+			return PrefixOriginObservation{SourceStatus: "SOURCE_UNAVAILABLE"}
 		}
+		origins = append(origins, uint32(n))
 	}
 	return PrefixOriginObservation{
 		SourceStatus: "AVAILABLE",

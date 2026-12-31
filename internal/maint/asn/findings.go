@@ -332,11 +332,17 @@ func dueFinding(entry map[string]any, now time.Time) bool {
 }
 
 type findingObservation struct {
-	row      asnMonitorRow
-	evidence string
-	risk     string
-	note     string
-	guard    bool
+	row            asnMonitorRow
+	evidence       string
+	risk           string
+	note           string
+	guard          bool
+	moasPrefix     string
+	moasPrefixes   []string
+	moasIncomplete bool
+	moasOrigins    []uint32
+	groups         map[uint32]string
+	guards         map[uint32]bool
 }
 
 // Reconciliation uses verified monitor evidence only. Deep investigations and
@@ -379,7 +385,17 @@ func investigateObservedFinding(kind string, obs findingObservation, entry map[s
 	case "MOAS_OR_ORIGIN_CHANGE", "ANOMALOUS_ROUTE_SPIKE":
 		result.status, result.sub, result.action = "CONFIRMED", "ROUTING_ANOMALY_CONFIRMED", "REVIEW_ROUTING_ANOMALY"
 		if kind == "MOAS_OR_ORIGIN_CHANGE" {
+			result.severity = "HIGH"
 			result.action = "PERIODIC_RECHECK"
+			result.evidence["prefix"] = obs.moasPrefix
+			result.evidence["prefixes"] = obs.moasPrefixes
+			result.evidence["observed_origins"] = obs.moasOrigins
+			if sameCorporateOrigins(row.ASN, obs.moasOrigins, obs.groups, obs.guards) {
+				result.status, result.sub, result.severity, result.days = "EXPECTED", "SAME_CORPORATE_GROUP_MOAS", "INFO", 30
+			}
+			if obs.moasIncomplete {
+				result.status, result.sub, result.severity, result.action, result.days = "RECHECK_PENDING", "MULTIPLE_PREFIXES_REQUIRE_RECHECK", "HIGH", "RETRY_WHEN_SOURCE_AVAILABLE", 1
+			}
 		}
 	case "COUNTRY_CHANGED_SIGNAL":
 		result.sub, result.action, result.days = "COUNTRY_SIGNAL_RECHECK", "VERIFY_REGIONAL_AFFILIATION", 14
@@ -390,7 +406,7 @@ func investigateObservedFinding(kind string, obs findingObservation, entry map[s
 	return result
 }
 
-func verifiedFindingAbsence(kind string, row asnMonitorRow, prev *asnSnapshot, masks researchCoverageMasks, layers findingLayers, guard bool) bool {
+func verifiedFindingAbsence(kind string, row asnMonitorRow, prev *asnSnapshot, masks researchCoverageMasks, layers findingLayers, guard bool, entry map[string]any) bool {
 	if row.Snapshot == nil || (row.Status != "PASS" && row.Status != "REVIEW_REQUIRED") {
 		return false
 	}
@@ -414,7 +430,20 @@ func verifiedFindingAbsence(kind string, row asnMonitorRow, prev *asnSnapshot, m
 	case "NEW_PREFIXES_DETECTED", "ANOMALOUS_ROUTE_SPIKE":
 		return row.Delta != nil && prev != nil
 	case "MOAS_OR_ORIGIN_CHANGE":
-		return row.Status == "PASS"
+		if snapshot, ok := entry["evidence_snapshot"].(map[string]any); ok {
+			switch prefixes := snapshot["prefixes"].(type) {
+			case []string:
+				if len(prefixes) > 1 {
+					return false
+				}
+			case []any:
+				if len(prefixes) > 1 {
+					return false
+				}
+			}
+		}
+		prefix := moasFindingPrefix(entry)
+		return prefix != "" && row.MOASChecked[prefix]
 	default:
 		// A missing heuristic or unqueried MOAS sample is not negative evidence.
 		return false
@@ -498,14 +527,24 @@ func reconcileFindings(ctx context.Context, path string, state, monitoring map[s
 				continue
 			}
 			key := findingKey(subject, kind)
-			obs := findingObservation{row: row, evidence: f["evidence"], risk: f["risk"], note: notes[row.ASN], guard: guards[row.ASN]}
+			obs := findingObservation{row: row, evidence: f["evidence"], risk: f["risk"], note: notes[row.ASN], guard: guards[row.ASN], moasPrefix: f["prefix"], groups: corporateGroups(targets), guards: guards}
+			if kind == "MOAS_OR_ORIGIN_CHANGE" {
+				_ = json.Unmarshal([]byte(f["observed_origins"]), &obs.moasOrigins)
+				obs.moasPrefixes = []string{obs.moasPrefix}
+			}
 			if obs.risk == "" {
 				obs.risk = "MEDIUM"
 			}
 			old, exists := observed[key]
+			if exists && kind == "MOAS_OR_ORIGIN_CHANGE" {
+				obs.moasPrefixes = append(append([]string{}, old.moasPrefixes...), obs.moasPrefix)
+				old.moasPrefixes = obs.moasPrefixes
+				observed[key] = old
+			}
 			// Multiple policy layers or repeated signals must not consume attempts.
-			if !exists || (old.row.Snapshot == nil && row.Snapshot != nil) ||
-				((old.row.Snapshot == nil) == (row.Snapshot == nil) && obs.row.Layer+":"+obs.evidence < old.row.Layer+":"+old.evidence) {
+			if !exists || (kind == "MOAS_OR_ORIGIN_CHANGE" && old.risk != "HIGH" && obs.risk == "HIGH") ||
+				((kind != "MOAS_OR_ORIGIN_CHANGE" || old.risk == obs.risk) && ((old.row.Snapshot == nil && row.Snapshot != nil) ||
+					((old.row.Snapshot == nil) == (row.Snapshot == nil) && obs.row.Layer+":"+obs.evidence < old.row.Layer+":"+old.evidence))) {
 				observed[key] = obs
 			}
 		}
@@ -547,6 +586,32 @@ func reconcileFindings(ctx context.Context, path string, state, monitoring map[s
 				"status": "RESEARCH_PENDING", "next_recheck": findingISO(now), "attempts": 0, "pr_number": nil, "corrective_action_status": "NONE"}
 			store[key] = entry
 		} else {
+			if kind == "MOAS_OR_ORIGIN_CHANGE" {
+				// A later sample must not discard a previously tracked conflict.
+				// Recheck the union before classifying an incomplete sample.
+				tracked := moasFindingPrefixes(entry)
+				seen := map[string]bool{}
+				for _, prefix := range obs.moasPrefixes {
+					seen[prefix] = true
+				}
+				for _, prefix := range tracked {
+					if !seen[prefix] {
+						obs.moasPrefixes = append(obs.moasPrefixes, prefix)
+						obs.moasIncomplete = true
+					}
+				}
+				observed[key] = obs
+				if obs.moasIncomplete {
+					snapshot, ok := entry["evidence_snapshot"].(map[string]any)
+					if !ok {
+						snapshot = map[string]any{}
+					}
+					snapshot["prefixes"] = obs.moasPrefixes
+					entry["evidence_snapshot"] = snapshot
+					entry["evidence_fingerprint"] = findingFingerprint(snapshot)
+					entry["status"], entry["next_recheck"] = "RECHECK_PENDING", findingISO(now)
+				}
+			}
 			// Missing input evidence is not a new authoritative fingerprint.
 			reappeared := entry["status"] == "RESOLVED" && entry["sub_status"] != "NO_OVERLAP" && now.After(researchTime(entry["last_researched"]))
 			if row.Snapshot != nil && layers.ready && dat != "" && (entry["fingerprint"] != fp || entry["rules_version"] != findingsRules || reappeared) {
@@ -641,7 +706,7 @@ func reconcileFindings(ctx context.Context, path string, state, monitoring map[s
 			subjectRows := bySubject[researchText(entry["subject"])]
 			verified := len(subjectRows) > 0
 			for _, row := range subjectRows {
-				verified = verified && verifiedFindingAbsence(kind, row, previous[row.ASN], masks, layers, guards[row.ASN])
+				verified = verified && verifiedFindingAbsence(kind, row, previous[row.ASN], masks, layers, guards[row.ASN], entry)
 			}
 			if !verified {
 				continue
