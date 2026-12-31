@@ -97,7 +97,7 @@ func setupQualityAuditFixtures(t *testing.T) (dataDir, releaseDir string) {
 	effPath := writeText(releaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt", "198.51.100.128/25 # sources=reviewed-rkn-ip-record\n")
 	effSHA := sha256HexFile(t, effPath)
 	writeText(releaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum", effSHA+"  geoip_RU_v41_blocked_ip_exclusions.txt\n")
-	hardPath := writeText(releaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt", "198.51.100.128/25 # sources=reviewed-rkn-ip-record\n")
+	hardPath := writeText(releaseDir, "geoip_RU_blocked_ip_exclusions.txt", "198.51.100.128/25 # sources=reviewed-rkn-ip-record\n")
 
 	dataManifest := map[string]any{
 		"schema":        2,

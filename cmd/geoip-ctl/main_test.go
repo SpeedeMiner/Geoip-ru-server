@@ -13,12 +13,12 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/golden"
 )
 
-func TestReplayModeFlagsCompatibility(t *testing.T) {
+func TestReplayRejectsRetiredModeFlags(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	dir := t.TempDir()
-	code := runReplay([]string{"--inputs-dir", dir, "--out-dir", filepath.Join(dir, "out"), "--core-blocks", "--native-upstream", "--strict-sha256=false", "--extract-normalized=false"}, &stdout, &stderr)
-	if code != exitIntegrity || !strings.Contains(stderr.String(), "v42-core-v2 replay requires strict input verification and normalized extraction") {
-		t.Fatalf("deprecated mode flags were not accepted as no-ops: code=%d stderr=%s", code, stderr.String())
+	code := runReplay([]string{"--inputs-dir", dir, "--out-dir", filepath.Join(dir, "out"), "--core-blocks"}, &stdout, &stderr)
+	if code != exitIOError || !strings.Contains(stderr.String(), "flag provided but not defined: -core-blocks") {
+		t.Fatalf("retired mode flag was not rejected: code=%d stderr=%s", code, stderr.String())
 	}
 
 	stderr.Reset()
@@ -90,7 +90,7 @@ func TestCLIReplayStrictSHA256ExitCode2(t *testing.T) {
 	emptyInputs := filepath.Join(t.TempDir(), "empty-in")
 	_ = os.MkdirAll(emptyInputs, 0755)
 	outDir := filepath.Join(t.TempDir(), "out")
-	if code := run([]string{"replay", "--inputs-dir", emptyInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true", "--core-blocks"}, &stdout, &stderr); code != exitIntegrity {
+	if code := run([]string{"replay", "--inputs-dir", emptyInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true"}, &stdout, &stderr); code != exitIntegrity {
 		t.Fatalf("expected exit 2 for missing provenance, got %d stderr=%s", code, stderr.String())
 	}
 
@@ -100,7 +100,7 @@ func TestCLIReplayStrictSHA256ExitCode2(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(badRowInputs, "geoip_RU_input_provenance.tsv"), []byte("LOCAL_FILE\tSHA256\nonly_one_col\n"), 0644)
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"replay", "--inputs-dir", badRowInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true", "--core-blocks"}, &stdout, &stderr); code != exitIntegrity {
+	if code := run([]string{"replay", "--inputs-dir", badRowInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true"}, &stdout, &stderr); code != exitIntegrity {
 		t.Fatalf("expected exit 2 for malformed provenance row, got %d stderr=%s", code, stderr.String())
 	}
 
@@ -113,7 +113,7 @@ func TestCLIReplayStrictSHA256ExitCode2(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(mismatchInputs, "geoip_RU_input_provenance.tsv"), []byte("LOCAL_FILE\tSHA256\nf.txt\t"+hex.EncodeToString(sum[:])+"\n"), 0644)
 	stdout.Reset()
 	stderr.Reset()
-	if code := run([]string{"replay", "--inputs-dir", mismatchInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true", "--core-blocks"}, &stdout, &stderr); code != exitIntegrity {
+	if code := run([]string{"replay", "--inputs-dir", mismatchInputs, "--out-dir", outDir, "--as-of", "2026-12-10", "--strict-sha256=true"}, &stdout, &stderr); code != exitIntegrity {
 		t.Fatalf("expected exit 2 for SHA-256 mismatch, got %d stderr=%s", code, stderr.String())
 	}
 }
@@ -184,7 +184,7 @@ func TestCLICompareIntervalsExitCode2(t *testing.T) {
 	_ = os.Remove(extra)
 
 	// Same-size 1-prefix swap -> exit 2 with diverging CIDRs printed
-	swapName := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
+	swapName := "geoip_RU_blocked_ip_exclusions.txt"
 	_ = os.WriteFile(filepath.Join(act, swapName), []byte("198.51.100.0/24\n2001:db8::/32\n"), 0644)
 	stdout.Reset()
 	stderr.Reset()

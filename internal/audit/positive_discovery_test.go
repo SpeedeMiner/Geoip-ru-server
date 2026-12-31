@@ -72,7 +72,7 @@ func TestPositiveDiscoveryReleaseBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hard := write("geoip_RU_blocked_ip_exact_and_legacy_hard.txt", []byte("198.18.0.64/26 # sources=reviewed-rkn-ip-record\n"))
+	hard := write("geoip_RU_blocked_ip_exclusions.txt", []byte("198.18.0.64/26 # sources=reviewed-rkn-ip-record\n"))
 	tg := write("v41-telegram-official-cidrs.txt", []byte("149.154.160.0/20\n2001:67c:4e8::/48\n"))
 	reg := write("v41-regional-admission-exclusions.tsv", []byte("prefix\treason\n"))
 	v6 := write("v41-reviewed-ipv6-admission-exclusions.tsv", []byte("prefix\torigin_asn\tassignment_country\tbasis\tchecked_on\trdap_url\tgeofeed_url\n"))

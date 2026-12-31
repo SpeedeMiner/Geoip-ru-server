@@ -331,7 +331,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	if err != nil {
 		return fmt.Errorf("read corporate source metrics: %w", err)
 	}
-	metricsHeader := "ipv4_addresses\tipv4_already_in_v37\tipv4_new_after_policy\tipv6_addresses\tipv6_already_in_v37\tipv6_new_after_policy\tsource_id\tunique_cidrs\n"
+	metricsHeader := "ipv4_addresses\tipv4_in_pre_policy\tipv4_new_after_policy\tipv6_addresses\tipv6_in_pre_policy\tipv6_new_after_policy\tsource_id\tunique_cidrs\n"
 	var metricsBuf strings.Builder
 	metricsBuf.WriteString(metricsHeader)
 	baseSpace := res.Stages["P06"]
@@ -418,8 +418,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	coreFileSp, coreFileCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_company_asn_core_bgp_prefixes.txt"))
 	sharedFileSp, sharedFileCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_shared_infrastructure_bgp_prefixes.txt"))
 	_, blockedBaseCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt"))
-	_, blockedExactCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"))
-	_, blockedResCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_blocked_ipresolve_resolver_only.txt"))
 	effV4C, effV6C := countCIDRs(res.EffectiveBlocked)
 	p10V4C, p10V6C := countCIDRs(res.GlobalGuardMask)
 	p11V4C, p11V6C := countCIDRs(res.UnobservedIPv6Mask)
@@ -491,34 +489,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		globalGuardRecord["ris_sources"] = risSources
 	}
 
-	// 8. geoip_RU_v37_base_quality_report.txt (compat marker for validate_v41_base_artifacts.py, >=1600 bytes)
-	var baseQualBuf strings.Builder
-	baseQualBuf.WriteString("Normalized v42 input audit\n")
-	baseQualBuf.WriteString("\n=== CURATED RUSSIAN-COMPANY ASN ALLOWLIST ===\n")
-	baseQualBuf.WriteString("Selection source: curated Russian-company ASN allowlist from geoip_RU_company_asns.txt.\n")
-	baseQualBuf.WriteString("Inclusion policy: CORE_CORPORATE and LOCAL_CLOUD retain admission; ordinary SHARED_INFRA is classification-only.\n")
-	baseQualBuf.WriteString("Country metadata policy: ipverse countryCode is audit-only and is never an inclusion filter for allowlisted company-ASN origins.\n")
-	baseQualBuf.WriteString("Per-ASN evidence and prefix counts: geoip_RU_company_asn_manifest.tsv\n\n")
-	if b, rerr := os.ReadFile(filepath.Join(opts.OutDir, "geoip_RU_BY_KZ_asn_stats.txt")); rerr == nil {
-		baseQualBuf.WriteString(strings.ReplaceAll(string(b), "\r\n", "\n"))
-	}
-	baseQualBuf.WriteString("\n=== BLOCKED SOURCE INGESTION AUDIT ===\n")
-	baseQualBuf.WriteString("Approved exclusions: geoip_RU_blocked_ip_exclusions.txt\n")
-	baseQualBuf.WriteString("Review-only candidates (never carved): geoip_RU_blocked_review_candidates.tsv\n")
-	baseQualBuf.WriteString("Source counters: geoip_RU_blocked_source_stats.txt\n")
-	if b, rerr := os.ReadFile(filepath.Join(opts.OutDir, "geoip_RU_blocked_source_stats.txt")); rerr == nil {
-		baseQualBuf.WriteString(strings.ReplaceAll(string(b), "\r\n", "\n"))
-	}
-	baseQualBuf.WriteString("\nSource snapshots and normalized checksum manifest: geoip_RU_blocked_sources.sha256\n")
-	if b, rerr := os.ReadFile(filepath.Join(opts.OutDir, "geoip_RU_blocked_sources.sha256")); rerr == nil {
-		baseQualBuf.WriteString(strings.ReplaceAll(string(b), "\r\n", "\n"))
-	}
-	baseQualBuf.WriteString("\nApproved blocked-prefix SHA256: " + fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt") + "\n")
-	if err := writeLF(filepath.Join(opts.OutDir, "geoip_RU_v37_base_quality_report.txt"), []byte(baseQualBuf.String())); err != nil {
-		return err
-	}
-
-	// 9. geoip_RU_quality_report.txt
+	// 8. geoip_RU_quality_report.txt
 	blockBaseReport := fmt.Sprintf("Current Core approved blocked CIDRs: %d", blockedBaseCnt)
 	qualLines := []string{
 		"GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions",
@@ -667,12 +638,10 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		},
 		"blocked": map[string]any{
 			"approved_union_original_unique":                    blockedBaseCnt,
-			"exact_and_legacy_hard_unique":                      blockedExactCnt,
-			"resolver_only_unique":                              blockedResCnt,
 			"v41_effective_after_class_aware_exceptions_unique": effV4C + effV6C,
 		},
 		"final_v41_address_space":            addrCountsMap(res.RU),
-		"base_v37_address_space":             addrCountsMap(res.Stages["P05"]),
+		"pre_policy_address_space":           addrCountsMap(res.Stages["P05"]),
 		"global_infrastructure_guard":        globalGuardRecord,
 		"unobserved_non_regional_ipv6_guard": unobsRecord,
 		"verified_service_overlay":           vsoMap,
@@ -702,13 +671,13 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"reviewed_reachable_cdn":                fileSHA(dataDir, "v41-reviewed-reachable-cdn.tsv"),
 			"reviewed_operator_prefixes":            fileSHA(dataDir, "v41-reviewed-operator-prefixes.tsv"),
 			"verified_service_overlay":              fileSHA(dataDir, "v42-verified-service-overlay.tsv"),
-			"v37_blocked_base":                      fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt"),
 			"corporate_company_asn_origin_prefixes": fileSHA(opts.OutDir, "geoip_RU_company_asn_bgp_prefixes.txt"),
 			"corporate_core_prefixes":               fileSHA(opts.OutDir, "geoip_RU_company_asn_core_bgp_prefixes.txt"),
 			"shared_infrastructure_prefixes":        fileSHA(opts.OutDir, "geoip_RU_shared_infrastructure_bgp_prefixes.txt"),
 			"regional_origin_prefixes":              fileSHA(opts.OutDir, "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt"),
-			"blocked_exact_and_legacy":              fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"),
-			"blocked_resolver_only":                 fileSHA(opts.OutDir, "geoip_RU_blocked_ipresolve_resolver_only.txt"),
+			"blocked_exclusions":                    fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt"),
+			"blocked_exact_and_legacy":              fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt"),
+			"blocked_resolver_only":                 fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt"),
 		},
 	}
 	manifest["core_blocks"] = true

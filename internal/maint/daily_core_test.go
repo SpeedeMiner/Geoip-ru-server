@@ -21,7 +21,7 @@ func TestDailyDueRecheckCoreRelease(t *testing.T) {
 	write(dataDir, "v41-telegram-official-cidrs.txt", "91.108.4.0/22\n2001:b28:f23d::/48\n")
 	write(dataDir, "v41-regional-admission-exclusions.tsv", "prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on\n")
 	write(dataDir, "v41-reviewed-ipv6-admission-exclusions.tsv", "prefix\torigin_asn\tassignment_country\tbasis\tchecked_on\trdap_url\tgeofeed_url\n")
-	for _, name := range []string{"geoip_RU_v41_blocked_ip_exclusions.txt", "geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum", "geoip_RU_blocked_ip_exact_and_legacy_hard.txt", "v41-block-inputs.tar.gz"} {
+	for _, name := range []string{"geoip_RU_v41_blocked_ip_exclusions.txt", "geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum", "geoip_RU_blocked_ip_exclusions.txt", "v41-block-inputs.tar.gz"} {
 		if err := os.Remove(filepath.Join(releaseDir, name)); err != nil {
 			t.Fatal(err)
 		}

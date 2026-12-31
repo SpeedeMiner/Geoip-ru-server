@@ -293,24 +293,21 @@ var buildReplayRootFiles = []string{
 	"geoip_RU_BY_KZ_asn_stats.txt", "geoip_RU_company_asn_bgp_prefixes.txt",
 	"geoip_RU_company_asn_core_bgp_prefixes.txt", "geoip_RU_shared_infrastructure_bgp_prefixes.txt",
 	"geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt", "geoip_RU_blocked_ip_exclusions.txt",
-	"geoip_RU_blocked_ip_exact_and_legacy_hard.txt", "geoip_RU_blocked_ipresolve_resolver_only.txt",
 	"geoip_RU_blocked_ip_review_candidates.tsv", "geoip_RU_blocked_ip_stats.txt",
 	"geoip_RU_blocked_ip_checksums.sha256sum",
 }
 
 var buildReplaySets = map[string]string{
-	"rir_ru":                    "geoip_RU_rir_registered_prefixes.txt",
-	"iana_non_global":           "geoip_RU_iana_non_global_prefixes.txt",
-	"iana_global_exceptions":    "geoip_RU_iana_global_exceptions.txt",
-	"selected_asn_bgp":          "geoip_RU_BY_KZ_asn_bgp_prefixes.txt",
-	"global_bgp":                "geoip_RU_global_bgp_prefixes.txt",
-	"company_asn":               "geoip_RU_company_asn_bgp_prefixes.txt",
-	"core_company":              "geoip_RU_company_asn_core_bgp_prefixes.txt",
-	"shared_infra":              "geoip_RU_shared_infrastructure_bgp_prefixes.txt",
-	"regional_origin":           "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt",
-	"blocked_approved":          "geoip_RU_blocked_ip_exclusions.txt",
-	"blocked_exact_hard":        "geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
-	"blocked_resolved_advisory": "geoip_RU_blocked_ipresolve_resolver_only.txt",
+	"rir_ru":                 "geoip_RU_rir_registered_prefixes.txt",
+	"iana_non_global":        "geoip_RU_iana_non_global_prefixes.txt",
+	"iana_global_exceptions": "geoip_RU_iana_global_exceptions.txt",
+	"selected_asn_bgp":       "geoip_RU_BY_KZ_asn_bgp_prefixes.txt",
+	"global_bgp":             "geoip_RU_global_bgp_prefixes.txt",
+	"company_asn":            "geoip_RU_company_asn_bgp_prefixes.txt",
+	"core_company":           "geoip_RU_company_asn_core_bgp_prefixes.txt",
+	"shared_infra":           "geoip_RU_shared_infrastructure_bgp_prefixes.txt",
+	"regional_origin":        "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt",
+	"blocked_approved":       "geoip_RU_blocked_ip_exclusions.txt",
 }
 
 func bindBuildFile(dst map[string]string, key, path string, cache ...*FileHashCache) error {

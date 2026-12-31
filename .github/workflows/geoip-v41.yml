@@ -46,13 +46,9 @@ permissions:
   contents: read
 
 env:
-  V42_BGP_INDEX_ENGINE: "go"
   V42_PIPELINE_MODE: "v42"
-  V42_BLOCK_SOURCE_PROFILE: "core"
-  V42_UPSTREAM_SOURCE_PROFILE: "native"
   NORMALIZED_DIR: normalized
   RETENTION_TABLE: .github/data/v41-temporary-release-retention.tsv
-  V41_ADVISORY_DUPES: "1"
   RU_ASN_REGISTRY: geoip_RU_registered_asns.txt
   BY_KZ_ASN_REGISTRY: geoip_BY_KZ_registered_asns.txt
   COMPANY_ASN_REGISTRY: geoip_RU_company_asns.txt
@@ -75,7 +71,6 @@ env:
   IANA_V6_CSV: iana-ipv6-special-registry.csv
   IANA_PRIVATE_PREFIX_INPUT: geoip_RU_iana_non_global_prefixes.txt
   IANA_REACHABLE_PREFIX_INPUT: geoip_RU_iana_global_exceptions.txt
-  QUALITY_REPORT: geoip_RU_v37_base_quality_report.txt
   V41_QUALITY_REPORT: geoip_RU_quality_report.txt
   V41_METRICS: geoip_RU_v41_source_metrics.tsv
   V41_PREFIX_PROVENANCE: geoip_RU_v41_prefix_provenance.tsv
@@ -83,7 +78,6 @@ env:
   V41_BLOCKED_FILE: geoip_RU_v41_blocked_ip_exclusions.txt
   V41_BLOCKED_SHA: geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum
   V41_MANIFEST: geoip_RU_v41_manifest.json
-  PROVENANCE_FILE: geoip_RU_v37_additional_provenance.tsv
   ASN_MANIFEST: geoip_RU_BY_KZ_asn_manifest.txt
   COMPANY_ASN_MANIFEST: geoip_RU_company_asn_manifest.tsv
   COMPANY_ASN_PREFIXES: geoip_RU_company_asn_bgp_prefixes.txt
@@ -93,14 +87,11 @@ env:
   ASN_STATS: geoip_RU_BY_KZ_asn_stats.txt
   SOURCE_COUNTS: geoip_RU_source_counts.txt
   CATEGORY_AUDIT: geoip_RU_category_audit.tsv
-  OUTPUT_FILE: geoip_RU_v37_base.dat
   V41_OUTPUT_FILE: geoip_RU.dat
   CATEGORY_FILE: geoip_RU_categories.txt
   SOURCE_FILE: geoip_RU_sources.txt
   OUTPUT_SHA_FILE: geoip_RU.dat.sha256sum
   BLOCKED_IP_INPUT: geoip_RU_blocked_ip_exclusions.txt
-  BLOCKED_IP_EXACT_INPUT: geoip_RU_blocked_ip_exact_and_legacy_hard.txt
-  BLOCKED_IPRESOLVE_ONLY_INPUT: geoip_RU_blocked_ipresolve_resolver_only.txt
   BLOCKED_IP_SHA_FILE: geoip_RU_blocked_ip_exclusions.txt.sha256sum
   BLOCKED_SUBNET_INPUT: antifilter-subnet.lst
   BLOCKED_REVIEW_INPUT: geoip_RU_blocked_review_candidates.tsv
@@ -287,7 +278,7 @@ jobs:
           while IFS= read -r f; do
             [[ -z "$f" ]] && continue
             case "$f" in
-              .github/workflows/geoip-v41.yml|.github/workflows/geoip-v41-cdn-repair.yml|\
+              .github/workflows/geoip-v41.yml|\
               internal/policy/**|internal/replay/**|internal/gate/**|internal/emit/**|internal/bgpindex/**|\
               internal/ipset/**|internal/sourcehealth/**|internal/upstream/**|internal/pubgen/**|internal/fileutil/**|internal/geoipproto/**|\
               cmd/geoip-ctl/**|go.mod|go.sum|\
@@ -505,7 +496,6 @@ jobs:
           go_replay="$RUNNER_TEMP/geoip-ctl-replay"
           rm -rf "$go_replay"
           mkdir -p "$go_replay"
-          block_args=(--core-blocks --native-upstream)
           hold_args=()
           if [[ -n "${V42_HOLD_INPUTS:-}" ]]; then
               hold_args+=(--hold-inputs-dir "$V42_HOLD_INPUTS")
@@ -521,7 +511,7 @@ jobs:
               --mihomo "$compiler_dir/mihomo" \
               --mihomo-sha256 "$(v41_mihomo_bin_sha256)" \
               --size-metrics "$RUNNER_TEMP/v41-size-metrics.json" \
-              --emit-compat-reports=true "${block_args[@]}" "${hold_args[@]}" --json-summary
+              --emit-compat-reports=true "${hold_args[@]}" --json-summary
           # The assembled candidate contains normalized/ relative to the workspace.
           rm -rf normalized
           cp -a "$go_replay/normalized" ./normalized
@@ -532,7 +522,7 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
 
-          for file in "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$QUALITY_REPORT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_IP_EXACT_INPUT" "$BLOCKED_IPRESOLVE_ONLY_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_SUBNET_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS"; do
+          for file in "$V41_OUTPUT_FILE" "$OUTPUT_SHA_FILE" "$V41_BLOCKED_SHA" "$BLOCKED_IP_SHA_FILE" "$CATEGORY_FILE" "$SOURCE_FILE" "$SOURCE_COUNTS" "$CATEGORY_AUDIT" "$V41_QUALITY_REPORT" "$V41_METRICS" "$V41_PREFIX_PROVENANCE" "$V41_BLOCKED_PROVENANCE" "$V41_BLOCKED_FILE" "$V41_MANIFEST" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$COMPANY_ASN_PREFIXES" "$CORE_COMPANY_PREFIXES" "$SHARED_INFRASTRUCTURE_PREFIXES" "$COMPANY_ASN_POLICY" "$ASN_STATS" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$BLOCKED_SUBNET_INPUT" "$INPUT_PROVENANCE" "$INPUT_PROVENANCE_SHA" "$RIR_RUKZBY_PREFIX_INPUT" "$RIR_RUKZBY_STATS"; do
             test -s "$file" || { echo "::error::Missing or empty v41 build artifact: $file"; exit 1; }
           done
 
@@ -546,10 +536,7 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           test -s "$INPUT_PROVENANCE_SHA" || { echo "::error::Missing input provenance checksum"; exit 1; }
           sha256sum -c "$INPUT_PROVENANCE_SHA"
-          block_args=()
-          if [[ "$V42_BLOCK_SOURCE_PROFILE" == core ]]; then block_args=(--core-blocks); fi
-          if [[ "$V42_UPSTREAM_SOURCE_PROFILE" == native ]]; then block_args+=(--native-upstream); fi
-          "$GEOIP_CTL" validate base-artifacts --mode "$V42_PIPELINE_MODE" "${block_args[@]}" "${input[@]}" "$OUTPUT_FILE" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "$RIR_STATS" "$SOURCE_COUNTS" "$QUALITY_REPORT" "$PROVENANCE_FILE" "$CATEGORY_AUDIT" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE"
+          "$GEOIP_CTL" validate base-artifacts --mode "$V42_PIPELINE_MODE" "${input[@]}" "$ASN_MANIFEST" "$COMPANY_ASN_MANIFEST" "$ASN_STATS" "$RIR_STATS" "$SOURCE_COUNTS" "$V41_QUALITY_REPORT" "$CATEGORY_AUDIT" "$BY_KZ_ASN_REGISTRY" "$BLOCKED_IP_INPUT" "$BLOCKED_REVIEW_INPUT" "$BLOCKED_STATS_INPUT" "$BLOCKED_CHECKSUMS_INPUT" "$INPUT_PROVENANCE"
 
           # Independent v41 validation: the final GeoIP must contain exactly RU and PRIVATE,
           # with PRIVATE and the combined RKN set excluded from RU.
@@ -584,7 +571,7 @@ jobs:
           echo "=== Source manifest ==="
           cat "$SOURCE_FILE"
           echo "=== Quality report ==="
-          cat "$QUALITY_REPORT"
+          cat "$V41_QUALITY_REPORT"
           echo "=== SHA256 ==="
           sha256sum -c "$OUTPUT_SHA_FILE"
           cat "$OUTPUT_SHA_FILE"
@@ -598,18 +585,15 @@ jobs:
           sha256sum -c "$OUTPUT_SHA_FILE"
           sha256sum -c "$V41_BLOCKED_SHA"
           input=(--normalized "$NORMALIZED_DIR")
-          bgp_args=()
-          if [[ "$V42_BGP_INDEX_ENGINE" == go || "$V42_UPSTREAM_SOURCE_PROFILE" == native ]]; then
-            bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/geoip-ctl-replay/loo-bgp-index")
-          fi
+          bgp_args=(--engine=go --bgp-index-dir "$RUNNER_TEMP/geoip-ctl-replay/loo-bgp-index")
           "$GEOIP_CTL" validate pre-publish \
             --global-guard-root . --ris-dir "$RUNNER_TEMP/v41-riswhois" "${bgp_args[@]}" \
             "${input[@]}" \
             --geoip "$V41_OUTPUT_FILE" --reference "$V41_OUTPUT_FILE" \
             --telegram-feed "$TELEGRAM_OFFICIAL_INPUT" \
             --blocked-union "$BLOCKED_IP_INPUT" \
-            --blocked-exact "$BLOCKED_IP_EXACT_INPUT" \
-            --blocked-resolved "$BLOCKED_IPRESOLVE_ONLY_INPUT" \
+            --blocked-exact "$BLOCKED_IP_INPUT" \
+            --blocked-resolved "$BLOCKED_IP_INPUT" \
             --company-all "$COMPANY_ASN_PREFIXES" \
             --company-core "$CORE_COMPANY_PREFIXES" \
             --company-shared "$SHARED_INFRASTRUCTURE_PREFIXES" \
@@ -656,8 +640,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          block_scope=--block-inputs
-          if [[ "$V42_BLOCK_SOURCE_PROFILE" == core ]]; then block_scope=--core-block-inputs; fi
+          block_scope=--core-block-inputs
           /tmp/geoip-ctl bundle "$block_scope" create \
             "$INPUT_PROVENANCE" . "$BLOCK_INPUTS_ARCHIVE"
           sha256sum "$BLOCK_INPUTS_ARCHIVE" > "$BLOCK_INPUTS_SHA"
@@ -769,7 +752,7 @@ jobs:
           retention-days: 3
 
       - name: Retain the candidate's Go BGP index
-        if: github.event_name == 'pull_request' && env.V42_BGP_INDEX_ENGINE == 'go'
+        if: github.event_name == 'pull_request'
         id: bgp_index
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -815,10 +798,8 @@ jobs:
             geoip_RU_BY_KZ_asn_stats.txt
             geoip_RU_BY_KZ_rir_registered_prefixes.tsv
             geoip_RU_BY_KZ_rir_stats.txt
-            geoip_RU_blocked_ip_exact_and_legacy_hard.txt
             geoip_RU_blocked_ip_exclusions.txt
             geoip_RU_blocked_ip_exclusions.txt.sha256sum
-            geoip_RU_blocked_ipresolve_resolver_only.txt
             geoip_RU_blocked_review_candidates.tsv
             geoip_RU_blocked_source_stats.txt
             geoip_RU_blocked_sources.sha256
@@ -842,7 +823,6 @@ jobs:
             geoip_RU_sources.txt
             normalized/manifest.json
             normalized/**/*.gz
-            geoip_RU_v37_base_quality_report.txt
             geoip_RU_v41_blocked_ip_exclusions.txt
             geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum
             geoip_RU_v41_blocked_provenance.tsv
@@ -966,7 +946,7 @@ jobs:
             --overrides "$GITHUB_WORKSPACE/.github/data/v41-static-overrides.tsv" \
             --retention "$GITHUB_WORKSPACE/$RETENTION_TABLE" \
             --origins "$RU_PREFIX_INPUT" --rir "$RIR_RUKZBY_PREFIX_INPUT" \
-            --hard "$BLOCKED_IP_EXACT_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" --archive "$IPVERSE_BGP_ARCHIVE" --policy-manifest "$V41_MANIFEST" --policy-sha256 "${{ steps.strict_health.outputs.policy_sha256 }}" \
+            --hard "$BLOCKED_IP_INPUT" --core "$CORE_COMPANY_PREFIXES" --geoip "$V41_OUTPUT_FILE" --archive "$IPVERSE_BGP_ARCHIVE" --policy-manifest "$V41_MANIFEST" --policy-sha256 "${{ steps.strict_health.outputs.policy_sha256 }}" \
             --geographic-ipv4 "$GITHUB_WORKSPACE/.github/data/v41-regional-admission-exclusions.tsv" \
             --geographic-ipv6 "$GITHUB_WORKSPACE/.github/data/v41-reviewed-ipv6-admission-exclusions.tsv" \
             --output "$RUNNER_TEMP/v41-corporate-review.json" --summary "$GITHUB_STEP_SUMMARY" \
@@ -1251,7 +1231,6 @@ jobs:
           path: ${{ runner.temp }}
 
       - name: Download the candidate's Go BGP index
-        if: env.V42_BGP_INDEX_ENGINE == 'go'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.assemble.outputs.bgp_index_id }}
@@ -1745,13 +1724,11 @@ jobs:
           echo "CORE_CORPORATE origins: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_company_asn_core_bgp_prefixes.txt"
           echo "SHARED_INFRA origins: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_shared_infrastructure_bgp_prefixes.txt"
           echo "ASN exception policy: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_company_asn_policy.tsv"
-          echo "Exact/legacy hard blocks: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
-          echo "Resolver-only block candidates: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_ipresolve_resolver_only.txt"
           echo "RIR RU+BY+KZ resource inventory: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_BY_KZ_rir_registered_prefixes.tsv"
           echo "RIR RU-only legacy corroboration list: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_rir_registered_prefixes.txt"
           echo "Global BGP observation set: retained in the assembled candidate artifact; not copied to the release branch."
           echo "BY/KZ RIR ASN inventory: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_BY_KZ_registered_asns.txt"
-          echo "v37 approved blocked prefixes: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_ip_exclusions.txt"
+          echo "v42 approved blocked exclusions: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_ip_exclusions.txt"
           echo "v41 expanded RKN exclusions: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_v41_blocked_ip_exclusions.txt"
           echo "Blocked feed stats: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_source_stats.txt"
           echo "Blocked source review candidates: https://raw.githubusercontent.com/${{ github.repository }}/release/geoip_RU_blocked_review_candidates.tsv"

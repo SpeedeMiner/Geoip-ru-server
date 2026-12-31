@@ -44,8 +44,6 @@ type BlockedConfig struct {
 	ConfirmedIPRecordsPath string
 	SubnetPath             string
 	ApprovedOut            string
-	ExactApprovedOut       string
-	ResolvedApprovedOut    string
 	ReviewOut              string
 	StatsOut               string
 	ChecksumsOut           string
@@ -320,16 +318,7 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 	}
 
 	approvedHeader := "# v41 approved blocked destinations: current Core inputs only."
-	resolvedHeader := "# v41 advisory layer: unavailable in Core prep; not negative evidence."
 	accSpace, err := writePrefixSet(cfg.ApprovedOut, approvedHeader, accepted)
-	if err != nil {
-		return nil, err
-	}
-	exactSpace, err := writePrefixSet(cfg.ExactApprovedOut, "# v41 hard blocks: current bounded subnet feed, reviewed direct registry IP records and Telegram policy.", exactAccepted)
-	if err != nil {
-		return nil, err
-	}
-	resSpace, err := writePrefixSet(cfg.ResolvedApprovedOut, resolvedHeader, resolvedAccepted)
 	if err != nil {
 		return nil, err
 	}
@@ -380,9 +369,7 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 		fmt.Fprintf(&sumSB, "%s  %s  source=%s\n", dig, filepath.Base(p), src)
 	}
 	for _, pair := range []struct{ path, label string }{
-		{cfg.ApprovedOut, "approved-union"},
-		{cfg.ExactApprovedOut, "exact-hard"},
-		{cfg.ResolvedApprovedOut, "resolver-only"},
+		{cfg.ApprovedOut, "approved-exclusions"},
 		{cfg.ReviewOut, "review-only"},
 	} {
 		dig, _, err := hashReplayFile(pair.path, cfg.hashCache)
@@ -399,10 +386,20 @@ func PrepareBlockedSources(cfg BlockedConfig) (*BlockedOutputs, error) {
 		return nil, errGuard("approved blocked prefix set unexpectedly small: %d (min %d)", len(accepted), minAcc)
 	}
 
+	exactPrefixes := make([]netip.Prefix, 0, len(exactAccepted))
+	for p := range exactAccepted {
+		exactPrefixes = append(exactPrefixes, p)
+	}
+	resolvedPrefixes := make([]netip.Prefix, 0, len(resolvedAccepted))
+	for p := range resolvedAccepted {
+		resolvedPrefixes = append(resolvedPrefixes, p)
+	}
+	exactSpace, _ := ipset.FromPrefixes(exactPrefixes)
+	resolvedSpace, _ := ipset.FromPrefixes(resolvedPrefixes)
 	return &BlockedOutputs{
 		ApprovedSpace: accSpace,
 		ExactSpace:    exactSpace,
-		ResolvedSpace: resSpace,
+		ResolvedSpace: resolvedSpace,
 		ReviewCount:   len(reviewList),
 		FeedStatus:    feedStatus,
 	}, nil

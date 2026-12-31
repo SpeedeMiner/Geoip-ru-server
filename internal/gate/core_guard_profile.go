@@ -13,7 +13,7 @@ import (
 const corePipelineContract = "v42-core-v2"
 
 var coreOverlayKeys = map[string]bool{
-	"base_v37_address_space": true, "block_diagnostic_state": true, "blocked": true, "core_blocks": true,
+	"pre_policy_address_space": true, "block_diagnostic_state": true, "blocked": true, "core_blocks": true,
 	"corporate_company_asn_prefixes": true, "corporate_core_prefixes": true,
 	"corporate_priority_conflicts": true,
 	"final_v41_address_space":      true, "generated_at": true,
@@ -38,7 +38,7 @@ var coreOverlayInputs = map[string]bool{
 	"reviewed_corporate_byoip": true, "reviewed_ipv6_admission_exclusions": true,
 	"reviewed_operator_prefixes": true, "reviewed_reachable_cdn": true,
 	"reviewed_unreachable": true, "routing_fixtures": true,
-	"shared_infrastructure_prefixes": true, "v37_blocked_base": true,
+	"shared_infrastructure_prefixes": true, "blocked_exclusions": true,
 	"verified_service_overlay": true,
 }
 

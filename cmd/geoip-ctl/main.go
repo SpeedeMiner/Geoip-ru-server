@@ -111,8 +111,6 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
 	buildIndex := fs.Bool("build-index", true, "build immutable BGP index inside <out-dir>/loo-bgp-index (always rebuilt in strict mode)")
 	extractNorm := fs.Bool("extract-normalized", true, "deprecated: always enabled in v42")
-	fs.Bool("core-blocks", false, "deprecated: always enabled in v42")
-	fs.Bool("native-upstream", false, "deprecated: always enabled in v42")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
 	}
@@ -404,8 +402,6 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	mihomoSHA := fs.String("mihomo-sha256", "", "optional expected SHA-256 of mihomo binary")
 	skipMRS := fs.Bool("skip-mrs", false, "skip geoip_RU.mrs emission (unit tests only)")
 	emitCompat := fs.Bool("emit-compat-reports", true, "emit downstream compatibility reports and geoip_RU_v41_manifest.json")
-	fs.Bool("core-blocks", false, "deprecated: always enabled in v42")
-	fs.Bool("native-upstream", false, "deprecated: always enabled in v42")
 	sizeMetrics := fs.String("size-metrics", "", "optional output path for v41-size-metrics.json")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	workers := fs.Int("workers", 4, "worker count (reserved)")

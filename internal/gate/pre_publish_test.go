@@ -91,10 +91,9 @@ func newPrePublishFixture(t *testing.T) *prePublishFixture {
 	service := write("v42-verified-service-overlay.tsv", "prefix\n")
 	subnet := write("subnet.txt", "")
 	confirmed := write("confirmed.tsv", "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n")
-	empty := write("empty.txt", "")
 	o := OverlayOptions{
 		NormalizedDir: normalized, GeoIPPath: dat, TelegramFeedPath: tg,
-		BlockedUnionPath: hard, BlockedExactPath: hard, BlockedResolvedPath: empty,
+		BlockedUnionPath: hard, BlockedExactPath: hard, BlockedResolvedPath: hard,
 		CompanyAllPath: core, CompanyCorePath: core, CompanySharedPath: shared,
 		RegionalOriginPrefixesPath: orig, RegionalAdmissionPath: reg,
 		ReviewedIPv6AdmissionPath: v6, ReviewedOperatorPrefixesPath: operators,
@@ -126,8 +125,8 @@ func newPrePublishFixture(t *testing.T) *prePublishFixture {
 		},
 		inputs: map[string]string{
 			"corporate_company_asn_origin_prefixes": core, "corporate_core_prefixes": core,
-			"shared_infrastructure_prefixes": shared, "blocked_exact_and_legacy": hard,
-			"blocked_resolver_only": empty, "regional_origin_prefixes": orig,
+			"shared_infrastructure_prefixes": shared, "blocked_exclusions": hard,
+			"blocked_exact_and_legacy": hard, "blocked_resolver_only": hard, "regional_origin_prefixes": orig,
 			"regional_admission_exclusions": reg, ReviewedIPv6RecordKey: v6,
 			"reviewed_operator_prefixes": operators, "reviewed_corporate_byoip": byoip,
 			"corporate_asn_policy": policy, "routing_fixtures": fixtures,

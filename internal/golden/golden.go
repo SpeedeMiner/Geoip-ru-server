@@ -369,8 +369,6 @@ var RequiredIntervalFiles = []string{
 	"geoip_RU_iana_non_global_prefixes.txt",
 	"geoip_RU_iana_global_exceptions.txt",
 	"geoip_RU_blocked_ip_exclusions.txt",
-	"geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
-	"geoip_RU_blocked_ipresolve_resolver_only.txt",
 }
 
 func loadIntervalSpaceFromFile(path string) (ipset.Space, error) {

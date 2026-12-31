@@ -494,7 +494,7 @@ func BuildPositiveDiscovery(opts PositiveDiscoveryOptions) (*PositiveDiscoveryRe
 	// Core may omit the legacy hard sidecar. Use the same bounded
 	// block evidence as ASN monitoring for discovery overlap accounting.
 	var coreBlocks *ipset.Space
-	if _, statErr := os.Stat(filepath.Join(opts.ReleaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt")); os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(filepath.Join(opts.ReleaseDir, "geoip_RU_blocked_ip_exclusions.txt")); os.IsNotExist(statErr) {
 		legacy := filepath.Join(opts.ReleaseDir, "geoip_RU_v41_blocked_ip_exclusions.txt")
 		blocks, err := discoveryinput.ReadDiscoveryBlockFeed(opts.ReleaseDir, opts.DataDir, legacy)
 		if err != nil {
