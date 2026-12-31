@@ -185,7 +185,7 @@ jobs:
                 "$RUNNER_TEMP/v42-release/$name" 60 134217728 false
             done
           fi
-          for name in v41-block-inputs.tar.gz geoip_RU_blocked_ip_exact_and_legacy_hard.txt geoip_RU_v41_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
+          for name in v41-block-inputs.tar.gz geoip_RU_blocked_ip_exclusions.txt geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt; do
             if [[ ! -f "$RUNNER_TEMP/v42-release/$name" ]]; then
               bash "$fetch_helper" "$GITHUB_REPOSITORY" "$rel_sha" "$name" \
                 "$RUNNER_TEMP/v42-release/$name" 60 134217728 true

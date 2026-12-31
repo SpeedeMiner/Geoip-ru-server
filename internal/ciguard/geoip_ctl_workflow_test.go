@@ -9,6 +9,24 @@ import (
 	"testing"
 )
 
+func TestScheduledWorkflowsFetchCanonicalHardExclusions(t *testing.T) {
+	for _, name := range []string{"v42-daily-maintenance", "v42-quality-audit"} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", name+".yml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			src := string(raw)
+			if strings.Contains(src, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt") {
+				t.Fatal("workflow must not request the retired hard-exclusion asset")
+			}
+			if !strings.Contains(src, "geoip_RU_blocked_ip_exclusions.txt") {
+				t.Fatal("workflow must request the canonical hard-exclusion asset")
+			}
+		})
+	}
+}
+
 func TestV42MaintenanceCtlArtifactReuse(t *testing.T) {
 	for _, name := range []string{"v42-daily-maintenance", "v42-quality-audit"} {
 		t.Run(name, func(t *testing.T) {
