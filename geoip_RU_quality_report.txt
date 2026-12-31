@@ -1,7 +1,7 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
 Generated UTC: 2026-12-31T00:00:00+00:00
-Virtual pre-overlay SHA-256: 451505fd7cc820352eff8419d813d5ae07b236933aa78f20afd2c9bd88f5c531
-v41 GeoIP SHA-256: 974f1e6daf18226389e7c907b46fc9ab62f4f8f956bced11506ff7e2b609e1f4
+Virtual pre-overlay SHA-256: 967ebb9d74e29e9d84bea6fa6e09aabc1c3ceb7514965c2f4aa484878bfd587a
+v41 GeoIP SHA-256: f7e983f6df5a11d57c645098623de9d4c534405a758a0e11c10812321a848eaa
 
 POLICY
 - PRIVATE has absolute precedence.
@@ -11,21 +11,21 @@ POLICY
 - Regional registration alone does not imply corporate ownership.
 
 V41 FINAL
-RU CIDRs: 14982
-RU IPv4 addresses: 52013245
-RU IPv6 addresses: 920580862805460151066311008452608
+RU CIDRs: 14987
+RU IPv4 addresses: 52012733
+RU IPv6 addresses: 920580843462647037232244213153792
 PRIVATE IPv4 addresses: 592708862
 PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
 
 RKN BLOCKS AND CORPORATE COMPANY-ASN EXCEPTION
 Current Core approved blocked CIDRs: 826
 Effective v41 blocked CIDRs after class-aware exceptions: 420
-All company origin prefixes: 5748; IPv4 addresses=25733376; IPv6 addresses=30388823938240635837531182596096
-CORE_CORPORATE origin prefixes: 616; SHARED_INFRA origin prefixes: 5132
+All company origin prefixes: 5749; IPv4 addresses=25734400; IPv6 addresses=30388823938240635837531182596096
+CORE_CORPORATE origin prefixes: 616; SHARED_INFRA origin prefixes: 5133
 Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)
 
-SHA-256 output: 974f1e6daf18226389e7c907b46fc9ab62f4f8f956bced11506ff7e2b609e1f4
-UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"920580862805460151066311008452608","before_ipv6_addresses":"922086205146786091168363391746048","ignored_overbroad_ris_routes":1,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1208,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
+SHA-256 output: f7e983f6df5a11d57c645098623de9d4c534405a758a0e11c10812321a848eaa
+UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"920580843462647037232244213153792","before_ipv6_addresses":"922086185803972977334296596447232","ignored_overbroad_ris_routes":1,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1214,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
 Status: PASS
@@ -37,7 +37,7 @@ Exception source membership does not prove a current regulator IP block
 ipv4: hard_direct=0, unprotected=0
   PROTECTED_COVERAGE CORE_CORPORATE: eligible=629504, missing_addresses=0, missing_cidrs=0
   PROTECTED_COVERAGE BYOIP: eligible=0, missing_addresses=0, missing_cidrs=0
-  PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1104640, missing_addresses=0, missing_cidrs=0
+  PROTECTED_COVERAGE LOCAL_CLOUD: eligible=1104384, missing_addresses=0, missing_cidrs=0
   CORE_CORPORATE: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   SHARED_INFRA: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   OTHER: addresses=0, current_ip_lst=0, current_subnet_lst=0, service_protected=0, review_cidr_count=0, review_cidrs_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
