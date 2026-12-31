@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	"encoding/csv"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -281,58 +280,6 @@ func ValidateSHA256(path, expected string) error {
 		return errors.New("pinned input SHA-256 mismatch")
 	}
 	return nil
-}
-
-// ValidateServicesInput checks the Kyoresuas JSON service catalog (>= 50 services).
-func ValidateServicesInput(path string) (services, uniquePrefixes int, err error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return 0, 0, err
-	}
-	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &doc); err != nil || len(doc) == 0 {
-		return 0, 0, errors.New("invalid service catalog JSON")
-	}
-	prefixes := map[netip.Prefix]bool{}
-	for svcName, body := range doc {
-		var entry struct {
-			IPv4  []string `json:"ipv4"`
-			IPv6  []string `json:"ipv6"`
-			CIDRs []string `json:"cidrs"`
-		}
-		var list []string
-		if err := json.Unmarshal(body, &entry); err == nil {
-			list = append(list, entry.IPv4...)
-			list = append(list, entry.IPv6...)
-			list = append(list, entry.CIDRs...)
-		} else if err2 := json.Unmarshal(body, &list); err2 != nil {
-			return 0, 0, fmt.Errorf("invalid service entry %q", svcName)
-		}
-		services++
-		for _, tok := range list {
-			tok = strings.TrimSpace(tok)
-			if tok == "" {
-				continue
-			}
-			if strings.ContainsRune(tok, '/') {
-				p, perr := netip.ParsePrefix(tok)
-				if perr != nil {
-					return 0, 0, fmt.Errorf("invalid CIDR %q in service %q", tok, svcName)
-				}
-				prefixes[p.Masked()] = true
-			} else {
-				addr, aerr := netip.ParseAddr(tok)
-				if aerr != nil {
-					return 0, 0, fmt.Errorf("invalid IP %q in service %q", tok, svcName)
-				}
-				prefixes[netip.PrefixFrom(addr, addr.BitLen())] = true
-			}
-		}
-	}
-	if services < 50 {
-		return 0, 0, fmt.Errorf("Kyoresuas ru-standard service catalog unexpectedly small: %d services", services)
-	}
-	return services, len(prefixes), nil
 }
 
 // ServiceInventoryRow represents one validated row of v41-service-inventory.tsv.

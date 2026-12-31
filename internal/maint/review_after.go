@@ -964,14 +964,7 @@ func (l *reviewAfterRateLimiter) wait(ctx context.Context) error {
 func reviewAfterFetchRetry(ctx context.Context, fetch ReviewAfterFetcher, url string) ([]byte, error) {
 	return fetch(ctx, url)
 }
-func rdapCoversPrefix(start, end string, p netip.Prefix) bool {
-	a, e1 := netip.ParseAddr(start)
-	b, e2 := netip.ParseAddr(end)
-	if e1 != nil || e2 != nil || a.BitLen() != p.Addr().BitLen() || b.BitLen() != a.BitLen() {
-		return false
-	}
-	return addrAtOrBefore(a, p.Masked().Addr()) && addrAtOrBefore(prefixLastAddress(p), b)
-}
+
 func addrAtOrBefore(a, b netip.Addr) bool { return a.Compare(b) <= 0 }
 
 func prefixLastAddress(p netip.Prefix) netip.Addr {

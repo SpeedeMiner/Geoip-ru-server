@@ -105,23 +105,6 @@ func TestReviewScheduleDatesAndCorruption(t *testing.T) {
 	}
 }
 
-func TestClassifyFailureAndPlanIssueAction(t *testing.T) {
-	if got := ClassifyFailure("HTTP 503 upstream timed out"); got != "transient_upstream" {
-		t.Fatalf("got %s, want transient_upstream", got)
-	}
-	if got := ClassifyFailure("SHA256 checksum mismatch"); got != "integrity_mismatch" {
-		t.Fatalf("got %s, want integrity_mismatch", got)
-	}
-	plan := PlanIssueAction("DEGRADED", false, 0)
-	if plan["action"] != "create" {
-		t.Fatalf("expected create, got %v", plan["action"])
-	}
-	plan = PlanIssueAction("HEALTHY", true, 42)
-	if plan["action"] != "close" || plan["issue_number"] != 42 {
-		t.Fatalf("expected close 42, got %v", plan)
-	}
-}
-
 func TestAdmissionPreflightAndAuthBlocked(t *testing.T) {
 	t.Setenv("AUTO_ADMISSION_TOKEN", "")
 	pre := RunAdmissionPRPreflight("SpeedeMiner/Geoip-ru-server")

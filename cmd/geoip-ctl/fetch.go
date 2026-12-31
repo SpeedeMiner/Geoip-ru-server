@@ -10,36 +10,6 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/upstream"
 )
 
-func runFetch(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl fetch <locked> [flags]")
-		return exitIOError
-	}
-	switch args[0] {
-	case "locked":
-		fs := flag.NewFlagSet("fetch locked", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		lock := fs.String("lock", "", "path to source lock JSON")
-		prov := fs.String("provenance", "", "path to provenance TSV")
-		root := fs.String("root", ".", "destination directory")
-		if err := fs.Parse(args[1:]); err != nil {
-			return exitIOError
-		}
-		if *lock == "" || *prov == "" {
-			fmt.Fprintln(stderr, "ERROR: --lock and --provenance are required")
-			return exitIOError
-		}
-		if err := upstream.FetchLocked(*lock, *prov, *root, nil); err != nil {
-			fmt.Fprintf(stderr, "ERROR: %v\n", err)
-			return exitIOError
-		}
-		return exitOK
-	default:
-		fmt.Fprintf(stderr, "unknown fetch subcommand %q\n", args[0])
-		return exitIOError
-	}
-}
-
 func runValidateDownload(args []string, stdout, stderr io.Writer) int {
 	// Support positional <file> appearing before or after flags.
 	var flagArgs, posArgs []string
@@ -140,20 +110,6 @@ func runValidateDownload(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 	}
-	return exitOK
-}
-
-func runValidateServicesInput(args []string, stdout, stderr io.Writer) int {
-	if len(args) != 1 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl validate services-input <file>")
-		return exitIOError
-	}
-	svcs, unique, err := upstream.ValidateServicesInput(args[0])
-	if err != nil {
-		fmt.Fprintf(stderr, "invalid service catalog: %v\n", err)
-		return exitIOError
-	}
-	fmt.Fprintf(stdout, "{\"services\": %d, \"unique_prefixes\": %d}\n", svcs, unique)
 	return exitOK
 }
 

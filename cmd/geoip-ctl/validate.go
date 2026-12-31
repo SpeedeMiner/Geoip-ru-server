@@ -24,7 +24,7 @@ func appendTextFile(path, text string) error {
 
 func runValidate(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl validate <download|services-input|service-inventory|telegram|publication-bounds|priority-loss|block-feed-counts|routing-matrix|reviewed-ipv6|base-artifacts|overlay|pre-publish> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl validate <download|service-inventory|telegram|publication-bounds|priority-loss|block-feed-counts|routing-matrix|reviewed-ipv6|base-artifacts|overlay|pre-publish> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -33,8 +33,6 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		return runValidatePrePublish(rest, stdout, stderr)
 	case "download":
 		return runValidateDownload(rest, stdout, stderr)
-	case "services-input":
-		return runValidateServicesInput(rest, stdout, stderr)
 	case "service-inventory":
 		return runValidateServiceInventory(rest, stdout, stderr)
 	case "telegram":

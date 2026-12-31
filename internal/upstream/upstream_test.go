@@ -4,7 +4,6 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -108,43 +107,6 @@ func TestConditionalMetadata304AndNoStore(t *testing.T) {
 		return http.StatusNotModified, map[string]string{"etag": `"v1"`}, nil
 	}, clock); err == nil {
 		t.Fatal("expected error for expired 304")
-	}
-}
-
-func TestFetchLocked(t *testing.T) {
-	dir := t.TempDir()
-	data := []byte("hello locked")
-	sum := sha256.Sum256(data)
-	sha := hex.EncodeToString(sum[:])
-	lockPath := filepath.Join(dir, "lock.json")
-	provPath := filepath.Join(dir, "prov.tsv")
-	raw, _ := json.Marshal(map[string]LockedSourceSpec{
-		"sample.txt": {
-			URL:    "https://raw.githubusercontent.com/o/r/" + strings.Repeat("a", 40) + "/sample.txt",
-			SHA256: sha, Bytes: int64(len(data)),
-		},
-	})
-	_ = os.WriteFile(lockPath, raw, 0o644)
-	if err := FetchLocked(lockPath, provPath, dir, func(u, o string, capBytes int64, meta bool) error {
-		return os.WriteFile(o, data, 0o600)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	prov, _ := os.ReadFile(provPath)
-	if !strings.Contains(string(prov), "LOCKED sample.txt\tsample.txt\t") {
-		t.Fatalf("unexpected provenance: %q", string(prov))
-	}
-
-	// Unversioned URL rejected.
-	badRaw, _ := json.Marshal(map[string]LockedSourceSpec{
-		"sample.txt": {
-			URL:    "https://github.com/o/r/releases/download/latest/sample.txt",
-			SHA256: sha, Bytes: int64(len(data)),
-		},
-	})
-	_ = os.WriteFile(lockPath, badRaw, 0o644)
-	if err := FetchLocked(lockPath, provPath, dir, nil); err == nil {
-		t.Fatal("expected error for unversioned /latest/ URL")
 	}
 }
 
