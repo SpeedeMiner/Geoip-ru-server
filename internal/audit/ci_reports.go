@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 	"io"
@@ -1518,19 +1519,24 @@ func CollectProviderSnapshot(catalogPath, outPath string) error {
 			if err != nil {
 				continue
 			}
-			body, _ := io.ReadAll(io.LimitReader(resp.Body, maxAuditFeedBytes))
+			body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxAuditFeedBytes))
 			_ = resp.Body.Close()
-			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-				status = "AVAILABLE"
+			if readErr == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				var parsed []string
 				sc := bufio.NewScanner(bytes.NewReader(body))
+				sc.Buffer(make([]byte, 64*1024), maxAuditFeedBytes+1)
 				for sc.Scan() {
 					line := strings.TrimSpace(sc.Text())
 					if line == "" || strings.HasPrefix(line, "#") {
 						continue
 					}
 					if px, err := netip.ParsePrefix(strings.Fields(line)[0]); err == nil {
-						cidrs = append(cidrs, px.Masked().String())
+						parsed = append(parsed, px.Masked().String())
 					}
+				}
+				if sc.Err() == nil {
+					status = "AVAILABLE"
+					cidrs = append(cidrs, parsed...)
 				}
 			}
 		}
@@ -1555,15 +1561,13 @@ func writeGzipJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	gz := gzip.NewWriter(f)
 	enc := json.NewEncoder(gz)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(v); err != nil {
-		_ = gz.Close()
-		return err
+		return errors.Join(err, gz.Close(), f.Close())
 	}
-	return gz.Close()
+	return errors.Join(gz.Close(), f.Close())
 }
 
 func readCDNAdvisory(snapshotPath string) (map[string]any, map[string]ipset.Space) {
