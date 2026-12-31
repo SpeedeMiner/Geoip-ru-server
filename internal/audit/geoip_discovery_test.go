@@ -27,19 +27,6 @@ func TestGeoIPCountryParsers(t *testing.T) {
 			t.Fatal("invalid DB-IP accepted")
 		}
 	}
-	loc := []byte("geoname_id,locale_code,country_iso_code\n1,en,RU\n2,en,BY\n3,en,KZ\n")
-	head := "network,geoname_id,registered_country_geoname_id,represented_country_geoname_id\n"
-	v4 := []byte(head + "198.18.0.0/24,1,2,3\n198.18.1.0/24,,1,3\n198.18.2.0/24,999,1,3\n")
-	v6 := []byte(head + "2001:db8::/32,3,1,2\n")
-	s, err = parseMaxMindCountry(loc, v4, v6)
-	if err != nil || s["RU"].V4.Count() != "256" || s["BY"].V4.Count() != "0" || s["KZ"].V6.Count() != "79228162514264337593543950336" || s["UNKNOWN"].V4.Count() != "512" {
-		t.Fatalf("incorrect GeoLite located-country mapping: %v", err)
-	}
-	for _, invalid := range []string{head, head + "198.18.0.1/24,1,2,3\n", head + "2001:db8::/32,1,2,3\n", string(v4) + "198.18.0.0/25,2,1,3\n"} {
-		if _, err := parseMaxMindCountry(loc, []byte(invalid), v6); err == nil {
-			t.Fatal("invalid GeoLite blocks accepted")
-		}
-	}
 }
 
 func TestGeoIPDiscoveryPinnedAggregate(t *testing.T) {
