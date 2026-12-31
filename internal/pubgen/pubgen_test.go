@@ -503,3 +503,45 @@ func TestRollingPathsRejectsLegacy(t *testing.T) {
 		t.Fatal("legacy mode accepted")
 	}
 }
+
+func TestDefaultRollingAssetPrunePaginates(t *testing.T) {
+	root := t.TempDir()
+	policy := fmt.Sprintf(`{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64))
+	rollingPolicyFixture(t, root, policy, replay.SchemaRIS)
+	paths, err := RollingPathsForCandidate(root, "v42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := make([]map[string]any, 100)
+	for i := range first {
+		first[i] = map[string]any{"id": i + 1, "name": fmt.Sprintf("obsolete-%03d", i)}
+	}
+	pages, err := json.Marshal([]any{first, []any{map[string]any{"id": 101, "name": "obsolete-second-page"}, map[string]any{"id": 102, "name": filepath.Base(paths[0])}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "pages.json"), pages, 0600); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\ncase \"$*\" in\n 'api repos/example/geoip/releases/tags/latest-geoip-client-v41') echo '{\"id\":42,\"tag_name\":\"latest-geoip-client-v41\",\"draft\":false,\"assets\":[]}' ;;\n 'api --paginate --slurp repos/example/geoip/releases/42/assets?per_page=100') cat \"$FIXTURE_DIR/pages.json\" ;;\n 'api --method DELETE repos/example/geoip/releases/assets/'*) echo \"$4\" >> \"$FIXTURE_DIR/deleted\" ;;\n *) exit 1 ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FIXTURE_DIR", bin)
+	result, err := PruneRollingAssets("example/geoip", root, "v42", false, DefaultRollingAssetPruneAPI())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Deleted) != 101 || !slices.Contains(result.Deleted, "obsolete-second-page") || !slices.Contains(result.Kept, filepath.Base(paths[0])) || len(result.Errors) != 0 {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	deleted, err := os.ReadFile(filepath.Join(bin, "deleted"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(strings.Fields(string(deleted))) != 101 || !strings.Contains(string(deleted), "/101\n") {
+		t.Fatalf("unexpected deletes: %s", deleted)
+	}
+}

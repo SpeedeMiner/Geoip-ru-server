@@ -621,3 +621,45 @@ func TestReviewAfterCoveringAndMoreSpecificRoutes(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewAfterApplyOverdue(t *testing.T) {
+	dir := writeReviewAfterFixture(t)
+	path := filepath.Join(dir, "v41-reviewed-operator-prefixes.tsv")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = []byte(strings.ReplaceAll(string(data), "2027-02-11", "2026-01-01"))
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = RunReviewAfterVerification(context.Background(), ReviewAfterOptions{DataDir: dir, WithinDays: 60, ExtendDays: 90, Apply: true, AsOf: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), Fetcher: reviewAfterFixtureFetcher})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "2026-12-31\t2027-03-31") {
+		t.Fatalf("unexpected renewal: %s", data)
+	}
+}
+
+func TestReviewAfterDATCoversUnion(t *testing.T) {
+	ru, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/25")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.128/25")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaces := map[string]ipset.Space{"RU": ru, "PRIVATE": private}
+	if !reviewAfterDATCovers(spaces, "192.0.2.0/24") {
+		t.Fatal("union should cover /24")
+	}
+	if reviewAfterDATCovers(spaces, "192.0.2.0/23") {
+		t.Fatal("union should not cover /23")
+	}
+}

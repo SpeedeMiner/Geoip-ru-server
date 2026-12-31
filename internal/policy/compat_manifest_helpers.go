@@ -81,7 +81,7 @@ func formatPythonCIDR(p netip.Prefix) string {
 	return sb.String()
 }
 
-func computeAdmissionRemovalCounts(res *BuildResult, dataDir string) (regV4 int64, revV6Str string, unreachV4, unreachV6 int64) {
+func computeAdmissionRemovalCounts(res *BuildResult, dataDir string) (regV4 int64, revV6Str string, unreachV4 int64, unreachV6Str string) {
 	// Match validate_v41_overlay.py:284-299:
 	//   available = (eligible \ PRIVATE) \ EffectiveBlocked
 	//   clean = available \ Unreachable
@@ -100,8 +100,8 @@ func computeAdmissionRemovalCounts(res *BuildResult, dataDir string) (regV4 int6
 	revV6Str = clean.V6.Intersect(foreignAll.V6).Count()
 	withoutGeo := available.Subtract(foreignAll)
 	unreachV4, _ = strconv.ParseInt(withoutGeo.V4.Intersect(unreachSp.V4).Count(), 10, 64)
-	unreachV6, _ = strconv.ParseInt(withoutGeo.V6.Intersect(unreachSp.V6).Count(), 10, 64)
-	return regV4, revV6Str, unreachV4, unreachV6
+	unreachV6Str = withoutGeo.V6.Intersect(unreachSp.V6).Count()
+	return regV4, revV6Str, unreachV4, unreachV6Str
 }
 
 // readCompatRIS reads each retained RIS file once for both compatibility reports.

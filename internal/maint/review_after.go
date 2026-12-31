@@ -256,7 +256,11 @@ func RunReviewAfterVerification(ctx context.Context, opts ReviewAfterOptions) (R
 		entry := results[i]
 		if entry.Status == "RENEWABLE" {
 			report.Renewable++
-			newDate := mustReviewAfterDate(entry.ReviewAfter).AddDate(0, 0, opts.ExtendDays).Format(time.DateOnly)
+			baseDate := mustReviewAfterDate(entry.ReviewAfter)
+			if opts.AsOf.UTC().After(baseDate) {
+				baseDate = opts.AsOf.UTC()
+			}
+			newDate := baseDate.AddDate(0, 0, opts.ExtendDays).Format(time.DateOnly)
 			entry.ProposedReviewAfter = newDate
 			if opts.Apply {
 				row := append([]string(nil), item.row...)
@@ -548,14 +552,8 @@ func reviewAfterDATCovers(spaces map[string]ipset.Space, raw string) bool {
 	if err != nil || p != p.Masked() {
 		return false
 	}
-	for _, category := range []string{"RU", "PRIVATE"} {
-		for _, block := range spaces[category].ToCIDRs() {
-			if block.Addr().Is4() == p.Addr().Is4() && block.Bits() <= p.Bits() && block.Contains(p.Addr()) {
-				return true
-			}
-		}
-	}
-	return false
+	targetSpace, err := ipset.FromPrefixes([]netip.Prefix{p})
+	return err == nil && targetSpace.Subtract(spaces["RU"].Union(spaces["PRIVATE"])).IsEmpty()
 }
 
 func verifyRPKIAcknowledgement(ctx context.Context, fetch ReviewAfterFetcher, rawPrefix, rawOrigin, rawROA string) (bool, string) {
