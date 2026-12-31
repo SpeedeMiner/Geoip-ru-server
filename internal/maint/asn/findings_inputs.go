@@ -88,7 +88,7 @@ func loadFindingLayers(releaseDir, dataDir string, masks researchCoverageMasks) 
 		}
 		seen[p] = true
 	}
-	hardPath := filepath.Join(releaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt")
+	hardPath := filepath.Join(releaseDir, "geoip_RU_blocked_ip_exclusions.txt")
 	if err := parse(hardPath, false, classify); os.IsNotExist(err) {
 		subnets, subnetErr := discoveryinput.ReadSubnetFeed(releaseDir)
 		if subnetErr != nil && !os.IsNotExist(subnetErr) {

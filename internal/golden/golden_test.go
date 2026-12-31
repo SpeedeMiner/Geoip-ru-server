@@ -128,7 +128,7 @@ func TestCompareIntervalDirs(t *testing.T) {
 		t.Fatalf("expected zero symdiff, got %+v", comp)
 	}
 
-	name := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
+	name := "geoip_RU_blocked_ip_exclusions.txt"
 	_ = os.WriteFile(filepath.Join(act, name), []byte("192.0.2.0/24\n198.51.100.0/24\n"), 0644)
 	comp, err = CompareIntervalDirs(exp, act)
 	if err == nil || comp == nil || len(comp.Mismatches) != 1 || comp.Mismatches[0].ExtraV4Cnt == 0 || comp.Mismatches[0].MissV6Cnt == 0 {
@@ -212,7 +212,7 @@ func TestCompareIntervalDirs_FileOnlyInOneDirFail(t *testing.T) {
 func TestCompareIntervalDirs_SameSizePrefixSwapFailsWithCIDRs(t *testing.T) {
 	exp := filepath.Join(t.TempDir(), "exp")
 	act := filepath.Join(t.TempDir(), "act")
-	name := "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
+	name := "geoip_RU_blocked_ip_exclusions.txt"
 	writeAllRequiredIntervalFiles(t, exp, map[string]string{
 		name: "192.0.2.0/24\n2001:db8::/32\n",
 	})

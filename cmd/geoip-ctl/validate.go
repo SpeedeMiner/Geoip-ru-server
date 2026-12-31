@@ -139,8 +139,6 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("validate base-artifacts", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		opts := gate.BaseArtifactsOptions{}
-		fs.Bool("core-blocks", false, "deprecated: always enabled in v42")
-		fs.Bool("native-upstream", false, "deprecated: always enabled in v42")
 		fs.StringVar(&opts.Mode, "mode", "v42", "")
 		fs.StringVar(&opts.NormalizedDir, "normalized", "", "")
 		fs.StringVar(&opts.SourceFile, "source-file", "", "")
@@ -148,15 +146,15 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		pos := fs.Args()
-		if len(pos) != 15 {
-			fmt.Fprintf(stderr, "ERROR: validate base-artifacts expects 15 positional paths, got %d\n", len(pos))
+		if len(pos) != 13 {
+			fmt.Fprintf(stderr, "ERROR: validate base-artifacts expects 13 positional paths, got %d\n", len(pos))
 			return exitIOError
 		}
-		opts.Output, opts.Manifest, opts.CompanyManifest = pos[0], pos[1], pos[2]
-		opts.BGPStats, opts.RIRStats, opts.SourceCounts = pos[3], pos[4], pos[5]
-		opts.QualityReport, opts.Provenance, opts.CategoryAudit = pos[6], pos[7], pos[8]
-		opts.ByKzASNs, opts.BlockedIPs, opts.BlockedReview = pos[9], pos[10], pos[11]
-		opts.BlockedStats, opts.BlockedChecksums, opts.InputProvenance = pos[12], pos[13], pos[14]
+		opts.Manifest, opts.CompanyManifest, opts.BGPStats = pos[0], pos[1], pos[2]
+		opts.RIRStats, opts.SourceCounts, opts.QualityReport = pos[3], pos[4], pos[5]
+		opts.CategoryAudit, opts.ByKzASNs, opts.BlockedIPs = pos[6], pos[7], pos[8]
+		opts.BlockedReview, opts.BlockedStats, opts.BlockedChecksums = pos[9], pos[10], pos[11]
+		opts.InputProvenance = pos[12]
 		if err := gate.ValidateBaseArtifacts(opts); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError

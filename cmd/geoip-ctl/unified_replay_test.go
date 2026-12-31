@@ -180,9 +180,9 @@ func TestUnifiedReplayBuildParity(t *testing.T) {
 			t.Fatalf("%v: exit %d: %s %s", args, code, stdout.String(), stderr.String())
 		}
 	}
-	invoke("replay", "--inputs-dir", inputs, "--out-dir", separate, "--data-dir", data, "--as-of", "2026-12-23", "--core-blocks", "--native-upstream", "--strict-sha256=true", "--extract-normalized=true", "--build-index=true")
+	invoke("replay", "--inputs-dir", inputs, "--out-dir", separate, "--data-dir", data, "--as-of", "2026-12-23", "--strict-sha256=true", "--extract-normalized=true", "--build-index=true")
 	build := func(flag, dir, out string) {
-		invoke("build", "--inputs-dir", inputs, flag, dir, "--out-dir", out, "--data-dir", data, "--as-of", "2026-12-23", "--core-blocks", "--native-upstream", "--skip-mrs", "--emit-compat-reports=false")
+		invoke("build", "--inputs-dir", inputs, flag, dir, "--out-dir", out, "--data-dir", data, "--as-of", "2026-12-23", "--skip-mrs", "--emit-compat-reports=false")
 	}
 	build("--replay-dir", separate, buildA)
 	build("--replay-out-dir", unified, buildB)

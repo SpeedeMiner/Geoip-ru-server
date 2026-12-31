@@ -24,7 +24,7 @@ const ReleaseGateReportMarker = "PRE_PUBLICATION_V41_HARD_POLICY_GATE"
 
 var (
 	releaseGateSourceKeys = map[string]string{
-		"hard":                          "blocked_exact_and_legacy",
+		"hard":                          "blocked_exclusions",
 		"core":                          "corporate_core_prefixes",
 		"shared":                        "shared_infrastructure_prefixes",
 		"rir":                           "regional_rir_inventory",
@@ -259,7 +259,7 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 		return errors.New("Company core/shared masks are not a disjoint exact partition")
 	}
 
-	// Blocked union == exact | resolved
+	// Core's unified exclusions file is bound to every blocked-input role.
 	bUnionList, err := ctx.readCIDRs(opts.BlockedUnionPath, true)
 	if err != nil {
 		return err
@@ -275,11 +275,8 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 	bUnionSp, _ := ipset.FromPrefixes(bUnionList)
 	bExactSp, _ := ipset.FromPrefixes(bExactList)
 	bResSp, _ := ipset.FromPrefixes(bResList)
-	if !bResSp.IsEmpty() || !bUnionSp.Equal(bExactSp) {
-		return errors.New("Core approved blocks must equal exact evidence without resolver entries")
-	}
-	if !bUnionSp.Equal(bExactSp.Union(bResSp)) {
-		return errors.New("Approved blocked address-space union differs from exact + resolver sidecars")
+	if !bUnionSp.Equal(bExactSp) || !bUnionSp.Equal(bResSp) {
+		return errors.New("Core approved blocks must use one unified exclusion set")
 	}
 
 	// Safety flags

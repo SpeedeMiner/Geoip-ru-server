@@ -368,7 +368,7 @@ func TestVerifyBuildReplayBindings(t *testing.T) {
 		{inputs, "as-ip-blocks.tar.gz", "as-ip-blocks.tar.gz"},
 		{replayDir, "loo-bgp-index/global_asn_ipverse.jsonl", "global_asn_ipverse.jsonl"},
 		{replayDir, "loo-bgp-index/ipverse_conflicts.tsv", "ipverse_conflicts.tsv"},
-		{replayDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt", "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"},
+		{replayDir, "geoip_RU_blocked_ip_exclusions.txt", "geoip_RU_blocked_ip_exclusions.txt"},
 		{replayDir, "loo-bgp-index/exact_moas.tsv", "exact_moas.tsv"},
 	} {
 		write(tc.root, tc.name, "tampered")

@@ -35,7 +35,7 @@ func (p *ReplayPreparation) CaptureFiles(inputsDir, dataDir, replayDir string) [
 		paths = append(paths, filepath.Join(indexDir, name))
 	}
 	return append(paths, filepath.Join(inputsDir, "telegram-official-cidrs.txt"),
-		filepath.Join(replayDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"))
+		filepath.Join(replayDir, "geoip_RU_blocked_ip_exclusions.txt"))
 }
 
 // VisitRIR receives a single already-split delegated row from replay.

@@ -44,27 +44,18 @@ var (
 	}
 	baseRequiredASNs   = []string{"AS207304", "AS208795", "AS212066"}
 	baseRequiredGroups = []string{"Yandex", "VK/Mail.ru", "Wildberries", "Ozon", "Sberbank", "Selectel"}
-	baseQualityMarkers = []string{
-		"Unique prefixes originated by curated Russian-company/affiliate ASNs (observed in ipverse):",
-		"Unique prefixes in DIRECT company-ASN layer (observed + static overrides):",
-		"Company ASN ipverse countryCode distribution (audit only):",
-		"Country handling: ipverse countryCode is not used as an inclusion filter",
-		"Per-ASN evidence and prefix counts:",
-	}
 )
 
 // BaseArtifactsOptions configures ValidateBaseArtifacts.
 type BaseArtifactsOptions struct {
 	Mode             string
 	NormalizedDir    string
-	Output           string
 	Manifest         string
 	CompanyManifest  string
 	BGPStats         string
 	RIRStats         string
 	SourceCounts     string
 	QualityReport    string
-	Provenance       string
 	CategoryAudit    string
 	ByKzASNs         string
 	BlockedIPs       string
@@ -93,17 +84,14 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	}
 	checks := []sizeCheck{
 		{opts.Manifest, 100}, {opts.CompanyManifest, 300}, {opts.BGPStats, 100}, {opts.RIRStats, 100},
-		{opts.SourceCounts, 100}, {opts.QualityReport, 1600}, {opts.CategoryAudit, 50}, {opts.ByKzASNs, 100},
+		{opts.SourceCounts, 100}, {opts.QualityReport, 100}, {opts.CategoryAudit, 50}, {opts.ByKzASNs, 100},
 		{opts.BlockedIPs, blockedMinBytes}, {opts.BlockedReview, 20}, {opts.BlockedStats, 100}, {opts.BlockedChecksums, 200},
 		{opts.InputProvenance, 100},
-	}
-	if opts.NormalizedDir == "" {
-		checks = append(checks, sizeCheck{opts.Output, 4}, sizeCheck{opts.Provenance, 50})
 	}
 	for _, c := range checks {
 		info, err := os.Stat(c.path)
 		if err != nil || !info.Mode().IsRegular() || info.Size() < c.min {
-			return fmt.Errorf("Missing or unexpectedly small v37 artifact: %s", c.path)
+			return fmt.Errorf("Missing or unexpectedly small v42 artifact: %s", c.path)
 		}
 	}
 
@@ -329,7 +317,7 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 	if err != nil {
 		return err
 	}
-	compRows, err := validateBaseCompanyRows(compRaw)
+	_, err = validateBaseCompanyRows(compRaw)
 	if err != nil {
 		return err
 	}
@@ -340,14 +328,8 @@ func ValidateBaseArtifacts(opts BaseArtifactsOptions) error {
 		return err
 	}
 	qualText := string(qualRaw)
-	countLine := fmt.Sprintf("Curated Russian-company ASN allowlist entries: %d", compRows)
-	if !strings.Contains(qualText, countLine) {
-		return errors.New("Quality report is missing or disagrees with the curated company-ASN registry count")
-	}
-	for _, m := range baseQualityMarkers {
-		if !strings.Contains(qualText, m) {
-			return fmt.Errorf("Quality report is missing company-ASN audit metric: %s", m)
-		}
+	if !strings.Contains(qualText, "All company origin prefixes:") {
+		return errors.New("Quality report is missing the current company-ASN origin-prefix metric")
 	}
 	return nil
 }

@@ -18,10 +18,10 @@ func TestPublicationStagingBlockProfiles(t *testing.T) {
 	script := filepath.Join(repoRoot(t), ".github", "scripts", "publish_v41_git_refs.sh")
 	required := strings.Fields(`
 		V41_OUTPUT_FILE OUTPUT_SHA_FILE CATEGORY_FILE SOURCE_FILE SOURCE_COUNTS CATEGORY_AUDIT
-		V41_QUALITY_REPORT QUALITY_REPORT V41_METRICS V41_PREFIX_PROVENANCE V41_BLOCKED_PROVENANCE
+		V41_QUALITY_REPORT V41_METRICS V41_PREFIX_PROVENANCE V41_BLOCKED_PROVENANCE
 		V41_BLOCKED_FILE V41_BLOCKED_SHA V41_MANIFEST ASN_MANIFEST COMPANY_ASN_MANIFEST
 		COMPANY_ASN_PREFIXES CORE_COMPANY_PREFIXES SHARED_INFRASTRUCTURE_PREFIXES COMPANY_ASN_POLICY
-		REGIONAL_ORIGIN_PREFIXES COMPANY_ASN_REGISTRY BLOCKED_IP_EXACT_INPUT BLOCKED_IPRESOLVE_ONLY_INPUT
+		REGIONAL_ORIGIN_PREFIXES COMPANY_ASN_REGISTRY
 		ASN_STATS RU_PREFIX_INPUT RU_ASN_REGISTRY BY_KZ_ASN_REGISTRY RIR_PREFIX_INPUT RIR_STATS
 		RIR_RUKZBY_PREFIX_INPUT RIR_RUKZBY_STATS BLOCKED_IP_INPUT
 		BLOCKED_IP_SHA_FILE BLOCKED_REVIEW_INPUT BLOCKED_STATS_INPUT BLOCKED_CHECKSUMS_INPUT
@@ -33,16 +33,16 @@ func TestPublicationStagingBlockProfiles(t *testing.T) {
 		legacyBlocks, want          bool
 	}{
 		{"core blocks only", `{"core_blocks":true}`, "v42", "", false, false},
-		{"core generation without advisory", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "ADVISORY_EXTRA_INPUT", false, true},
+		{"core generation without advisory", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2"}`, "v42", "ADVISORY_EXTRA_INPUT", false, true},
 		{"native generation without advisory", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2"}`, "v42", "ADVISORY_EXTRA_INPUT", false, true},
 		{"legacy normalized missing ADVISORY_EXTRA", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-normalized-v1"}`, "v42", "ADVISORY_EXTRA_INPUT", false, false},
-		{"mixed upstream profile", `{"core_blocks":true,"source_profile":"legacy","pipeline_contract":"v42-core-v1"}`, "v42", "ADVISORY_EXTRA_INPUT", false, false},
+		{"mixed upstream profile", `{"core_blocks":true,"source_profile":"legacy","pipeline_contract":"v42-core-v2"}`, "v42", "ADVISORY_EXTRA_INPUT", false, false},
 		{"empty policy", `{}`, "v42", "", true, false},
 		{"explicit core_blocks false", `{"core_blocks":false}`, "v42", "", true, false},
 		{"legacy mode empty policy", `{}`, "legacy", "", true, false},
 		{"empty policy missing advisory", `{}`, "v42", "", false, false},
-		{"core missing hard", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "BLOCKED_IP_EXACT_INPUT", false, false},
-		{"core missing normalized manifest", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v1"}`, "v42", "normalized/manifest.json", false, false},
+		{"core missing hard", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2"}`, "v42", "BLOCKED_IP_INPUT", false, false},
+		{"core missing normalized manifest", `{"core_blocks":true,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2"}`, "v42", "normalized/manifest.json", false, false},
 		{"invalid marker", `{"core_blocks":"true"}`, "v42", "", false, false},
 		{"core legacy mismatch", `{"core_blocks":true}`, "legacy", "", false, false},
 	} {

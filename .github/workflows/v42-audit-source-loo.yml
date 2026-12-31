@@ -178,12 +178,12 @@ jobs:
           }
           offline 4 "$restored" "$inputs" "$tools" "$PWD" "$tools/geoip-ctl" replay \
             --inputs-dir "$restored" --data-dir "$data_dir" --out-dir "$replay" \
-            --as-of "$REVIEW_AS_OF" --strict-sha256 --build-index --extract-normalized --core-blocks --native-upstream --json-summary \
+            --as-of "$REVIEW_AS_OF" --strict-sha256 --build-index --extract-normalized --json-summary \
             > "$evidence/replay.json"
           for target in "$artifacts" "$second"; do
             offline 5 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$tools/geoip-ctl" build \
               --inputs-dir "$restored" --replay-dir "$replay" --data-dir "$data_dir" --ris-dir "$restored/ris" \
-              --as-of "$REVIEW_AS_OF" --out-dir "$target" --strict-sha256 --core-blocks --native-upstream --emit-compat-reports \
+              --as-of "$REVIEW_AS_OF" --out-dir "$target" --strict-sha256 --emit-compat-reports \
               --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
               --mihomo-sha256 "$mihomo_sha" --json-summary \
               > "$evidence/build-${target##*/}.json"

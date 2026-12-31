@@ -295,7 +295,9 @@ func TestReleaseGateRejectsUnprotectedSubnetLeakAndDuplicateMarker(t *testing.T)
 		"regional_admission_exclusions": {"role": "`+DirectAdmissionRole+`", "records": []},
 		"reviewed_ipv6_admission_exclusions": {"role": "`+DirectAdmissionRole+`", "records": []},
 		"input_sha256": {
+			"blocked_exclusions": "`+mustSHA(hardPath)+`",
 			"blocked_exact_and_legacy": "`+mustSHA(hardPath)+`",
+			"blocked_resolver_only": "`+mustSHA(hardPath)+`",
 			"corporate_core_prefixes": "`+mustSHA(corePath)+`",
 			"shared_infrastructure_prefixes": "`+mustSHA(sharedPath)+`",
 			"regional_rir_inventory": "`+mustSHA(rirPath)+`",

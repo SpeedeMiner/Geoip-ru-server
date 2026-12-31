@@ -167,7 +167,7 @@ if ! previous_tag_sha="$(git ls-remote --exit-code --refs "$remote" "refs/tags/$
   echo "::error::Previous snapshot tag does not point to the exact release commit" >&2
   exit 1
 fi
-archive_args=(--reduced --previous-native-upstream --candidate-native-upstream --previous-core-blocks --candidate-core-blocks)
+archive_args=(--reduced)
 previous_policy_sha="$(jq -er '.assets["geoip_RU_v41_manifest.json"].sha256 | select(test("^[0-9a-f]{64}$"))' "$previous_release_manifest")"
 previous_policy_bytes="$(jq -er '.assets["geoip_RU_v41_manifest.json"].bytes | select(type == "number" and . > 0)' "$previous_release_manifest")"
 [[ "$(wc -c < "$previous_manifest")" -eq "$previous_policy_bytes" ]]

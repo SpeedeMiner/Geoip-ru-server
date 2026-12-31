@@ -32,8 +32,6 @@ func TestCoreBlockedPrep(t *testing.T) {
 		SubnetPath:             write("subnet.lst", "203.0.113.0/24\n2001:db8:1::/112\n10.0.0.0/8\n2001:db8:2::/111\n"),
 		ConfirmedIPRecordsPath: write("confirmed.tsv", "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n192.0.2.99/32\tDIRECT_IP_OR_SUBNET\t2026-12-01\thttps://example.com/rkn\n"),
 		ApprovedOut:            filepath.Join(dir, "approved.txt"),
-		ExactApprovedOut:       filepath.Join(dir, "exact.txt"),
-		ResolvedApprovedOut:    filepath.Join(dir, "resolved.txt"),
 		ReviewOut:              filepath.Join(dir, "review.tsv"),
 		StatsOut:               filepath.Join(dir, "stats.tsv"),
 		ChecksumsOut:           filepath.Join(dir, "sums.txt"),
@@ -52,7 +50,7 @@ func TestCoreBlockedPrep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	coreExact := read(cfg.ExactApprovedOut)
+	coreExact := read(cfg.ApprovedOut)
 	added, removed := core.ApprovedSpace.Diff(core.ExactSpace)
 	if !added.IsEmpty() || !removed.IsEmpty() {
 		t.Fatal("Core approved union differs from exact mandatory/subnet inputs")
@@ -68,8 +66,10 @@ func TestCoreBlockedPrep(t *testing.T) {
 		core.ExactSpace.V6.ContainsAddr(netip.MustParseAddr("2001:db8:2::1")) {
 		t.Fatal("advisory or overly broad coverage leaked into Core")
 	}
-	if !strings.Contains(read(cfg.ResolvedApprovedOut), "unavailable") {
-		t.Fatal("missing explicit advisory unavailability")
+	for _, name := range []string{"exact.txt", "resolved.txt"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Fatalf("retired blocked sidecar was generated: %s", name)
+		}
 	}
 	if _, ok := core.FeedStatus["antifilter-ip.lst"]; ok {
 		t.Fatal("Core reported advisory availability")

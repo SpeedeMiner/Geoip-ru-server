@@ -61,7 +61,7 @@ func ReadDiscoveryBlockFeed(releaseDir, dataDir, legacyPath string) (ipset.Space
 // Core binds admission records directly in the existing data manifest.
 func ReadDiscoveryMasks(releaseDir, dataDir, datSHA string) (ipset.Space, ipset.Space, error) {
 	var zero ipset.Space
-	hardPath := filepath.Join(releaseDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt")
+	hardPath := filepath.Join(releaseDir, "geoip_RU_blocked_ip_exclusions.txt")
 	manifestPath := filepath.Join(releaseDir, "geoip_RU_v41_manifest.json")
 	tgPath := filepath.Join(dataDir, "v41-telegram-official-cidrs.txt")
 	regPath := filepath.Join(dataDir, "v41-regional-admission-exclusions.tsv")

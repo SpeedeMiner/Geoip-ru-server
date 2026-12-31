@@ -44,7 +44,7 @@ var replayFileBindings = map[string]string{
 	"iana-v4":                        "iana-ipv4-special-registry.csv",
 	"iana-v6":                        "iana-ipv6-special-registry.csv",
 	"telegram":                       "telegram-official-cidrs.txt",
-	"hard-blocks":                    "geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
+	"hard-blocks":                    "geoip_RU_blocked_ip_exclusions.txt",
 	"ipverse":                        "as-ip-blocks.tar.gz",
 	"delegated-afrinic-latest":       "delegated-afrinic-latest",
 	"delegated-apnic-latest":         "delegated-apnic-latest",

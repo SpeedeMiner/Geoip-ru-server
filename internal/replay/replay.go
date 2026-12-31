@@ -182,8 +182,6 @@ func Run(opts Options) (*DigestsManifest, error) {
 	sharedOut := filepath.Join(opts.OutDir, "geoip_RU_shared_infrastructure_bgp_prefixes.txt")
 	regionalOut := filepath.Join(opts.OutDir, "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt")
 	approvedOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_exclusions.txt")
-	exactOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt")
-	resolvedOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ipresolve_resolver_only.txt")
 	reviewOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_review_candidates.tsv")
 	blockedStatsOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_stats.txt")
 	blockedSumOut := filepath.Join(opts.OutDir, "geoip_RU_blocked_ip_checksums.sha256sum")
@@ -253,8 +251,8 @@ func Run(opts Options) (*DigestsManifest, error) {
 		defer wg.Done()
 		blockedRes, branchErrors[2] = PrepareBlockedSources(BlockedConfig{
 			ConfirmedIPRecordsPath: confirmedPath, SubnetPath: filepath.Join(opts.InputsDir, "antifilter-subnet.lst"),
-			ApprovedOut: approvedOut, ExactApprovedOut: exactOut, ResolvedApprovedOut: resolvedOut,
-			ReviewOut: reviewOut, StatsOut: blockedStatsOut, ChecksumsOut: blockedSumOut, hashCache: cache,
+			ApprovedOut: approvedOut,
+			ReviewOut:   reviewOut, StatsOut: blockedStatsOut, ChecksumsOut: blockedSumOut, hashCache: cache,
 		})
 	}()
 	go func() {
@@ -311,8 +309,6 @@ func Run(opts Options) (*DigestsManifest, error) {
 		{"shared_infra", sharedOut, asnRes.SharedSpace},
 		{"regional_origin", regionalOut, asnRes.RegionalSpace},
 		{"blocked_approved", approvedOut, blockedRes.ApprovedSpace},
-		{"blocked_exact_hard", exactOut, blockedRes.ExactSpace},
-		{"blocked_resolved_advisory", resolvedOut, blockedRes.ResolvedSpace},
 	} {
 		if err := addDigest(item.key, item.path, item.sp); err != nil {
 			return nil, err
@@ -426,8 +422,6 @@ func EmitProductionAliases(replayDir, inputsDir, outDir string) error {
 			"geoip_RU_shared_infrastructure_bgp_prefixes.txt",
 			"geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt",
 			"geoip_RU_blocked_ip_exclusions.txt",
-			"geoip_RU_blocked_ip_exact_and_legacy_hard.txt",
-			"geoip_RU_blocked_ipresolve_resolver_only.txt",
 		} {
 			src := filepath.Join(replayDir, name)
 			if fileExists(src) {

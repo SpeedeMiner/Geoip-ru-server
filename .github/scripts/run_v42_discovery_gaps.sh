@@ -78,7 +78,7 @@ for name in geoip_RU.dat geoip_RU_v41_manifest.json geoip_RU_input_provenance.ts
   fetch "$raw/$name" "$rel/$name" 134217728 || status UNAVAILABLE "Pinned release input unavailable."
   verify_asset "$name" || status CORRUPT "Pinned release asset mismatch."
 done
-hard_name="geoip_RU_blocked_ip_exact_and_legacy_hard.txt"
+hard_name="geoip_RU_blocked_ip_exclusions.txt"
 if ! fetch "$raw/$hard_name" "$rel/$hard_name" 134217728; then
   hard_status="$(curl --silent --location --proto '=https' --proto-redir '=https' \
     --connect-timeout 10 --max-time 45 --max-filesize 134217728 \
