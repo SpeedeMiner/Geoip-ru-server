@@ -98,12 +98,12 @@ func TestValidateBlockFeedCounts(t *testing.T) {
 		"antifilter-subnet.lst\tAVAILABLE\t40\t40\t40\t0\t0\n"), 0o644)
 	_ = os.WriteFile(cand, []byte(hdr+
 		"antifilter-ip.lst\tAVAILABLE\t110\t110\t110\t0\t0\n"+
-		"antifilter-ipresolve.lst\tEMPTY_FALLBACK_V38_PINNED_BASELINE\t0\t0\t0\t0\t0\n"+
+		"antifilter-ipresolve.lst\tAVAILABLE\t50\t50\t50\t0\t0\n"+
 		"antifilter-subnet.lst\tAVAILABLE\t42\t42\t42\t0\t0\n"), 0o644)
 	_ = os.WriteFile(abrupt, []byte(hdr+
 		"antifilter-ip.lst\tAVAILABLE\t10\t10\t10\t0\t0\n"+
 		"antifilter-ipresolve.lst\tAVAILABLE\t50\t50\t50\t0\t0\n"+
-		"antifilter-subnet.lst\tAVAILABLE\t40\t40\t40\t0\t0\n"), 0o644)
+		"antifilter-subnet.lst\tAVAILABLE\t10\t10\t10\t0\t0\n"), 0o644)
 	f1, f2, f3 := filepath.Join(dir, "f1"), filepath.Join(dir, "f2"), filepath.Join(dir, "f3")
 	for _, f := range []string{f1, f2, f3} {
 		_ = os.WriteFile(f, []byte("x"), 0o644)
@@ -147,8 +147,8 @@ func TestValidateCoreBlockFeedCounts(t *testing.T) {
 	if err := check(""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReadBlockFeedStats(cand); err == nil {
-		t.Fatal("legacy reader accepted missing required rows")
+	if _, err := ReadBlockFeedStats(cand); err != nil {
+		t.Fatalf("Core reader rejected subnet-only stats: %v", err)
 	}
 	write("cand.tsv", header)
 	if err := check(""); err == nil {

@@ -16,10 +16,8 @@ import (
 	"strings"
 )
 
-const blockFeedFallback = "EMPTY_FALLBACK_V38_PINNED_BASELINE"
-
 var (
-	blockFeedRequired = []string{"antifilter-ip.lst", "antifilter-ipresolve.lst", "antifilter-subnet.lst"}
+	blockFeedRequired = []string{"antifilter-subnet.lst"}
 	blockFeedHeader   = []string{"SOURCE", "STATUS", "DATA_LINES", "VALID_UNIQUE_PREFIXES", "APPROVED_PREFIXES", "REVIEW_PREFIXES", "INVALID_LINES"}
 	provTSVHeader     = []string{"SOURCE", "LOCAL_FILE", "FETCH_URL", "SHA256", "BYTES", "STATUS"}
 	hex64Re           = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -82,11 +80,7 @@ func readBlockFeedStats(path string, required []string) (map[string]BlockFeedCou
 		if approved < 0 || unique < approved || lines < unique {
 			return nil, fmt.Errorf("%s: inconsistent counts for %s", path, name)
 		}
-		if status == blockFeedFallback {
-			if name != "antifilter-ipresolve.lst" || approved != 0 || unique != 0 || lines != 0 {
-				return nil, fmt.Errorf("%s: invalid fallback for %s", path, name)
-			}
-		} else if status != "AVAILABLE" {
+		if status != "AVAILABLE" {
 			return nil, fmt.Errorf("%s: unknown status for %s: %s", path, name, status)
 		}
 		counts[name] = BlockFeedCount{Status: status, Approved: approved}
@@ -135,18 +129,7 @@ func readBlockFeedHashes(path string, required []string) (map[string]string, err
 
 // BlockFeedReviewDigest computes the exact review digest bound to stats and feed bytes.
 func BlockFeedReviewDigest(statsPath string, feeds [3]string) (string, error) {
-	h := sha256.New()
-	_, _ = h.Write([]byte("geoip-v41-block-feed-review-v1\n"))
-	labels := []string{"stats", blockFeedRequired[0], blockFeedRequired[1], blockFeedRequired[2]}
-	paths := []string{statsPath, feeds[0], feeds[1], feeds[2]}
-	for i, label := range labels {
-		sha, err := replay.SHA256FileHex(paths[i])
-		if err != nil {
-			return "", err
-		}
-		_, _ = fmt.Fprintf(h, "%s %s\n", label, sha)
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return CoreBlockFeedReviewDigest(statsPath, feeds[2])
 }
 
 // ValidateBlockFeedCounts compares candidate live block-feed counts against previous release stats.
@@ -157,7 +140,7 @@ func ValidateBlockFeedCounts(previousPath, candidatePath string, feeds [3]string
 }
 
 // CoreBlockFeedReviewDigest binds a review to only the critical subnet feed and
-// its candidate stats. Legacy review digests retain their original schema.
+// its candidate stats.
 func CoreBlockFeedReviewDigest(statsPath, subnetPath string) (string, error) {
 	h := sha256.New()
 	_, _ = h.Write([]byte("geoip-v42-core-block-feed-review-v1\n"))
@@ -201,9 +184,7 @@ func validateBlockFeedCounts(previousPath, candidatePath string, required []stri
 		}
 		verdict := "ok"
 		switch {
-		case newC.Status == blockFeedFallback:
-			verdict = "resolver-fallback-v38"
-		case oldC.Status == blockFeedFallback || oldC.Approved == 0:
+		case oldC.Approved == 0:
 			verdict = "no-usable-prior-count"
 		default:
 			delta := newC.Approved - oldC.Approved
@@ -239,7 +220,7 @@ func validateBlockFeedCounts(previousPath, candidatePath string, required []stri
 			for _, row := range results {
 				o, n := oldH[row.Source], newH[row.Source]
 				content := "changed-since-previous-release"
-				if o == "" || n == "" || row.Verdict == "resolver-fallback-v38" || row.Verdict == "no-usable-prior-count" {
+				if o == "" || n == "" || row.Verdict == "no-usable-prior-count" {
 					content = "no-live-baseline"
 				} else if o == n {
 					content = "unchanged-since-previous-release"

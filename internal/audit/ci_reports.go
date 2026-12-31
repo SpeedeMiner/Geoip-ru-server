@@ -551,8 +551,7 @@ func RunPRDelta(opts PRDeltaOptions, stdout io.Writer) error {
 
 	// Each side uses its own DAT-bound profile. Published baselines can
 	// already be Core after the production cutover.
-	coreUpstream := man["pipeline_contract"] == "v42-core-v1" || man["pipeline_contract"] == "v42-core-v2"
-	if coreUpstream && (man["source_profile"] != "v42-authoritative-core" || man["core_blocks"] != true) {
+	if man["pipeline_contract"] != "v42-core-v2" || man["source_profile"] != "v42-authoritative-core" || man["core_blocks"] != true {
 		return fmt.Errorf("invalid Core candidate metrics profile")
 	}
 	_, err = readPRDeltaBaselineProfile(opts.PreviousManifest, oldSHA)
@@ -671,13 +670,10 @@ func readPRDeltaBaselineProfile(path, datSHA string) (bool, error) {
 		return false, fmt.Errorf("baseline manifest does not bind the DAT")
 	}
 	contract, profile := man["pipeline_contract"], man["source_profile"]
-	if contract == "v42-core-v1" || contract == "v42-core-v2" || profile == "v42-authoritative-core" || man["core_blocks"] == true {
-		if (contract != "v42-core-v1" && contract != "v42-core-v2") || profile != "v42-authoritative-core" || man["core_blocks"] != true {
-			return false, fmt.Errorf("invalid Core baseline metrics profile")
-		}
-		return true, nil
+	if contract != "v42-core-v2" || profile != "v42-authoritative-core" || man["core_blocks"] != true {
+		return false, fmt.Errorf("invalid Core baseline metrics profile")
 	}
-	return false, nil
+	return true, nil
 }
 
 // TraceDeltaOverlaps replaces the 3 inline python3 trace blocks in geoip-v41.yml.
