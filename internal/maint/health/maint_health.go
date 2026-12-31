@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/cas"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/pubgen"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
@@ -280,6 +281,70 @@ func healthGitHubRequest(client *http.Client, apiBase, method, repo, suffix, tok
 		}
 	}
 	return resp.StatusCode, nil
+}
+
+// completedPublicationPin requires a complete job inventory and the same publication
+// evidence consumed by CAS before trusting a resumed production attempt.
+func completedPublicationPin(client *http.Client, apiBase, repo, token string, id, attempt int64) (cas.Pin, error) {
+	var jobs struct {
+		Total int `json:"total_count"`
+		Jobs  []struct {
+			ID                       int64 `json:"id"`
+			Name, Status, Conclusion string
+			Steps                    []struct{ Name, Conclusion string } `json:"steps"`
+		} `json:"jobs"`
+	}
+	path := fmt.Sprintf("/actions/runs/%d/attempts/%d/jobs?per_page=100", id, attempt)
+	if _, err := healthGitHubRequest(client, apiBase, http.MethodGet, repo, path, token, nil, &jobs); err != nil || jobs.Total != len(jobs.Jobs) {
+		return cas.Pin{}, fmt.Errorf("publication jobs unavailable or incomplete")
+	}
+	var jobID int64
+	for _, job := range jobs.Jobs {
+		if job.Name != "publish" {
+			continue
+		}
+		if jobID != 0 || job.ID <= 0 || job.Status != "completed" || job.Conclusion != "success" {
+			return cas.Pin{}, fmt.Errorf("publication job invalid")
+		}
+		jobID = job.ID
+		for _, name := range []string{cas.StageStepName, cas.CompleteStepName} {
+			count := 0
+			for _, step := range job.Steps {
+				if step.Name == name && step.Conclusion == "success" {
+					count++
+				} else if step.Name == name {
+					return cas.Pin{}, fmt.Errorf("publication step failed")
+				}
+			}
+			if count != 1 {
+				return cas.Pin{}, fmt.Errorf("publication step missing or ambiguous")
+			}
+		}
+	}
+	if jobID == 0 {
+		return cas.Pin{}, fmt.Errorf("publication job missing")
+	}
+	if apiBase == "" {
+		apiBase = "https://api.github.com"
+	}
+	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(apiBase, "/")+fmt.Sprintf("/repos/%s/actions/jobs/%d/logs", repo, jobID), nil)
+	if err != nil {
+		return cas.Pin{}, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return cas.Pin{}, err
+	}
+	defer resp.Body.Close()
+	const maxLog = 16 << 20
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxLog+1))
+	if err != nil || resp.StatusCode != http.StatusOK || len(raw) > maxLog {
+		return cas.Pin{}, fmt.Errorf("publication log unavailable")
+	}
+	return cas.PublicationPin(string(raw))
 }
 
 func defaultHealthFailedLogFetcher(repo string) func(runID int64) string {
@@ -1981,7 +2046,27 @@ func RunHealthRecover(opts HealthRecoverOptions) (HealthRecoverResult, error) {
 			}
 		}
 		if !matched {
-			return res, fmt.Errorf("verified production run/attempt is no longer current")
+			candidates := append([]map[string]any(nil), liveRuns...)
+			sort.Slice(candidates, func(i, j int) bool { return healthInt64(candidates[i]["id"]) > healthInt64(candidates[j]["id"]) })
+			checked := 0
+			for _, run := range candidates {
+				id, attempt := healthInt64(run["id"]), healthInt64(run["run_attempt"])
+				if id < wantRunID || attempt <= 0 || healthString(run, "head_branch") != "main" || healthString(run, "event") == "pull_request" || !strings.EqualFold(healthString(run, "status"), "completed") || !strings.EqualFold(healthString(run, "conclusion"), "success") {
+					continue
+				}
+				if checked == 5 {
+					break
+				}
+				checked++
+				pin, pinErr := completedPublicationPin(client, opts.APIBaseURL, opts.Repo, token, id, attempt)
+				if pinErr == nil && pin.SnapshotTag == freshGeneration.Tag && pin.ReleaseCommit == freshGeneration.SHA && pin.ManifestSHA256 == freshGeneration.Digest {
+					wantRunID, manifest.RunAttempt, matched = id, int(attempt), true
+					break
+				}
+			}
+			if !matched {
+				return res, fmt.Errorf("verified production run/attempt is no longer current")
+			}
 		}
 		casProductionRunID = strconv.FormatInt(wantRunID, 10)
 		casProductionRunAttempt = strconv.Itoa(manifest.RunAttempt)
