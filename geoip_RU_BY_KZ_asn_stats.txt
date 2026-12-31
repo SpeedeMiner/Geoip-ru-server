@@ -1,6 +1,6 @@
-Generated UTC: 2026-12-30T00:00:00Z
+Generated UTC: 2026-12-31T00:00:00Z
 ipverse aggregated.json files: 97772
-RIR delegated-stats registered RU ASNs: 5796
+RIR delegated-stats registered RU ASNs: 5791
 RIR delegated-stats registered BY/KZ ASNs: 391
 Curated Russian-company ASN allowlist entries: 294
 Selected RIR-RU/BY/KZ or company ASNs with ipverse BGP data: 5357
@@ -20,7 +20,7 @@ Unique global ipverse prefixes: 523254
 Raw global IPv4 prefix records: 429079
 Raw global IPv6 prefix records: 98468
 Company ASN ipverse countryCode distribution (audit only): BY=9, CH=1, KZ=10, RU=268, SK=1, TR=1, UNKNOWN=1
-RIR-RU ASN ipverse countryCode mismatches (audit only): UNKNOWN=255
+RIR-RU ASN ipverse countryCode mismatches (audit only): UNKNOWN=254
 RIR-BY/KZ ASN ipverse countryCode mismatches (audit only): UNKNOWN=8
 Invalid/default prefixes skipped: 0
 Non-canonical prefix rows normalized: 0
