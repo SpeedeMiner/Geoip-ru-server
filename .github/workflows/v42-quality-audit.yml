@@ -193,8 +193,20 @@ jobs:
             attempt="$(jq -er '.run_attempt' "$manifest")"
             [[ "$run_id" =~ ^[1-9][0-9]*$ && "$attempt" =~ ^[1-9][0-9]*$ ]]
             [[ "$run_url" == "https://github.com/$GITHUB_REPOSITORY/actions/runs/$run_id" ]]
-            gh release download "geoip-v41-snapshot-$run_id.$attempt" --repo "$GITHUB_REPOSITORY" \
-              --pattern "$ris_name" --output "$RUNNER_TEMP/v42-release/$ris_name"
+            snapshot_tag="geoip-v41-snapshot-$run_id.$attempt"
+            ris_path="$RUNNER_TEMP/v42-release/$ris_name"
+            if ! gh release download "$snapshot_tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$ris_name" --output "$ris_path" 2>/dev/null; then
+              releases="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30")"
+              manifest_sha="$(sha256sum "$manifest" | awk '{print $1}')"
+              mapfile -t tags < <(jq -r --arg digest "sha256:$manifest_sha" '[.[] | select(.draft == false and (.tag_name | test("^v41\\.(0|[1-9][0-9]{0,5})$")) and any(.assets[]?; .name == "geoip_RU_v41_release_manifest.json" and .digest == $digest)) | .tag_name] | .[]' <<< "$releases")
+              if (( ${#tags[@]} != 1 )); then
+                echo "::error::No unique v41 release matches the published manifest SHA"
+                exit 1
+              fi
+              gh release download "${tags[0]}" --repo "$GITHUB_REPOSITORY" \
+                --pattern "$ris_name" --output "$ris_path"
+            fi
             echo "$ris_sha  $RUNNER_TEMP/v42-release/$ris_name" | sha256sum -c -
           fi
           if [[ -f "$RUNNER_TEMP/v42-release/v41-block-inputs.tar.gz" ]]; then
