@@ -2,6 +2,7 @@ package ciguard
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -211,6 +212,39 @@ func TestV41PushPathFilterAndProductionJobGates(t *testing.T) {
 		if strings.Contains(filter, irrelevant) {
 			t.Errorf("push path filter must not include irrelevant path %q", irrelevant)
 		}
+	}
+	// Execute the actual filter with a controlled git diff, including mixed changes.
+	dir := t.TempDir()
+	git := "#!/bin/bash\nif [[ $1 == diff ]]; then printf '%s\\n' \"$TEST_CHANGED\"; fi\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(git), 0755); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct{ event, files, pending, want string }{
+		{"push", "internal/policy/example_test.go", "", "false"},
+		{"push", "cmd/geoip-ctl/example_test.go", "", "false"},
+		{"push", "internal/ciguard/example.go", "", "false"},
+		{"push", "internal/audit/example.go", "", "false"},
+		{"push", "internal/policy/example_test.go\ninternal/emit/output.go", "", "true"},
+		{"push", "internal/policy/example_test.go", "pending", "true"},
+		{"pull_request", "internal/policy/example_test.go", "", "true"},
+		{"pull_request", "cmd/geoip-ctl/example_test.go", "", "true"},
+	}
+	for _, path := range []string{"internal/policy/a.go", "internal/replay/a.go", "internal/emit/a.go", "internal/ipset/a.go", "internal/bgpindex/a.go", "internal/gate/a.go", "internal/sourcehealth/a.go", "internal/pubgen/a.go", "cmd/geoip-ctl/main.go", ".github/data/v41-a.tsv", ".github/scripts/a.sh", "go.mod", "go.sum", "geoip_RU_company_asns.txt"} {
+		cases = append(cases, struct{ event, files, pending, want string }{"push", path, "", "true"})
+	}
+	for _, tc := range cases {
+		t.Run(tc.event+"/"+strings.ReplaceAll(tc.files, "\n", "+")+"/"+tc.pending, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "output")
+			cmd := exec.Command("bash", "-c", filter)
+			cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "EVENT_NAME="+tc.event, "TEST_CHANGED="+tc.files, "PENDING_SHA="+tc.pending, "BEFORE=old", "PUSH_SHA=new", "GITHUB_REF=refs/heads/main", "GITHUB_BASE_REF=main", "GITHUB_OUTPUT="+out)
+			if b, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("filter: %v: %s", err, b)
+			}
+			b, err := os.ReadFile(out)
+			if err != nil || string(b) != "relevant="+tc.want+"\n" {
+				t.Fatalf("output %q, err=%v; want %s", b, err, tc.want)
+			}
+		})
 	}
 	for _, name := range []string{"tests", "assemble", "candidate", "build", "publish", "dispatch-cas", "dispatch-health"} {
 		job := wf.Jobs[name]

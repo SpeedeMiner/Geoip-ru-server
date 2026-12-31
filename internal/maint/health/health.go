@@ -24,9 +24,10 @@ func IsUnavailableSource(status string) bool {
 func Digest(raw []byte) string { return fmt.Sprintf("%x", sha256.Sum256(raw)) }
 
 const (
-	defaultHealthIssueLabel = "production-health"
-	healthLifecycleSchema   = "v42-production-health-v2"
-	DefaultHealthIssueLabel = defaultHealthIssueLabel
+	defaultHealthIssueLabel   = "production-health"
+	healthLifecycleSchema     = "v42-production-health-v2"
+	cdnPropagationGraceWindow = 15 * time.Minute
+	DefaultHealthIssueLabel   = defaultHealthIssueLabel
 )
 
 var (
@@ -206,6 +207,7 @@ type ProductionHealthInput struct {
 	ActiveRunInProgress   bool                      `json:"active_run_in_progress,omitempty"`
 	ScheduleOK            *bool                     `json:"schedule_ok,omitempty"`
 	ReleaseStale          bool                      `json:"release_stale,omitempty"`
+	ReleasePublishedAt    string                    `json:"release_published_at,omitempty"`
 	PendingSHA            string                    `json:"pending_sha,omitempty"`
 	SnapshotTag           string                    `json:"snapshot_tag,omitempty"`
 	GenerationToken       string                    `json:"generation_token,omitempty"`
@@ -218,6 +220,12 @@ type ProductionHealthInput struct {
 	BuildRetryCountForRun int                       `json:"build_retry_count_for_run,omitempty"`
 	CASObservationStatus  string                    `json:"cas_observation_status,omitempty"` // SEEDED, MISSING, IN_PROGRESS, UNAVAILABLE
 	CASReseedCountForGen  int                       `json:"cas_reseed_count_for_gen,omitempty"`
+}
+
+// cdnWithinGrace requires a trustworthy, non-future timestamp for this generation.
+func cdnWithinGrace(timestamp string, now time.Time, repairs int) bool {
+	when, err := time.Parse(time.RFC3339, timestamp)
+	return err == nil && !when.After(now) && now.Sub(when) <= cdnPropagationGraceWindow && repairs == 0
 }
 
 // ProductionHealthReport is the deterministic evaluation output.
@@ -403,7 +411,7 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 			}
 		}
 	}
-	if len(unavailSources) > 0 && status == "HEALTHY" {
+	if len(unavailSources) > 0 && (status == "HEALTHY" || status == "CDN_STALE") {
 		status = "SOURCE_UNAVAILABLE"
 		recoveryAction = "NONE"
 	}
@@ -425,13 +433,13 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 		if IsUnavailableSource(ipv6Status) {
 			unavailSources = append(unavailSources, "ipv6_guard:"+strings.ToLower(ipv6Status))
 			issues = append(issues, "IPv6 guard verification unavailable: "+ipv6Status)
-			if status == "HEALTHY" {
+			if status == "HEALTHY" || status == "CDN_STALE" {
 				status = "SOURCE_UNAVAILABLE"
 				recoveryAction = "NONE"
 			}
 		} else {
 			issues = append(issues, fmt.Sprintf("IPv6 guard not applied: %s (%s)", ipv6Status, in.IPv6GuardReason))
-			if status == "HEALTHY" || status == "SOURCE_UNAVAILABLE" {
+			if status == "HEALTHY" || status == "SOURCE_UNAVAILABLE" || status == "CDN_STALE" {
 				status = "POLICY_VIOLATION"
 				recoveryAction = "NONE"
 			}
@@ -444,7 +452,7 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 	if casStatus == "UNAVAILABLE" || casStatus == "TIMEOUT" || casStatus == "ERROR" {
 		unavailSources = append(unavailSources, "locked_inputs_cas:"+strings.ToLower(casStatus))
 		issues = append(issues, "locked-inputs-cas observation unavailable")
-		if status == "HEALTHY" {
+		if status == "HEALTHY" || status == "CDN_STALE" {
 			status = "SOURCE_UNAVAILABLE"
 			recoveryAction = "NONE"
 			casUnavailableOnly = true
@@ -455,6 +463,10 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 		if in.CASReseedCountForGen < 1 {
 			recoveryAction = "RESEED_CAS"
 		}
+	}
+	if status == "CDN_STALE" && len(unavailSources) == 0 && !in.ActiveRunInProgress && in.PendingSHA == "" && cdnWithinGrace(in.ReleasePublishedAt, nowUTC, in.CDNRepairCountForGen) {
+		status = "CDN_PROPAGATING"
+		recoveryAction = "NONE"
 	}
 
 	sort.Strings(unavailSources)
@@ -470,7 +482,7 @@ func EvaluateProductionHealth(in ProductionHealthInput, now time.Time) Productio
 		}
 	case "SOURCE_UNAVAILABLE":
 		healthState = "UNKNOWN_UNAVAILABLE"
-	case "CDN_STALE", "RELEASE_STALE", "SCHEDULE_MISSING", "RUN_IN_PROGRESS", "RETRY_PENDING", "CAS_UNSEEDED":
+	case "CDN_PROPAGATING", "CDN_STALE", "RELEASE_STALE", "SCHEDULE_MISSING", "RUN_IN_PROGRESS", "RETRY_PENDING", "CAS_UNSEEDED":
 		healthState = "DEGRADED"
 	default:
 		healthState = "UNHEALTHY"
@@ -680,7 +692,7 @@ func ReconcileHealthIncident(prev ProductionHealthState, report ProductionHealth
 	}
 
 	// 2. Active run in progress: preserve active incident, never close prematurely.
-	if report.Status == "RUN_IN_PROGRESS" {
+	if report.Status == "RUN_IN_PROGRESS" || report.Status == "CDN_PROPAGATING" {
 		next.UpdatedAt = nowISO
 		return next, HealthIssuePlan{
 			Action:              "noop",
