@@ -84,23 +84,6 @@ func BindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, replayOut
 	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayOutDir...)
 }
 
-// BindCoreBlockSnapshotFromDir binds only the routing-critical blocked sources
-// from an already verified Core block replay.
-func BindCoreBlockSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayOutDir string) (Snapshot, error) {
-	if replayOutDir == "" {
-		return Snapshot{}, fmt.Errorf("Core blocked-source snapshot requires bound replay output")
-	}
-	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayOutDir)
-}
-
-// BindNativeCoreSnapshotFromDir binds the DAT-free Core inventory after replay verification.
-func BindNativeCoreSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayOutDir string) (Snapshot, error) {
-	if replayOutDir == "" {
-		return Snapshot{}, fmt.Errorf("native Core snapshot requires bound replay output")
-	}
-	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayOutDir)
-}
-
 func bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, replayOutDir ...string) (Snapshot, error) {
 	return bindSnapshotFromDirWithHash(replayDir, bgpIndexDir, dataDir, asOf, replay.SHA256FileHex, replayOutDir...)
 }

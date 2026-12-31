@@ -322,7 +322,7 @@ func TestNativeUpstreamBundleRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	names := []string{upstreamArchive}
 	for archive := range snapshotMembers {
-		names = append(names, snapshotMemberNames(archive, BundleScopeCoreBlock, BundleScopeNativeUpstream)...)
+		names = append(names, snapshotMemberNames(archive)...)
 	}
 	prov, src := writeBundleFixture(t, root, names)
 	archive := filepath.Join(root, "native.tar.gz")

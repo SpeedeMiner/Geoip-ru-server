@@ -1014,31 +1014,6 @@ func reviewAfterFetchRetry(ctx context.Context, fetch ReviewAfterFetcher, url st
 	return fetch(ctx, url)
 }
 
-func addrAtOrBefore(a, b netip.Addr) bool { return a.Compare(b) <= 0 }
-
-func prefixLastAddress(p netip.Prefix) netip.Addr {
-	a := p.Masked().Addr()
-	width := a.BitLen()
-	var raw []byte
-	if width == 32 {
-		v := a.As4()
-		raw = v[:]
-	} else {
-		v := a.As16()
-		raw = v[:]
-	}
-	for bit := p.Bits(); bit < width; bit++ {
-		raw[bit/8] |= 1 << (7 - uint(bit%8))
-	}
-	if width == 32 {
-		var v [4]byte
-		copy(v[:], raw)
-		return netip.AddrFrom4(v)
-	}
-	var v [16]byte
-	copy(v[:], raw)
-	return netip.AddrFrom16(v)
-}
 func reviewAfterHeaderIndex(h []string) map[string]int {
 	m := map[string]int{}
 	for i, v := range h {

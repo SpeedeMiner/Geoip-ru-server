@@ -53,7 +53,6 @@ type snapshotInputAsset struct {
 
 type SnapshotRestoreOptions struct {
 	Inputs, Output, Manifest, ManifestSHA, Source string
-	UpstreamCatalog                               string
 }
 
 // RestoreSnapshot verifies and restores a current v42 input fixture. The release
@@ -144,7 +143,7 @@ func RestoreSnapshot(opts SnapshotRestoreOptions) error {
 	}
 	for _, name := range inputArchives {
 		members := make(map[string]snapshotInputAsset)
-		for _, file := range snapshotMemberNames(name, blockScope, upstreamScope) {
+		for _, file := range snapshotMemberNames(name) {
 			members[file] = rows[file]
 		}
 		if err := restoreInputBundle(filepath.Join(stage, name), stage, snapshotHash(provenance), members); err != nil {
@@ -222,7 +221,7 @@ func writeBounded(src io.Reader, out string, size int64, want string) error {
 	return nil
 }
 
-func snapshotMemberNames(archive string, _, _ BundleScope) []string {
+func snapshotMemberNames(archive string) []string {
 	return snapshotMembers[archive]
 }
 
@@ -238,7 +237,7 @@ func snapshotProvenance(raw []byte, blockScope, upstreamScope BundleScope) (map[
 	}
 	allowed := map[string]bool{upstreamArchive: true}
 	for archive := range snapshotMembers {
-		for _, name := range snapshotMemberNames(archive, blockScope, upstreamScope) {
+		for _, name := range snapshotMemberNames(archive) {
 			allowed[name] = true
 		}
 	}

@@ -1,4 +1,4 @@
-package maint
+package asn
 
 import (
 	"path/filepath"
@@ -14,7 +14,7 @@ func TestCAIDAMergeQueue(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	discovery := map[string]any{"candidates": []map[string]any{{"asn": uint32(100), "discovery_sources": []string{"ripe-db:test"}}}, "automatic_admission": false, "production_registry_mutation": false}
-	mergeCAIDADiscovery(discovery, []caidaCandidate{{ASN: 100, Providers: []uint32{10, 20}}, {ASN: 101, Providers: []uint32{10, 20}}}, state, now)
+	mergeCAIDADiscovery(discovery, []CAIDACandidate{{ASN: 100, Providers: []uint32{10, 20}}, {ASN: 101, Providers: []uint32{10, 20}}}, state, now)
 	rows := discovery["candidates"].([]map[string]any)
 	if len(rows) != 2 || !reflect.DeepEqual(rows[0]["discovery_sources"], []string{"caida:as-rel", "ripe-db:test"}) {
 		t.Fatalf("discovery: %v", rows)

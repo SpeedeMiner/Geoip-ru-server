@@ -25,7 +25,6 @@ import (
 const (
 	ManifestName = "geoip_RU_v41_release_manifest.json"
 	MarkerName   = "geoip_RU_ipverse_snapshot_tag.txt"
-	PendingRef   = "refs/heads/v41-publication-pending"
 	ArtifactName = "geoip-direct-rukzby-v41-candidate"
 	RepairPrefix = "v41-generation-repair "
 )

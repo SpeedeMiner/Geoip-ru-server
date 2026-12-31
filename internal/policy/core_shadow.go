@@ -6,13 +6,6 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
-// CoreGuardEvidence records the decision-plane stages without reading advisory files.
-type CoreGuardEvidence struct {
-	Stages        map[string]ipset.Space
-	EligibleBYOIP ipset.Space
-	P11Status     string
-}
-
 // ProtectedEligible returns the exact eligible coverage of each protected class
 // after the same PRIVATE, effective hard and admission masks as the build.
 func (res *BuildResult) ProtectedEligible() map[string]ipset.Space {

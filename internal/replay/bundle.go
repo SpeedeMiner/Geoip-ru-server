@@ -87,11 +87,10 @@ var (
 		"hxehex-cidrwhitelist.txt": "cidrwhitelist.txt",
 		"hxehex-ipwhitelist.txt":   "ipwhitelist.txt",
 	}
-	bundleMemberNameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
-	bundleSizeRe       = regexp.MustCompile(`^[0-9]{1,8}$`)
-	bundleHTTPSRe      = regexp.MustCompile(`^https://\S+$`)
-	hxehexAPIURLRe     = regexp.MustCompile(`^https://api\.github\.com/repos/hxehex/russia-mobile-internet-whitelist/(?:branches/main|git/trees/[0-9a-f]{40})$`)
-	hxehexRawURLRe     = map[string]*regexp.Regexp{
+	bundleSizeRe   = regexp.MustCompile(`^[0-9]{1,8}$`)
+	bundleHTTPSRe  = regexp.MustCompile(`^https://\S+$`)
+	hxehexAPIURLRe = regexp.MustCompile(`^https://api\.github\.com/repos/hxehex/russia-mobile-internet-whitelist/(?:branches/main|git/trees/[0-9a-f]{40})$`)
+	hxehexRawURLRe = map[string]*regexp.Regexp{
 		"hxehex-cidrwhitelist.txt": regexp.MustCompile(`^https://raw\.githubusercontent\.com/hxehex/russia-mobile-internet-whitelist/[0-9a-f]{40}/cidrwhitelist\.txt$`),
 		"hxehex-ipwhitelist.txt":   regexp.MustCompile(`^https://raw\.githubusercontent\.com/hxehex/russia-mobile-internet-whitelist/[0-9a-f]{40}/ipwhitelist\.txt$`),
 	}
