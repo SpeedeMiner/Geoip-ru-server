@@ -63,6 +63,11 @@ func TestCDNPropagationGrace(t *testing.T) {
 				if err != nil {
 					t.Fatalf("propagation report rejected by recovery: %v", err)
 				}
+				prev := ProductionHealthState{ActiveIncident: &HealthIncidentRecord{Fingerprint: "existing", CDNRepairCount: 1}}
+				next, plan := ReconcileHealthIncident(prev, r, []HealthOpenIssue{{Number: 1}}, now)
+				if next.ActiveIncident == nil || next.ActiveIncident.Fingerprint != "existing" || next.ActiveIncident.CDNRepairCount != 1 || plan.Action != "noop" {
+					t.Fatalf("propagation must preserve existing incident: state=%+v plan=%+v", next, plan)
+				}
 			}
 		})
 	}

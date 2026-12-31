@@ -692,7 +692,7 @@ func ReconcileHealthIncident(prev ProductionHealthState, report ProductionHealth
 	}
 
 	// 2. Active run in progress: preserve active incident, never close prematurely.
-	if report.Status == "RUN_IN_PROGRESS" {
+	if report.Status == "RUN_IN_PROGRESS" || report.Status == "CDN_PROPAGATING" {
 		next.UpdatedAt = nowISO
 		return next, HealthIssuePlan{
 			Action:              "noop",
