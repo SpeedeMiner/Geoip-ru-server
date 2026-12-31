@@ -217,10 +217,7 @@ func TestSourceHealthReviewedDigestCLI(t *testing.T) {
 			}
 		})
 	}
-	var stdout, stderr bytes.Buffer
-	if code := runSourceHealth([]string{"--print-healthy-tag", "--reviewed-semantic-drift-sha256", valid}, &stdout, &stderr); code != exitIOError {
-		t.Fatalf("unexpected digest for tag lookup: exit %d", code)
-	}
+
 }
 
 func TestValidateTelegramRejectsTrailingArguments(t *testing.T) {

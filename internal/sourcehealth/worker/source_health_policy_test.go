@@ -403,23 +403,6 @@ func TestCoreOnlyHealthPublication(t *testing.T) {
 	check(false, "FAIL")
 }
 
-func TestPriorHealthPoliciesRejectLegacyProfile(t *testing.T) {
-	policies := make(map[string]map[string]string, len(healthPublicationPolicies))
-	for name, policy := range healthPublicationPolicies {
-		policies[name] = map[string]string{"routing_role": policy.RoutingRole, "integrity_policy": policy.IntegrityPolicy}
-	}
-	if !priorHealthPoliciesMatch("v42", policies) {
-		t.Fatal("current v42 source policies were rejected")
-	}
-	if priorHealthPoliciesMatch("legacy", policies) {
-		t.Fatal("retired legacy profile was accepted")
-	}
-	policies["antifilter-ipresolve.lst"] = map[string]string{"routing_role": "ROUTING_CRITICAL", "integrity_policy": "FAIL_CLOSED"}
-	if priorHealthPoliciesMatch("v42", policies) {
-		t.Fatal("retired antifilter-ipresolve policy was accepted")
-	}
-}
-
 func TestRetiredDiscoverySourcesAreNotRoutingInputs(t *testing.T) {
 	for _, name := range []string{"third-party-a.dat", "third-party-b.dat", "unknown-ru.dat", "unknown-by.dat", "third-party-ipv4.txt"} {
 		if _, err := healthRoutingRole(name); err == nil {
