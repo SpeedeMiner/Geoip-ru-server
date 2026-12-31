@@ -286,7 +286,7 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	// 3. geoip_RU_v41_blocked_ip_exclusions.txt + .sha256sum
 	blockedHeader := "# v41 effective blocks: IP/subnet evidence and Telegram outrank all DIRECT masks.\n" +
 		"# DNS-derived and unverified legacy entries cannot carve protected regional or service coverage.\n" +
-		"# PRIVATE always wins; Antifilter ipsum /24 remains review-only.\n"
+		"# PRIVATE always wins.\n"
 	if err := writeLF(filepath.Join(opts.OutDir, "geoip_RU_v41_blocked_ip_exclusions.txt"), formatCIDRListLF(blockedHeader, res.EffectiveBlocked)); err != nil {
 		return err
 	}
@@ -413,7 +413,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	preOverlaySHA := PreOverlaySHA256(res.PRIVATE, res.Stages["P06"])
 	regRemV4, revRemV6Str, unreachRemV4, unreachRemV6 := computeAdmissionRemovalCounts(res, dataDir)
 	regionalUnobsRetained := computeRegionalUnobservedRetained(replayDir, opts.InputsDir, res.PreGuardRU)
-	ipsumSHA := ""
 	vsoPerASN, _ := computeOverlayPerASN(vsoRecords, opts.InputsDir, replayDir, risRoutes)
 
 	coreFileSp, coreFileCnt, _ := parseUniqueCIDRFileToSpace(filepath.Join(opts.OutDir, "geoip_RU_company_asn_core_bgp_prefixes.txt"))
@@ -520,7 +519,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 	}
 
 	// 9. geoip_RU_quality_report.txt
-	ipsumReport := "Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes: UNAVAILABLE (not measured)"
 	blockBaseReport := fmt.Sprintf("Current Core approved blocked CIDRs: %d", blockedBaseCnt)
 	qualLines := []string{
 		"GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions",
@@ -547,7 +545,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 		fmt.Sprintf("Effective v41 blocked CIDRs after class-aware exceptions: %d", effV4C+effV6C),
 		fmt.Sprintf("All company origin prefixes: %d; IPv4 addresses=%s; IPv6 addresses=%s", allCompCnt, allCompSp.V4.Count(), allCompSp.V6.Count()),
 		fmt.Sprintf("CORE_CORPORATE origin prefixes: %d; SHARED_INFRA origin prefixes: %d", coreFileCnt, sharedFileCnt),
-		ipsumReport,
 		"",
 		"SHA-256 output: " + opts.DatSHA256,
 		"UNOBSERVED_NON_REGIONAL_IPV6_GUARD: " + string(unobsJSON),
@@ -630,15 +627,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"ipv4": emptyConflictFam(),
 			"ipv6": emptyConflictFam(),
 		},
-		"diagnostic_sources": map[string]any{
-			"hxehex-mobile-hosts": map[string]any{
-				"direct_overlap": map[string]int{"ipv4": 0, "ipv6": 0},
-				"raw_files":      []string{},
-				"role":           "diagnostic-only",
-				"status":         "RETIRED",
-				"unique_cidrs":   0,
-			},
-		},
 		"service_sources": map[string]any{
 			"verified-service-overlay": map[string]any{
 				"raw_files":    []string{"v42-verified-service-overlay.tsv"},
@@ -682,8 +670,6 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"exact_and_legacy_hard_unique":                      blockedExactCnt,
 			"resolver_only_unique":                              blockedResCnt,
 			"v41_effective_after_class_aware_exceptions_unique": effV4C + effV6C,
-			"ipsum_auto_carved":                                 false,
-			"ipsum_sha256":                                      ipsumSHA,
 		},
 		"final_v41_address_space":            addrCountsMap(res.RU),
 		"base_v37_address_space":             addrCountsMap(res.Stages["P05"]),
@@ -700,11 +686,9 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"confirmed_ip_subnet_precedes_all_direct_exceptions":             true,
 			"official_telegram_precedes_all_direct_exceptions":               true,
 			"shared_infrastructure_prefixes_exempt_from_resolver_layer_only": false,
-			"legacy_v38_reclassification_preserves_approved_union":           false,
 			"rir_rukzby_selected_origin_resolver_protected":                  true,
 			"all_direct_protection_masks_are_resolver_only":                  false,
 			"private_precedence_over_all_exceptions":                         true,
-			"ipsum_24_auto_carved":                                           false,
 			"candidate_status":                                               "REVIEW",
 		},
 		"input_sha256": map[string]string{
@@ -725,11 +709,9 @@ func EmitCompatReports(res *BuildResult, opts CompatReportOptions) error {
 			"regional_origin_prefixes":              fileSHA(opts.OutDir, "geoip_RU_v41_rir_ru_and_company_origin_prefixes.txt"),
 			"blocked_exact_and_legacy":              fileSHA(opts.OutDir, "geoip_RU_blocked_ip_exact_and_legacy_hard.txt"),
 			"blocked_resolver_only":                 fileSHA(opts.OutDir, "geoip_RU_blocked_ipresolve_resolver_only.txt"),
-			"antifilter_ipsum":                      ipsumSHA,
 		},
 	}
 	manifest["core_blocks"] = true
-	delete(manifest["input_sha256"].(map[string]string), "antifilter_ipsum")
 	raw, err := os.ReadFile(filepath.Join(opts.NormalizedDir, "manifest.json"))
 	if err != nil {
 		return err

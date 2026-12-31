@@ -31,18 +31,6 @@ var (
 		"regional_origin_prefixes":      "regional_origin_prefixes",
 		"regional_admission_exclusions": "regional_admission_exclusions",
 		"reviewed_operator_prefixes":    "reviewed_operator_prefixes",
-		"kyoresuas_v4":                  "kyoresuas_standard_ipv4",
-		"kyoresuas_v6":                  "kyoresuas_standard_ipv6",
-		"kyoresuas_services":            "kyoresuas_services_json",
-		"hxehex_ip":                     "hxehex_ipwhitelist",
-		"escapingworm":                  "escapingworm_operator_whitelist",
-	}
-	retiredServiceKeys = map[string]bool{
-		"kyoresuas_standard_ipv4":         true,
-		"kyoresuas_standard_ipv6":         true,
-		"kyoresuas_services_json":         true,
-		"escapingworm_operator_whitelist": true,
-		"hxehex_ipwhitelist":              true,
 	}
 	hardSourceLabels = map[string]bool{
 		"antifilter-subnet.lst":        true,
@@ -60,16 +48,13 @@ var (
 		"confirmed_ip_subnet_precedes_all_direct_exceptions":             true,
 		"shared_infrastructure_prefixes_exempt_from_resolver_layer_only": false,
 		"rkn_exact_ip_and_subnet_blocks_apply_to_shared_infrastructure":  false,
-		"legacy_v38_reclassification_preserves_approved_union":           true,
 		"rir_rukzby_selected_origin_resolver_protected":                  true,
 		"all_direct_protection_masks_are_resolver_only":                  false,
 		"private_precedence_over_all_exceptions":                         true,
-		"ipsum_24_auto_carved":                                           false,
 	}
 	overlayQualityMarkers = []string{
 		"CORE_CORPORATE",
 		"SHARED_INFRA",
-		"Antifilter ipsum REVIEW-ONLY IPv4 /24 prefixes",
 		"Regional registration alone does not imply corporate ownership",
 	}
 )
@@ -198,10 +183,6 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 	if json.Unmarshal(man["core_blocks"], &coreBlocks) != nil || !coreBlocks || !reduced {
 		return errors.New("invalid Core blocked-source profile")
 	}
-	if _, exists := inputSHA["antifilter_ipsum"]; exists {
-		return errors.New("advisory ipsum binding in Core block profile")
-	}
-
 	// Verify required manifest input hashes
 	for key, path := range map[string]string{
 		"corporate_company_asn_origin_prefixes": opts.CompanyAllPath,
@@ -227,9 +208,6 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 		}
 		if err := ctx.verifyHash(inputSHA, "verified_service_overlay", ovPath); err != nil {
 			return err
-		}
-		if val, exists := inputSHA["hxehex_ipwhitelist"]; exists && val != "" {
-			return errors.New("HXEHEX diagnostic source provenance mismatch")
 		}
 	}
 
@@ -304,27 +282,17 @@ func validateOverlay(ctx *PrePublishContext, opts OverlayOptions, stdout io.Writ
 		return errors.New("Approved blocked address-space union differs from exact + resolver sidecars")
 	}
 
-	// Safety flags & ipsum_auto_carved
+	// Safety flags
 	var safety map[string]any
 	if err := json.Unmarshal(man["safety"], &safety); err != nil {
 		return errors.New("missing manifest safety flags")
 	}
 	for k, want := range requiredSafetyFlags {
-		if k == "legacy_v38_reclassification_preserves_approved_union" {
-			want = false
-		}
 		got, ok := safety[k].(bool)
 		if !ok || got != want {
 			return fmt.Errorf("Missing or incorrect v41 policy safety flag: %s=%v", k, safety[k])
 		}
 	}
-	var blockedSec struct {
-		IpsumAutoCarved *bool `json:"ipsum_auto_carved"`
-	}
-	if err := json.Unmarshal(man["blocked"], &blockedSec); err != nil || blockedSec.IpsumAutoCarved == nil || *blockedSec.IpsumAutoCarved {
-		return errors.New("v41 must keep ipsum /24 summaries review-only")
-	}
-
 	// Reviewed foreign admission roles & records
 	v6Prefixes, v6Rows, err := ctx.readTSV(opts.ReviewedIPv6AdmissionPath, true)
 	if err != nil {
@@ -654,12 +622,6 @@ func validateReleaseGate(ctx *PrePublishContext, opts ReleaseGateOptions, stdout
 		"reviewed_operator_prefixes":    opts.ReviewedOperatorPrefixesPath,
 	}
 	for field, key := range releaseGateSourceKeys {
-		if reduced && retiredServiceKeys[key] {
-			if _, exists := inputSHA[key]; exists {
-				return errors.New("retired source in v42 manifest")
-			}
-			continue
-		}
 		if err := ctx.verifyHash(inputSHA, key, fieldPaths[field]); err != nil {
 			return err
 		}

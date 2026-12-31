@@ -102,10 +102,20 @@ func setupQualityAuditFixtures(t *testing.T) (dataDir, releaseDir string) {
 	dataManifest := map[string]any{
 		"schema":        2,
 		"output_sha256": datDigest.SHA256,
+		// The previous published manifest may carry these retired v41/v38 fields.
+		"diagnostic_sources": map[string]any{
+			"hxehex-mobile-hosts": map[string]any{"status": "RETIRED"},
+		},
+		"safety": map[string]any{
+			"legacy_v38_reclassification_preserves_approved_union": false,
+			"ipsum_24_auto_carved":                                 false,
+		},
+		"blocked": map[string]any{"ipsum_auto_carved": false, "ipsum_sha256": "legacy"},
 		"input_sha256": map[string]string{
 			"blocked_exact_and_legacy":           sha256HexFile(t, hardPath),
 			"regional_admission_exclusions":      sha256HexFile(t, regPath),
 			"reviewed_ipv6_admission_exclusions": sha256HexFile(t, v6Path),
+			"antifilter_ipsum":                   "legacy",
 		},
 		"telegram_official": map[string]any{
 			"input_sha256": sha256HexFile(t, tgPath),

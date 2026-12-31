@@ -10,7 +10,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -52,8 +51,6 @@ var (
 		"Country handling: ipverse countryCode is not used as an inclusion filter",
 		"Per-ASN evidence and prefix counts:",
 	}
-	baseHex40APIRe = regexp.MustCompile(`^https://api\.github\.com/repos/hxehex/russia-mobile-internet-whitelist/(?:branches/main|git/trees/[0-9a-f]{40})$`)
-	baseRawRe      = regexp.MustCompile(`^https://raw\.githubusercontent\.com/hxehex/russia-mobile-internet-whitelist/[0-9a-f]{40}/(?:cidrwhitelist|ipwhitelist)\.txt$`)
 )
 
 // BaseArtifactsOptions configures ValidateBaseArtifacts.
@@ -432,8 +429,6 @@ func verifyUnavailablePlaceholder(name, source, fetchURL, digest, size string) e
 	switch {
 	case upstream.AdvisoryDAT[name].Repo != "":
 		allowed = source == "ROLLING "+name && fetchURL == upstream.AdvisoryURL(name)
-	case upstream.HxehexFiles[name] != "":
-		allowed = source == "ROLLING "+name && (baseHex40APIRe.MatchString(fetchURL) || baseRawRe.MatchString(fetchURL))
 	}
 	if !allowed || digest != "-" || size != "0" {
 		return fmt.Errorf("unexpected unavailable diagnostic input: %s", name)
