@@ -1,7 +1,7 @@
 GeoIP DIRECT RU+BY+KZ CLIENT v41 — provenance-aware IP exclusions
 Generated UTC: 2026-12-31T00:00:00+00:00
 Virtual pre-overlay SHA-256: 967ebb9d74e29e9d84bea6fa6e09aabc1c3ceb7514965c2f4aa484878bfd587a
-v41 GeoIP SHA-256: 8aed81a97eb5432945d7c0b1c0a269b40f7300542613b3e25475a2875f200cc8
+v41 GeoIP SHA-256: 8729f78f8878d98b2217d1cd5735976021969d2d8b49d57aca7bb9c03fdeeba2
 
 POLICY
 - PRIVATE has absolute precedence.
@@ -11,8 +11,8 @@ POLICY
 - Regional registration alone does not imply corporate ownership.
 
 V41 FINAL
-RU CIDRs: 14991
-RU IPv4 addresses: 52009917
+RU CIDRs: 14992
+RU IPv4 addresses: 52010173
 RU IPv6 addresses: 920580843462647037232244213153792
 PRIVATE IPv4 addresses: 592708862
 PRIVATE IPv6 addresses: 4325545831231176725068219651071148031
@@ -23,7 +23,7 @@ Effective v41 blocked CIDRs after class-aware exceptions: 420
 All company origin prefixes: 5749; IPv4 addresses=25734400; IPv6 addresses=30388823938240635837531182596096
 CORE_CORPORATE origin prefixes: 616; SHARED_INFRA origin prefixes: 5133
 
-SHA-256 output: 8aed81a97eb5432945d7c0b1c0a269b40f7300542613b3e25475a2875f200cc8
+SHA-256 output: 8729f78f8878d98b2217d1cd5735976021969d2d8b49d57aca7bb9c03fdeeba2
 UNOBSERVED_NON_REGIONAL_IPV6_GUARD: {"after_ipv6_addresses":"920580843462647037232244213153792","before_ipv6_addresses":"922086185803972977334296596447232","ignored_overbroad_ris_routes":1,"mask_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","protected_unobserved_retained":0,"reason":null,"reason_code":null,"regional_unobserved_retained":1214,"removed_addresses":"0","removed_addresses_by_rir_group":{},"removed_cidrs":0,"removed_cidrs_by_rir_group":{},"role":"ipv6-whole-cidr-only","status":"applied","status_code":"APPLIED"}
 
 PRE_PUBLICATION_V41_HARD_POLICY_GATE
