@@ -163,3 +163,48 @@ func TestCompactResearchCandidateReconcilesZeroDeltaManualStates(t *testing.T) {
 		})
 	}
 }
+
+func TestCoveredUnknownTriagePreservesEvidence(t *testing.T) {
+	ru, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/48")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	masks := researchCoverageMasks{RU: &ru, Private: &ru, Effective: &ru, Mandatory: &ru, Admission: &ru}
+	const stamp = "2026-12-15T08:00:00Z"
+	claim := func(source, issuer, dataset, family, country string) map[string]string {
+		return map[string]string{"source": source, "issuer": issuer, "dataset": dataset, "upstream_lineage": family, "source_family": family, "target": "AS64512", "object_id": "AS64512", "observed_at": stamp, "claim_type": "REGIONAL_AFFILIATION", "value": country}
+	}
+	for _, tc := range []struct {
+		name, country, second, v4, v6, want string
+		guard                               bool
+		partial                             bool
+	}{
+		{"RU", "RU", "RU", "192.0.2.0/24", "2001:db8::/48", "ALREADY_COVERED", false, false},
+		{"BY", "BY", "BY", "192.0.2.0/24", "2001:db8::/48", "ALREADY_COVERED", false, false},
+		{"KZ", "KZ", "KZ", "192.0.2.0/24", "2001:db8::/48", "ALREADY_COVERED", false, false},
+		{"uncovered v4", "RU", "RU", "192.0.3.0/24", "2001:db8::/48", "EVIDENCE_INSUFFICIENT", false, false},
+		{"uncovered v6", "RU", "RU", "192.0.2.0/24", "2001:db9::/48", "EVIDENCE_INSUFFICIENT", false, false},
+		{"mixed", "RU", "US", "192.0.2.0/24", "2001:db8::/48", "EVIDENCE_CONFLICTING", false, false},
+		{"guard", "RU", "RU", "192.0.2.0/24", "2001:db8::/48", "REJECTED_POLICY", true, false},
+		{"partial coverage", "RU", "RU", "192.0.2.0/24", "2001:db8::/48", "EVIDENCE_INSUFFICIENT", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := map[string]any{"asn": uint32(64512), "org_name": "Example LLC", "holder": "Example LLC", "fetched_at": stamp, "sources": []string{"ripestat:announced-prefixes", "ripestat:rir-stats-country", "peeringdb:net"}, "mandatory_source_errors": []string{}, "ipv4_prefixes": []string{tc.v4}, "ipv6_prefixes": []string{tc.v6}, "country_signals": []map[string]string{claim("ripestat:rir-stats-country", "RIR", "DELEGATED", "RIR_REGISTRATION", tc.country), claim("peeringdb:website", "PEERINGDB", "NET", "PEERINGDB", tc.second)}}
+			candidate := map[string]any{"asn": uint32(64512), "presumed_group": "Example Group"}
+			m := masks
+			if tc.partial {
+				m.Private = nil
+			}
+			applyResearchEvidence(candidate, e, nil, map[uint32]bool{64512: tc.guard}, m)
+			if candidate["lifecycle_status"] != tc.want || candidate["infrastructure_type"] != "UNKNOWN" || candidate["automatic_admission"] != false {
+				t.Fatalf("unexpected classification: %+v", candidate)
+			}
+			if tc.want == "ALREADY_COVERED" {
+				compacted := compactResearchCandidate(candidate)
+				if compacted["evidence_status"] != "INSUFFICIENT" || compacted["decision_record"].(map[string]any)["country_signals"] == nil || compacted["research_evidence"].(map[string]any)["country_signals"] == nil {
+					t.Fatalf("evidence lost: %+v", compacted)
+				}
+			}
+		})
+	}
+}

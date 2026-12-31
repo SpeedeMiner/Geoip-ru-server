@@ -569,6 +569,14 @@ func applyResearchEvidence(candidate map[string]any, evidence map[string]any, kn
 		}
 	}
 	candidate["coverage"] = coverage
+	delete(candidate, "preserve_triage_evidence")
+	lifecycle := researchText(candidate["lifecycle_status"])
+	affiliation := researchText(candidate["regional_affiliation"])
+	coveredUnknown := candidate["announcement_status"] == "ACTIVE" &&
+		(lifecycle == "EVIDENCE_INSUFFICIENT" || lifecycle == "EVIDENCE_CONFLICTING") &&
+		candidate["infrastructure_type"] == "UNKNOWN" &&
+		(affiliation == "RU" || affiliation == "BY" || affiliation == "KZ") &&
+		coverage["coverage_status"] == "EXACT" && fmt.Sprint(coverage["uncovered_v4_ips"]) == "0" && fmt.Sprint(coverage["uncovered_v6_ips"]) == "0"
 	if coverage["zero_gain_protected_shift"] == true {
 		decision := candidate["decision_record"].(map[string]any)
 		decision["reasons"] = append(decision["reasons"].([]string), "Zero uncovered IP delta in current DAT; admission preserves future routing protection")
@@ -577,8 +585,12 @@ func applyResearchEvidence(candidate map[string]any, evidence map[string]any, kn
 		// Keep protected corporate candidates available for routing protection.
 		recommendedClass := strings.TrimSpace(researchText(candidate["recommended_class"]))
 		presumedGroup := strings.TrimSpace(researchText(candidate["presumed_group"]))
-		if recommendedClass == "SHARED_INFRA" || (presumedGroup == "" && recommendedClass != "CORE_CORPORATE") {
+		legacyCovered := lifecycle != "REJECTED_POLICY" && lifecycle != "INACTIVE_MONITORING" && lifecycle != "ADMITTED" && recommendedClass != "UNKNOWN" && (recommendedClass == "SHARED_INFRA" || (presumedGroup == "" && recommendedClass != "CORE_CORPORATE"))
+		if coveredUnknown || legacyCovered {
 			candidate["lifecycle_status"] = "ALREADY_COVERED"
+			if coveredUnknown {
+				candidate["preserve_triage_evidence"] = true
+			}
 			if asn, ok := candidate["asn"].(uint32); ok {
 				v4, _ := candidate["active_ipv4_prefixes"].([]string)
 				v6, _ := candidate["active_ipv6_prefixes"].([]string)
@@ -995,7 +1007,7 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 			}
 		}
 	}
-	if announcement == "INACTIVE" && class != "GLOBAL_GUARD_REJECT" && class != "ALREADY_ADMITTED" && class != "FOREIGN_REJECT" && class != "UNKNOWN" {
+	if announcement == "INACTIVE" && class != "GLOBAL_GUARD_REJECT" && class != "ALREADY_ADMITTED" && class != "FOREIGN_REJECT" {
 		lifecycle = "INACTIVE_MONITORING"
 	}
 	if relationship == "SAME_ORG" {
