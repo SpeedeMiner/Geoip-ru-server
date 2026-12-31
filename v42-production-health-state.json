@@ -5,21 +5,21 @@
       "publish"
     ],
     "failed_steps": [
-      "Publish versioned GeoIP snapshot"
+      "Publish GitHub Release"
     ],
-    "failure_class": "TELEGRAM_PRIVATE_VIOLATION",
-    "fingerprint": "02ae90f21a558e76",
+    "failure_class": "AUTHORIZATION_ERROR",
+    "fingerprint": "38c2a554c9dc9da5",
     "generation": "",
-    "head_sha": "18414da3d6b43c228d259a2a78fe108aaaa8f665",
-    "initial_run_id": 53024067793,
+    "head_sha": "7084246c3c600c215499dcea066baa9f72aeff15",
+    "initial_run_id": 53026984898,
     "last_recovery_action": "NONE",
-    "last_state_hash": "1c9bc6a106f7",
-    "latest_run_id": 53024067793,
-    "opened_at": "2026-12-31T19:25:06Z",
+    "last_state_hash": "b7a7095b736e",
+    "latest_run_id": 53026984898,
+    "opened_at": "2026-12-31T19:45:40Z",
     "recovery_run_id": null,
     "retry_count": 0,
-    "status": "POLICY_VIOLATION",
-    "updated_at": "2026-12-31T19:25:06Z"
+    "status": "PUBLISH_FAILED",
+    "updated_at": "2026-12-31T19:45:40Z"
   },
   "cdn_repair_generation": "832f575cb8cbe362876c856589175ec6111c611a:424c97b389653379cbe444a04fab0012b61254140a7ab4cee02dabef822c8406:53016434468:1:geoip-v41-snapshot-53016434468.1",
   "cdn_repair_generation_count": 1,
@@ -175,6 +175,6 @@
     "verified_at": "2026-12-31T15:50:36Z"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 71,
-  "updated_at": "2026-12-31T19:39:39Z"
+  "state_version": 72,
+  "updated_at": "2026-12-31T19:45:40Z"
 }
