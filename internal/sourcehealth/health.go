@@ -322,7 +322,7 @@ func Run(opts Options, stdout io.Writer) error {
 	if previous.OutputSHA != "" && verifyDigest(opts.PreviousDAT, previous.OutputSHA) != nil {
 		return failure("INPUT_BINDING_MISMATCH", "previous-dat")
 	}
-	if !previous.CoreBlocks || !candidate.CoreBlocks || (previous.Pipeline != "v42-core-v1" && previous.Pipeline != "v42-core-v2") || candidate.Pipeline != "v42-core-v2" {
+	if !previous.CoreBlocks || !candidate.CoreBlocks || previous.Pipeline != "v42-core-v2" || candidate.Pipeline != "v42-core-v2" {
 		return errors.New("source health requires Core predecessor and candidate")
 	}
 	oldSpec, oldPaths := snapshotSpec(opts.Previous)

@@ -68,7 +68,7 @@ func TestPRDeltaCoreToCore(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := fmt.Sprintf("%x", sha256.Sum256(dat))
-	manifest := fmt.Sprintf(`{"output_sha256":%q,"pipeline_contract":"v42-core-v1","source_profile":"v42-authoritative-core","core_blocks":true}`, sha)
+	manifest := fmt.Sprintf(`{"output_sha256":%q,"pipeline_contract":"v42-core-v2","source_profile":"v42-authoritative-core","core_blocks":true}`, sha)
 	metrics := "source_id\tunique_cidrs\tipv4_addresses\tipv6_addresses\n" +
 		"rir-RU\t1\t2\t3\nrir-BY\t1\t2\t3\nrir-KZ\t1\t2\t3\ncorporate-company-asn-origins\t1\t2\t3\n"
 	opts := PRDeltaOptions{
@@ -90,9 +90,9 @@ func TestPRDeltaBaselineProfile(t *testing.T) {
 		name, manifest string
 		core, fail     bool
 	}{
-		{"core", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v1","source_profile":"v42-authoritative-core","core_blocks":true}`, true, false},
+		{"core", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v1","source_profile":"v42-authoritative-core","core_blocks":true}`, false, true},
 		{"native", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v2","source_profile":"v42-authoritative-core","core_blocks":true}`, true, false},
-		{"legacy", `{"output_sha256":"` + sha + `"}`, false, false},
+		{"legacy", `{"output_sha256":"` + sha + `"}`, false, true},
 		{"inconsistent-core", `{"output_sha256":"` + sha + `","pipeline_contract":"v42-core-v1"}`, false, true},
 		{"wrong-dat", `{"output_sha256":"wrong"}`, false, true},
 		{"invalid-json", `{`, false, true},
