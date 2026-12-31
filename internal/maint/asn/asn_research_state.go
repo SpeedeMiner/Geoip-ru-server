@@ -193,6 +193,9 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 	case "ADMITTED", "PUBLISHED", "REJECTED_POLICY", "ALREADY_COVERED", "INACTIVE_MONITORING", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING":
 		prune = true
 	}
+	if out["preserve_triage_evidence"] == true {
+		prune = false
+	}
 	evidence, _ := entry["research_evidence"].(map[string]any)
 	if evidence != nil {
 		copyEvidence := make(map[string]any, len(evidence))
@@ -211,7 +214,7 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 		activeKey, evidenceKey := "active_"+family+"_prefixes", family+"_prefixes"
 		active, activeOK := researchPrefixList(entry[activeKey])
 		raw, rawOK := researchPrefixList(evidence[evidenceKey])
-		if rawOK && ((activeOK && slices.Equal(active, raw)) || (!activeOK && prune)) {
+		if out["preserve_triage_evidence"] != true && rawOK && ((activeOK && slices.Equal(active, raw)) || (!activeOK && prune)) {
 			delete(evidence, evidenceKey)
 		}
 		if prune {
@@ -233,6 +236,9 @@ func compactResearchCandidate(entry map[string]any) map[string]any {
 func reconcileZeroDeltaCovered(entry map[string]any) bool {
 	recommendedClass := strings.TrimSpace(researchText(entry["recommended_class"]))
 	presumedGroup := strings.TrimSpace(researchText(entry["presumed_group"]))
+	if recommendedClass == "UNKNOWN" {
+		return false
+	}
 	if recommendedClass != "SHARED_INFRA" && (presumedGroup != "" || recommendedClass == "CORE_CORPORATE") {
 		return false
 	}

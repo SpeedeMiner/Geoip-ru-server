@@ -504,3 +504,24 @@ func TestShodanCorporateClassification(t *testing.T) {
 		t.Fatalf("classification: %+v", candidate)
 	}
 }
+
+func TestResearchInactiveUnknownAndGuard(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		sources []string
+		guard   bool
+		want    string
+	}{
+		{"inactive", []string{"ripestat:announced-prefixes"}, false, "INACTIVE_MONITORING"},
+		{"source unavailable", []string{"rdap:ripe-autnum"}, false, "EVIDENCE_INSUFFICIENT"},
+		{"guard", []string{"ripestat:announced-prefixes"}, true, "REJECTED_POLICY"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := map[string]any{"asn": uint32(64512), "sources": tc.sources}
+			got := evaluateResearchCandidate(e, nil, map[uint32]bool{64512: tc.guard})
+			if got["lifecycle_status"] != tc.want || (tc.name != "guard" && got["infrastructure_type"] != "UNKNOWN") {
+				t.Fatalf("unexpected classification: %+v", got)
+			}
+		})
+	}
+}
