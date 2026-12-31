@@ -46,11 +46,14 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
+            ${{ runner.temp }}/v41-compiler-cache
           key: v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install_v41_rule_compilers.sh', 'go.mod', 'go.sum') }}-${{ hashFiles('internal/**/*.go', 'cmd/**/*.go') }}
           restore-keys: |
             v42-geoip-ctl-go-${{ runner.os }}-${{ runner.arch }}-
       - name: Setup Go and build geoip-ctl
         shell: bash
+        env:
+          V41_COMPILER_CACHE_DIR: ${{ runner.temp }}/v41-compiler-cache
         run: |
           set -euo pipefail
           source .github/scripts/install_v41_rule_compilers.sh
