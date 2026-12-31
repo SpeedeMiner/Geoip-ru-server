@@ -9,7 +9,6 @@
 - Не обрезай историю доказательств в `v42-asn-research-state.json`.
 - Не добавляй `.sha256sum` в jsDelivr / ветку `cdn` и не добавляй `geoip_PRIVATE.mrs`.
 - Не используй `Geosite-ru-light` (`ru`) и `runetfreedom/russia-blocked-geosite` для discovery/admission (только read-only advisory) и не добавляй DNS/IP-вычитания `antifilter` поверх текущего RKN-контура (`v41-reviewed-rkn-ip-records.tsv` + `antifilter-subnet.lst`).
-- Не трогай `.github/eval/v42-geosite-compat-contract.json`.
 
 ## Порядок работы с Git, тестами и PR
 1. Перед началом работы всегда выполняй `git fetch origin main` и начинай ветку от свежего `origin/main` (если ветка отстала — сделай rebase).

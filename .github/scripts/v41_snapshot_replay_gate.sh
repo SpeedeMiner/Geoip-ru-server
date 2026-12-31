@@ -52,7 +52,7 @@ offline() {
 }
 offline 4 "$candidate" "$restored" "$tools" "$PWD" "$tools/geoip-ctl" replay \
   --inputs-dir "$restored" --data-dir "$PWD/.github/data" --out-dir "$replay" \
-  --as-of "$as_of" --strict-sha256 --build-index --extract-normalized --json-summary
+  --as-of "$as_of" --strict-sha256 --build-index --json-summary
 hold_args=()
 if [[ -f "$tools/v42-hold-inputs/context.json" ]]; then
   hold_args=(--hold-inputs-dir "$tools/v42-hold-inputs")

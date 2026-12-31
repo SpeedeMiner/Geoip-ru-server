@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -42,17 +41,12 @@ func StateFingerprint(value map[string]any) (string, error) {
 func CanonicalStateBytes(value map[string]any) ([]byte, error) {
 	return maintstate.CanonicalStateBytes(value)
 }
-func researchText(value any) string          { return maintasn.ResearchText(value) }
-func researchTime(value any) time.Time       { return maintasn.ResearchTime(value) }
-func researchStrings(values ...any) []string { return maintasn.ResearchStrings(values...) }
+func researchText(value any) string { return maintasn.ResearchText(value) }
 func ensureMap(parent map[string]any, key string) map[string]any {
 	return maintstate.EnsureMap(parent, key)
 }
 func toAnyStringMap(values map[string]string) map[string]any {
 	return maintstate.ToAnyStringMap(values)
-}
-func parseAsOfTime(raw string, now func() time.Time) (time.Time, error) {
-	return maintstate.ParseAsOfTime(raw, now)
 }
 func persistStateIfChanged(path string, value map[string]any, before []byte, now time.Time) (bool, error) {
 	writer := func(path string, value map[string]any) error {
@@ -76,25 +70,6 @@ func telegramSyncAction(report planning.TelegramCIDRReport, local []string, now 
 }
 func telegramSyncContents(original string, actions []map[string]any, now time.Time) (string, error) {
 	return planning.TelegramSyncContents(original, actions, now)
-}
-
-func appendSummaryMarkdown(path, content string) error {
-	if path == "" || content == "" {
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return err
-	}
-	_, werr := f.WriteString(content)
-	cerr := f.Close()
-	if werr != nil {
-		return werr
-	}
-	return cerr
 }
 
 func stateInt(value any) int                     { return maintstate.StateInt(value) }
