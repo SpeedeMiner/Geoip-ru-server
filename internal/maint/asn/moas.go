@@ -47,6 +47,29 @@ func moasFindingPrefix(entry map[string]any) string {
 	return ""
 }
 
+func moasFindingPrefixes(entry map[string]any) []string {
+	if snapshot, ok := entry["evidence_snapshot"].(map[string]any); ok {
+		switch values := snapshot["prefixes"].(type) {
+		case []string:
+			if len(values) > 0 {
+				return values
+			}
+		case []any:
+			var prefixes []string
+			for _, value := range values {
+				prefixes = append(prefixes, researchText(value))
+			}
+			if len(prefixes) > 0 {
+				return prefixes
+			}
+		}
+	}
+	if prefix := moasFindingPrefix(entry); prefix != "" {
+		return []string{prefix}
+	}
+	return nil
+}
+
 func recheckMOAS(target asnMonitorTarget, entry map[string]any, groups map[uint32]string, guards map[uint32]bool, fetch auditJSONFetcher) findingResult {
 	if snapshot, ok := entry["evidence_snapshot"].(map[string]any); ok {
 		var prefixes []string

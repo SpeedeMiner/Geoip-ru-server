@@ -332,16 +332,17 @@ func dueFinding(entry map[string]any, now time.Time) bool {
 }
 
 type findingObservation struct {
-	row          asnMonitorRow
-	evidence     string
-	risk         string
-	note         string
-	guard        bool
-	moasPrefix   string
-	moasPrefixes []string
-	moasOrigins  []uint32
-	groups       map[uint32]string
-	guards       map[uint32]bool
+	row            asnMonitorRow
+	evidence       string
+	risk           string
+	note           string
+	guard          bool
+	moasPrefix     string
+	moasPrefixes   []string
+	moasIncomplete bool
+	moasOrigins    []uint32
+	groups         map[uint32]string
+	guards         map[uint32]bool
 }
 
 // Reconciliation uses verified monitor evidence only. Deep investigations and
@@ -391,6 +392,9 @@ func investigateObservedFinding(kind string, obs findingObservation, entry map[s
 			result.evidence["observed_origins"] = obs.moasOrigins
 			if sameCorporateOrigins(row.ASN, obs.moasOrigins, obs.groups, obs.guards) {
 				result.status, result.sub, result.severity, result.days = "EXPECTED", "SAME_CORPORATE_GROUP_MOAS", "INFO", 30
+			}
+			if obs.moasIncomplete {
+				result.status, result.sub, result.severity, result.action, result.days = "RECHECK_PENDING", "MULTIPLE_PREFIXES_REQUIRE_RECHECK", "HIGH", "RETRY_WHEN_SOURCE_AVAILABLE", 1
 			}
 		}
 	case "COUNTRY_CHANGED_SIGNAL":
@@ -582,6 +586,32 @@ func reconcileFindings(ctx context.Context, path string, state, monitoring map[s
 				"status": "RESEARCH_PENDING", "next_recheck": findingISO(now), "attempts": 0, "pr_number": nil, "corrective_action_status": "NONE"}
 			store[key] = entry
 		} else {
+			if kind == "MOAS_OR_ORIGIN_CHANGE" {
+				// A later sample must not discard a previously tracked conflict.
+				// Recheck the union before classifying an incomplete sample.
+				tracked := moasFindingPrefixes(entry)
+				seen := map[string]bool{}
+				for _, prefix := range obs.moasPrefixes {
+					seen[prefix] = true
+				}
+				for _, prefix := range tracked {
+					if !seen[prefix] {
+						obs.moasPrefixes = append(obs.moasPrefixes, prefix)
+						obs.moasIncomplete = true
+					}
+				}
+				observed[key] = obs
+				if obs.moasIncomplete {
+					snapshot, ok := entry["evidence_snapshot"].(map[string]any)
+					if !ok {
+						snapshot = map[string]any{}
+					}
+					snapshot["prefixes"] = obs.moasPrefixes
+					entry["evidence_snapshot"] = snapshot
+					entry["evidence_fingerprint"] = findingFingerprint(snapshot)
+					entry["status"], entry["next_recheck"] = "RECHECK_PENDING", findingISO(now)
+				}
+			}
 			// Missing input evidence is not a new authoritative fingerprint.
 			reappeared := entry["status"] == "RESOLVED" && entry["sub_status"] != "NO_OVERLAP" && now.After(researchTime(entry["last_researched"]))
 			if row.Snapshot != nil && layers.ready && dat != "" && (entry["fingerprint"] != fp || entry["rules_version"] != findingsRules || reappeared) {
