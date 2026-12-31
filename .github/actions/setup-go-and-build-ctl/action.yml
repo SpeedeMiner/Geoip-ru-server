@@ -44,4 +44,5 @@ runs:
         set -euo pipefail
         out="$OUTPUT_PATH"
         mkdir -p "$(dirname "$out")"
+        GOTOOLCHAIN=local go mod verify
         CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=local go build -mod=readonly -trimpath -buildvcs=false -o "$out" ./cmd/geoip-ctl
