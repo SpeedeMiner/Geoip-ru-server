@@ -8,11 +8,11 @@ if [[ "${1:-}" == "--run" ]]; then
   research_state="${4:-}"
   dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/operator-bgp.XXXXXX")"
   trap 'rm -rf -- "$dir"' EXIT
-  curl --fail --silent --show-error --location --connect-timeout 10 --max-time 150 \
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-filesize 134217728 --connect-timeout 10 --max-time 150 \
     https://codeload.github.com/ipverse/as-ip-blocks/tar.gz/refs/heads/master -o "$dir/ipverse.tar.gz"
-  curl --fail --silent --show-error --location --connect-timeout 10 --max-time 150 \
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-filesize 134217728 --connect-timeout 10 --max-time 150 \
     https://www.ris.ripe.net/dumps/riswhoisdump.IPv4.gz -o "$dir/riswhoisdump.IPv4.gz"
-  curl --fail --silent --show-error --location --connect-timeout 10 --max-time 150 \
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-filesize 134217728 --connect-timeout 10 --max-time 150 \
     https://www.ris.ripe.net/dumps/riswhoisdump.IPv6.gz -o "$dir/riswhoisdump.IPv6.gz"
   args=(maint operator-origin-audit --archive "$dir/ipverse.tar.gz" --ris-dir "$dir" --output "$output")
   if [[ -n "$research_state" ]]; then

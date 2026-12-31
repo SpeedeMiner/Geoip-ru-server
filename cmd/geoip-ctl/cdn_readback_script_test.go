@@ -115,12 +115,16 @@ func TestVerifyV41CDNReadbackRetryBehavior(t *testing.T) {
 		maxPurges       int
 		wantImmutable   bool
 		wantSoftWarning bool
+		wantStatus      string
 	}{
 		{name: "purge then probe then fresh", aliasMode: "fresh-after-purge", immutableMode: "fresh", wantExit: 0, wantPurge: true, maxPurges: 1},
 		{name: "stale alias but immutable commit matches", aliasMode: "stale", immutableMode: "fresh", wantExit: 0, wantPurge: true, maxPurges: 2, wantImmutable: true, wantSoftWarning: true},
 		{name: "stale alias and immutable mismatch", aliasMode: "stale", immutableMode: "stale", wantExit: 1, wantPurge: true, maxPurges: 2, wantImmutable: true},
 		{name: "stale alias and immutable non-200", aliasMode: "stale", immutableMode: "http-error", wantExit: 1, wantPurge: true, maxPurges: 2, wantImmutable: true},
 		{name: "throttle stops purge and falls back", aliasMode: "throttled", immutableMode: "fresh", wantExit: 0, wantPurge: true, maxPurges: 1, wantImmutable: true, wantSoftWarning: true},
+		{name: "repeat purge throttled", aliasMode: "repeat-throttled", immutableMode: "fresh", wantExit: 0, wantPurge: true, maxPurges: 2, wantImmutable: true, wantSoftWarning: true, wantStatus: "throttled"},
+		{name: "repeat purge fails", aliasMode: "repeat-failed", immutableMode: "fresh", wantExit: 0, wantPurge: true, maxPurges: 4, wantImmutable: true, wantSoftWarning: true, wantStatus: "not confirmed"},
+		{name: "repeat purge confirmed", aliasMode: "stale", immutableMode: "fresh", wantExit: 0, wantPurge: true, maxPurges: 2, wantImmutable: true, wantSoftWarning: true, wantStatus: "confirmed"},
 		{name: "alias non-200 throughout", aliasMode: "http-error", immutableMode: "fresh", wantExit: 1, wantPurge: false, wantImmutable: false},
 	}
 	for _, tt := range tests {
@@ -137,7 +141,9 @@ func TestVerifyV41CDNReadbackRetryBehavior(t *testing.T) {
 					purges++
 					events = append(events, "purge")
 					path := strings.TrimPrefix(r.URL.Path, "/__purge")
-					if tt.aliasMode == "throttled" {
+					if tt.aliasMode == "repeat-failed" && purges > 1 {
+						http.Error(w, "unavailable", http.StatusServiceUnavailable)
+					} else if tt.aliasMode == "throttled" || (tt.aliasMode == "repeat-throttled" && purges > 1) {
 						_, _ = fmt.Fprintf(w, `{"status":"finished","paths":{"%s":{"throttled":true,"providers":{"test":false}}}}`, path)
 					} else {
 						_, _ = fmt.Fprintf(w, `{"status":"finished","paths":{"%s":{"throttled":false,"providers":{"test":true}}}}`, path)
@@ -151,7 +157,7 @@ func TestVerifyV41CDNReadbackRetryBehavior(t *testing.T) {
 							return
 						}
 						_, _ = io.WriteString(w, expected)
-					case "stale":
+					case "stale", "throttled", "repeat-throttled", "repeat-failed":
 						_, _ = io.WriteString(w, "stale-cdn-bytes")
 					case "http-error":
 						http.Error(w, "missing", http.StatusNotFound)
@@ -249,14 +255,18 @@ func TestVerifyV41CDNReadbackRetryBehavior(t *testing.T) {
 				t.Fatalf("first purge was not followed by a read-back probe: %v", gotEvents)
 			}
 			for i := 1; i < len(gotEvents); i++ {
-				if gotEvents[i-1] == "purge" && gotEvents[i] == "purge" {
+				if gotEvents[i-1] == "purge" && gotEvents[i] == "purge" && tt.aliasMode != "repeat-failed" {
 					t.Fatalf("consecutive purge requests: %v", gotEvents)
 				}
 			}
-			if tt.aliasMode == "throttled" {
+			if tt.aliasMode == "throttled" || tt.wantStatus != "" {
+				wantStatus := tt.wantStatus
+				if wantStatus == "" {
+					wantStatus = "throttled"
+				}
 				status, err := os.ReadFile(purgeStatus)
-				if err != nil || strings.TrimSpace(string(status)) != "throttled" {
-					t.Fatalf("throttle signal not propagated: %q, err=%v", status, err)
+				if err != nil || strings.TrimSpace(string(status)) != wantStatus {
+					t.Fatalf("purge status = %q, want %q, err=%v", status, wantStatus, err)
 				}
 			}
 			if (gotImmutableHits > 0) != tt.wantImmutable {

@@ -51,6 +51,12 @@ sleep_for() {
 
 purge_rounds=0
 purge_stopped=0
+record_purge_status() {
+  local status="$1"
+  if (( status == 0 )); then printf 'confirmed\n' > "$purge_status"
+  elif (( status == 3 )); then printf 'throttled\n' > "$purge_status"
+  else printf 'not confirmed\n' > "$purge_status"; fi
+}
 purge_targets() {
   local status=0
   (( purge_stopped )) && return 3
@@ -85,12 +91,13 @@ verify_pending() {
       done
       if (( ${#targets[@]} )); then
         if purge_targets; then
-          :
+          status=0
         else
           status=$?
           (( status == 3 )) && purge_stopped=1
           echo "::warning::jsDelivr mismatch re-purge not confirmed"
         fi
+        if [[ "$mode" == public-targeted ]]; then record_purge_status "$status"; fi
       fi
     fi
     if (( delay )); then sleep_for "$delay"; fi
@@ -152,10 +159,10 @@ if [[ "$mode" == public-targeted ]]; then
   done
   do_targeted_purge() {
     if purge_targets; then
-      printf 'confirmed\n' > "$purge_status"
+      record_purge_status 0
     else
       local status=$?
-      if (( status == 3 )); then printf 'throttled\n' > "$purge_status"; else printf 'not confirmed\n' > "$purge_status"; fi
+      record_purge_status "$status"
       echo "::warning::jsDelivr targeted purge not confirmed"
     fi
   }

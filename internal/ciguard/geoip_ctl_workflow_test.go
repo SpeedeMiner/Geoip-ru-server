@@ -117,7 +117,7 @@ func TestDailyMaintenanceOwnsScheduledASNAdmission(t *testing.T) {
 	}
 	planHasReviewLock := false
 	for _, step := range wf.Jobs["daily-maintenance"].Steps {
-		if step.ID == "plan" && strings.Contains(step.Run, "chore/v42-review-after-renewal") && strings.Contains(step.Run, "active_pr_locked=true") {
+		if step.ID == "plan" && strings.Contains(step.Run, "chore/v42-review-after-renewal") && strings.Contains(step.Run, "active_pr_locked=true") && strings.Contains(step.Run, "managed_pr_locked=true") && strings.Contains(step.Run, "managed_pr_locked=$managed_pr_locked") {
 			planHasReviewLock = true
 		}
 	}
@@ -224,6 +224,9 @@ func TestReviewAfterRenewalWorkflowIsBoundedAndSinglePR(t *testing.T) {
 	if daily.Outputs["review_after_renewable"] != "${{ steps.review_after.outputs.renewable_count }}" {
 		t.Fatal("missing renewable-count output")
 	}
+	if daily.Outputs["managed_pr_locked"] != "${{ steps.plan.outputs.managed_pr_locked }}" || daily.Outputs["active_pr_locked"] != "${{ steps.plan.outputs.active_pr_locked }}" {
+		t.Fatal("daily maintenance must expose managed and competing PR locks")
+	}
 	if !maps.Equal(publish.Permissions, map[string]string{"contents": "read"}) {
 		t.Fatalf("unexpected review-after writer permissions: %v", publish.Permissions)
 	}
@@ -233,13 +236,16 @@ func TestReviewAfterRenewalWorkflowIsBoundedAndSinglePR(t *testing.T) {
 	for _, guard := range []string{
 		"refs/heads/main",
 		"needs.admission-authorization.outputs.token_ok == 'true'",
-		"needs.daily-maintenance.outputs.active_pr_locked != 'true'",
+		"needs.daily-maintenance.outputs.managed_pr_locked != 'true'",
 		"needs.daily-maintenance.outputs.has_changes != 'true'",
 		"needs.daily-maintenance.outputs.review_after_renewable > 0",
 	} {
 		if !strings.Contains(publish.If, guard) {
 			t.Fatalf("review-after publisher is missing guard %q: %s", guard, publish.If)
 		}
+	}
+	if strings.Contains(publish.If, "needs.daily-maintenance.outputs.active_pr_locked") {
+		t.Fatal("review-after publisher must be able to update its own PR")
 	}
 	dryRun, publisherFound, artifactDownload, ctlDownload := false, false, false, false
 	for _, step := range daily.Steps {

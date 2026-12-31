@@ -146,6 +146,7 @@ jobs:
     outputs:
       has_changes: ${{ steps.plan.outputs.has_changes }}
       active_pr_locked: ${{ steps.plan.outputs.active_pr_locked }}
+      managed_pr_locked: ${{ steps.plan.outputs.managed_pr_locked }}
       state_changed: ${{ steps.plan.outputs.state_changed }}
       review_after_renewable: ${{ steps.review_after.outputs.renewable_count }}
       release_confirmed: ${{ steps.release_check.outputs.release_confirmed }}
@@ -235,6 +236,9 @@ jobs:
           fi
           expected_sha="$(jq -er '.assets["geoip_RU_v41_manifest.json"].sha256' "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json")"
           echo "$expected_sha  $RUNNER_TEMP/v42-release/geoip_RU_v41_manifest.json" | sha256sum -c -
+          if [[ -f "$RUNNER_TEMP/v42-release/geoip_RU_v41_blocked_ip_exclusions.txt" ]]; then
+            (cd "$RUNNER_TEMP/v42-release" && sha256sum -c geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum)
+          fi
           echo "release_confirmed=true" >> "$GITHUB_OUTPUT"
 
       - name: Verify expiring review dates against published DAT
@@ -402,8 +406,10 @@ jobs:
               --reason "$TOKEN_REASON"
           fi
           active_pr_locked=false
+          managed_pr_locked=false
           if [[ "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-maint-out/reconcile.json")" != "false" || "$(jq -r '.active_pr_locked' "$RUNNER_TEMP/v42-maint-out/reconcile_maintenance.json")" != "false" ]]; then
             active_pr_locked=true
+            managed_pr_locked=true
             echo "::notice::Managed PR active; competing changes locked"
             has_changes=false
           fi
@@ -416,6 +422,7 @@ jobs:
             has_changes=false
           fi
           echo "active_pr_locked=$active_pr_locked" >> "$GITHUB_OUTPUT"
+          echo "managed_pr_locked=$managed_pr_locked" >> "$GITHUB_OUTPUT"
           if [[ "$DRY_RUN" == "true" ]]; then
             has_changes=false
           fi
@@ -526,7 +533,7 @@ jobs:
 
   publish-review-after-pr:
     needs: [build-ctl, admission-authorization, daily-maintenance]
-    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && inputs.company_gap_research != true && needs.admission-authorization.outputs.token_ok == 'true' && needs.daily-maintenance.outputs.active_pr_locked != 'true' && needs.daily-maintenance.outputs.has_changes != 'true' && needs.daily-maintenance.outputs.review_after_renewable > 0
+    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && inputs.company_gap_research != true && needs.admission-authorization.outputs.token_ok == 'true' && needs.daily-maintenance.outputs.managed_pr_locked != 'true' && needs.daily-maintenance.outputs.has_changes != 'true' && needs.daily-maintenance.outputs.review_after_renewable > 0
     permissions:
       contents: read
     outputs:
