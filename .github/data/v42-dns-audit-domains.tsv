@@ -54,7 +54,7 @@ becloud.by	telecom	DIRECT_REQUIRED	Belarusian network operator
 beltelecom.by	telecom	DIRECT_REQUIRED	Belarusian network operator
 mail.by	mail	DIRECT_REQUIRED	Belarusian mail service
 yandex.kz	search	DIRECT_REQUIRED	Yandex Kazakhstan
-kcell.kz	telecom	DIRECT_REQUIRED	Kazakhstan mobile operator
+kcell.kz	telecom	DOMAIN_POLICY	Kazakhstan mobile operator migrated to Cloudflare AS13335; checked 2026-12-31
 nic.kz	infrastructure	DIRECT_REQUIRED	Kazakhstan domain registry
 mts.ru	telecom	DIRECT_REQUIRED	Russian mobile operator
 megafon.ru	telecom	DIRECT_REQUIRED	Russian mobile operator
@@ -142,7 +142,7 @@ enpf.kz	pension	DIRECT_REQUIRED	Kazakhstan pension fund; DNS origin AS207446
 knp.kgd.gov.kz	gov	DIRECT_REQUIRED	Kazakhstan State Revenue Committee portal; DNS origin AS41798
 telecom.kz	telecom	DIRECT_REQUIRED	Kazakhtelecom; DNS origin AS9198
 beeline.kz	telecom	DIRECT_REQUIRED	Kazakhstan mobile operator; DNS origin AS42770
-activ.kz	telecom	DIRECT_REQUIRED	Kazakhstan mobile operator; DNS origin AS29355
+activ.kz	telecom	DOMAIN_POLICY	Kazakhstan mobile operator migrated to Cloudflare AS13335; checked 2026-12-31
 pki.gov.kz	gov	DIRECT_REQUIRED	Kazakhstan public key infrastructure; DNS origin AS15549
 npck.kz	payments	DIRECT_REQUIRED	Kazakhstan Interbank Settlement Centre; DNS origin AS43934
 raschet.by	fintech	DIRECT_REQUIRED	Belarusian Cloud Technologies; DNS origin AS60330

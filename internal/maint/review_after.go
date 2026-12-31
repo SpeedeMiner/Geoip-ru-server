@@ -814,12 +814,22 @@ func verifyReviewAfterEntry(ctx context.Context, fetch ReviewAfterFetcher, item 
 			} `json:"asns"`
 		} `json:"data"`
 	}
-	if json.Unmarshal(raw, &doc) != nil || doc.Status != "ok" || doc.Data.Resource != resource {
+	unmarshalErr := json.Unmarshal(raw, &doc)
+	respPrefix, parseErr := netip.ParsePrefix(doc.Data.Resource)
+	if unmarshalErr != nil || parseErr != nil || doc.Status != "ok" || respPrefix != respPrefix.Masked() || respPrefix.Addr().Is4() != prefix.Addr().Is4() || respPrefix.Bits() > prefix.Bits() || !respPrefix.Contains(prefix.Addr()) {
 		entry.Status = "NEEDS_MANUAL_REVIEW"
 		entry.Reason = "invalid RIPEstat response"
 		return entry
 	}
 	same := len(doc.Data.ASNs) == 1 && doc.Data.ASNs[0].ASN == uint32(want)
+	if len(doc.Data.ASNs) == 0 && respPrefix == prefix {
+		if reason := reviewAfterMoreSpecifics(ctx, fetch, prefix, uint32(want)); reason != "" {
+			entry.Status = "NEEDS_MANUAL_REVIEW"
+			entry.Reason = reason
+			return entry
+		}
+		same = true
+	}
 	if !same {
 		entry.Status = "NEEDS_MANUAL_REVIEW"
 		switch len(doc.Data.ASNs) {
@@ -839,6 +849,47 @@ func verifyReviewAfterEntry(ctx context.Context, fetch ReviewAfterFetcher, item 
 	}
 	entry.Status = "RENEWABLE"
 	return entry
+}
+
+func reviewAfterMoreSpecifics(ctx context.Context, fetch ReviewAfterFetcher, prefix netip.Prefix, want uint32) string {
+	endpoint := "https://stat.ripe.net/data/routing-status/data.json?resource=" + url.QueryEscape(prefix.String())
+	raw, err := reviewAfterFetchRetry(ctx, fetch, endpoint)
+	if err != nil {
+		return "RIPEstat routing-status unavailable: " + err.Error()
+	}
+	var doc struct {
+		Status string `json:"status"`
+		Data   struct {
+			Resource      string `json:"resource"`
+			MoreSpecifics []struct {
+				Prefix string `json:"prefix"`
+				Origin uint32 `json:"origin"`
+			} `json:"more_specifics"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || doc.Status != "ok" || doc.Data.Resource != prefix.String() {
+		return "invalid RIPEstat routing-status response"
+	}
+	var covered []netip.Prefix
+	for _, route := range doc.Data.MoreSpecifics {
+		p, err := netip.ParsePrefix(route.Prefix)
+		if err != nil || p != p.Masked() || p.Addr().Is4() != prefix.Addr().Is4() || p.Bits() <= prefix.Bits() || !prefix.Contains(p.Addr()) {
+			continue
+		}
+		if route.Origin != want {
+			return fmt.Sprintf("RIPEstat more-specific %s has conflicting origin AS%d (expected AS%d; possible MOAS)", p, route.Origin, want)
+		}
+		covered = append(covered, p)
+	}
+	space, err := ipset.FromPrefixes(covered)
+	if err != nil {
+		return "invalid RIPEstat more-specific prefixes"
+	}
+	target, err := ipset.FromPrefixes([]netip.Prefix{prefix})
+	if err != nil || !target.Subtract(space).IsEmpty() {
+		return "RIPEstat more-specifics do not fully cover prefix"
+	}
+	return ""
 }
 
 func reviewAfterSpaceContains(space ipset.Space, addr netip.Addr) bool {

@@ -1,2 +1,3 @@
 DOMAIN	PREFIX	ORIGIN_ASN	REASON	EXPIRES_ON
 vmeste76.ru	185.189.15.0/24	204997	Shared Russian hosting subnet FirstByte/FirstServer (RIPE RDAP country=RU) intentionally kept in v41-reviewed-operator-prefixes.tsv; blocked domain handled by domain-level PROXY rule above geoip:ru.	2027-06-29
+library.ucoz.org	185.86.95.0/24	204343	Shared Russian hosting subnet uCoz/Compubyte (RIPE WHOIS country=RU, geofeed RU-MOW/Moscow) intentionally kept in v41-reviewed-operator-prefixes.tsv; blocked domain handled by domain-level PROXY rule above geoip:ru.	2027-06-30
