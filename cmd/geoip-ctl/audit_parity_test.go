@@ -22,11 +22,4 @@ func TestCLIAuditNewSubcommandsWiring(t *testing.T) {
 			t.Fatalf("unexpected ground-truth output: %s", stdout.String())
 		}
 	}
-
-	// geosite-compat missing required outputs -> exit 1
-	stdout.Reset()
-	stderr.Reset()
-	if code := run([]string{"audit", "geosite-compat", "--as-of", "2026-12-10T00:00:00Z"}, &stdout, &stderr); code != exitIOError {
-		t.Fatalf("expected exit 1 for incomplete geosite-compat args, got %d", code)
-	}
 }

@@ -160,7 +160,6 @@ rules:
 | [Обзор покрытия по ASN](internal/audit/ci_reports.go) | `geoip-ctl audit asn-regressions --watchlist ... --candidate ... --output ...`. Для сравнения с прошлым снимком используются `--previous` и `--previous-release`. Отчёт различает наблюдаемые анонсы, выбранный origin и фактическую потерю DIRECT. |
 | [Проверка jsDelivr](.github/workflows/v42-production-health.yml) | Ежедневный Production Health проверяет CDN-паритет пяти клиентских файлов и при ограниченном 1x retry восстанавливает устаревшую доставку. |
 | [Ground Truth sentinels (F-048)](internal/audit/ground_truth.go) | `geoip-ctl audit ground-truth --panel .github/eval/v42-ground-truth-panel.tsv --candidate "$CANDIDATE_DAT"`. Офлайн-оценка IP-only policy sentinels и парный regression gate (`--baseline`, `--fail-on-regression`). |
-| [Geosite compatibility (F-020)](internal/audit/geosite_compat.go) | `geoip-ctl audit geosite-compat --as-of ... --rolling-tag ... --geosite-tag ... --contract ... --artifacts ... --manifest ... --panel ... --hard-cidrs ... --json-out ... --md-out ...`. Контрактный аудит совместимости GeoIP/Geosite. |
 
 **Offline-сверка.** Возьмите манифест `geoip_RU_v41_release_manifest.json` из закреплённого релизного коммита и независимо проверьте его SHA-256. `INPUTS` должен содержать `as-ip-blocks.tar.gz`, `v41-registry-inputs.tar.gz`, `v41-upstream-inputs.tar.gz`, `v41-block-inputs.tar.gz` и `geoip_RU_input_provenance.tsv` из того же снимка. `SOURCE_REPO` — локальный репозиторий с исходным коммитом из манифеста. `WORK` — новый каталог вне обоих входных каталогов.
 
