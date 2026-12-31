@@ -903,3 +903,51 @@ jobs:
           /tmp/geoip-ctl maint state-sync push \
             --repo "$GITHUB_REPOSITORY" --branch v42-maintenance-state \
             --state-dir "$RUNNER_TEMP/v42-state" --workflow v42-daily-maintenance
+
+  alert-maintenance-failure:
+    needs: [build-ctl, admission-authorization, daily-maintenance, publish-managed-pr, publish-review-after-pr, asn-auto-admission, publish-admission-pr, persist-managed-state]
+    if: always() && !cancelled() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Reconcile daily maintenance failure issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BUILD_RESULT: ${{ needs.build-ctl.result }}
+          AUTH_RESULT: ${{ needs.admission-authorization.result }}
+          MAINT_RESULT: ${{ needs.daily-maintenance.result }}
+          MANAGED_PR_RESULT: ${{ needs.publish-managed-pr.result }}
+          REVIEW_RESULT: ${{ needs.publish-review-after-pr.result }}
+          ASN_RESULT: ${{ needs.asn-auto-admission.result }}
+          ADMISSION_PR_RESULT: ${{ needs.publish-admission-pr.result }}
+          STATE_RESULT: ${{ needs.persist-managed-state.result }}
+        run: |
+          set -euo pipefail
+          marker='<!-- v42-daily-maintenance-alert -->'
+          issue_number="$(gh issue list --repo "$REPO" --state open --search '"v42-daily-maintenance-alert" in:body' --json number --jq '.[0].number // empty')"
+          failed=()
+          [[ "$BUILD_RESULT" != failure ]] || failed+=(build-ctl)
+          [[ "$AUTH_RESULT" != failure ]] || failed+=(admission-authorization)
+          [[ "$MAINT_RESULT" != failure ]] || failed+=(daily-maintenance)
+          [[ "$MANAGED_PR_RESULT" != failure ]] || failed+=(publish-managed-pr)
+          [[ "$REVIEW_RESULT" != failure ]] || failed+=(publish-review-after-pr)
+          [[ "$ASN_RESULT" != failure ]] || failed+=(asn-auto-admission)
+          [[ "$ADMISSION_PR_RESULT" != failure ]] || failed+=(publish-admission-pr)
+          [[ "$STATE_RESULT" != failure ]] || failed+=(persist-managed-state)
+          if (( ${#failed[@]} )); then
+            message="$(printf 'Daily maintenance failed.\n\nFailed jobs: %s\n\nRun: %s' "${failed[*]}" "$RUN_URL")"
+            if [[ -n "$issue_number" ]]; then
+              gh issue comment "$issue_number" --repo "$REPO" --body "$message"
+            else
+              gh issue create --repo "$REPO" --title 'Daily maintenance failure' --body "$marker"$'\n\n'"$message"
+            fi
+          elif [[ -n "$issue_number" ]]; then
+            gh issue comment "$issue_number" --repo "$REPO" --body "$(printf 'Daily maintenance recovered.\n\nRun: %s' "$RUN_URL")"
+            gh issue close "$issue_number" --repo "$REPO"
+          fi

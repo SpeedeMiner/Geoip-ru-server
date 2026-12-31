@@ -128,6 +128,21 @@ jobs:
             --state-dir "$RUNNER_TEMP/v42-state" --workflow v42-production-health
           cp -a "$RUNNER_TEMP/v42-state/." "$RUNNER_TEMP/v42-state-before/"
 
+      - name: Wait for active CAS runs
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run != true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for ((poll=0; poll<12; poll++)); do
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/locked-inputs-cas.yml/runs?per_page=5" 2>/dev/null || true)"
+            if ! jq -e 'any(.workflow_runs[]; .status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested")' <<< "$runs" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 15
+          done
+
       - name: Run production health check
         id: check
         env:
