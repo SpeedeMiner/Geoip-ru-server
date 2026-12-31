@@ -49,6 +49,7 @@ type asnMonitorRow struct {
 	Findings    []map[string]string `json:"findings"`
 	Snapshot    *asnSnapshot        `json:"snapshot"`
 	Delta       map[string]string   `json:"observed_address_delta,omitempty"`
+	MOASChecked map[string]bool     `json:"moas_checked_prefixes,omitempty"`
 }
 
 func readASNMonitorTargets(dataDir string) ([]asnMonitorTarget, map[uint32]bool, error) {
@@ -180,7 +181,7 @@ func asnSnapshotSpace(s *asnSnapshot) (ipset.Space, error) {
 	return ipset.FromPrefixes(prefixes)
 }
 
-func monitorASN(target asnMonitorTarget, guarded bool, hard ipset.Space, prev *asnSnapshot, fetch auditJSONFetcher) asnMonitorRow {
+func monitorASN(target asnMonitorTarget, guarded bool, hard ipset.Space, prev *asnSnapshot, fetch auditJSONFetcher, groups map[uint32]string, guards map[uint32]bool) asnMonitorRow {
 	row := asnMonitorRow{ASN: target.asn, Layer: target.layer, Group: target.group, PolicyClass: target.class, Status: "PASS", Findings: []map[string]string{}}
 	add := func(kind, signal, risk, evidence string) {
 		row.Findings = append(row.Findings, map[string]string{"type": kind, "signal_kind": signal, "risk": risk, "evidence": evidence})
@@ -279,7 +280,24 @@ func monitorASN(target asnMonitorTarget, guarded bool, hard ipset.Space, prev *a
 					observed[uint32(n)] = true
 				}
 				if valid && (len(observed) > 1 || (len(observed) == 1 && !observed[target.asn])) {
-					add("MOAS_OR_ORIGIN_CHANGE", "CONFIRMED_CHANGE", "HIGH", "RIPEstat reports a conflicting origin for "+prefix)
+					origins := make([]uint32, 0, len(observed))
+					for asn := range observed {
+						origins = append(origins, asn)
+					}
+					sort.Slice(origins, func(i, j int) bool { return origins[i] < origins[j] })
+					risk := "HIGH"
+					if sameCorporateOrigins(target.asn, origins, groups, guards) {
+						risk = "INFO"
+					}
+					add("MOAS_OR_ORIGIN_CHANGE", "CONFIRMED_CHANGE", risk, "RIPEstat reports a conflicting origin for "+prefix)
+					encoded, _ := json.Marshal(origins)
+					row.Findings[len(row.Findings)-1]["prefix"] = prefix
+					row.Findings[len(row.Findings)-1]["observed_origins"] = string(encoded)
+				} else if valid && len(observed) == 1 && observed[target.asn] {
+					if row.MOASChecked == nil {
+						row.MOASChecked = map[string]bool{}
+					}
+					row.MOASChecked[prefix] = true
 				}
 			}
 		}
@@ -291,14 +309,18 @@ func monitorASN(target asnMonitorTarget, guarded bool, hard ipset.Space, prev *a
 	return row
 }
 
-func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards map[uint32]bool, hard ipset.Space, previous map[uint32]*asnSnapshot, fetch auditJSONFetcher) map[string]any {
+func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards map[uint32]bool, hard ipset.Space, previous map[uint32]*asnSnapshot, fetch auditJSONFetcher, groupTargets ...[]asnMonitorTarget) map[string]any {
 	rows := []asnMonitorRow{}
+	groups := corporateGroups(targets)
+	if len(groupTargets) > 0 {
+		groups = corporateGroups(groupTargets[0])
+	}
 	unavailable, alerts := 0, 0
 	for _, target := range targets {
 		if ctx.Err() != nil {
 			break
 		}
-		row := monitorASN(target, guards[target.asn], hard, previous[target.asn], fetch)
+		row := monitorASN(target, guards[target.asn], hard, previous[target.asn], fetch, groups, guards)
 		if ctx.Err() != nil && row.Status == "SOURCE_UNAVAILABLE" {
 			break
 		}
@@ -638,7 +660,7 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 	fetch := auditFetcher(ctx, client)
 	monitoring := map[string]any{"status": "SKIPPED", "total_targets": len(targets), "total_monitored": 0}
 	if !opts.ResearchImported {
-		monitoring = buildASNMonitoring(ctx, targets, guards, hard, previous, fetch)
+		monitoring = buildASNMonitoring(ctx, targets, guards, hard, previous, fetch, allTargets)
 	}
 	known := map[uint32]bool{}
 	for _, target := range allTargets {

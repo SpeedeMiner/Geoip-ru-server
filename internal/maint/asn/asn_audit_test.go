@@ -209,7 +209,7 @@ func TestASNMonitoringEvidence(t *testing.T) {
 	}
 	target := asnMonitorTarget{asn: 64512, layer: "CORPORATE", group: "Example", class: "CORE_CORPORATE"}
 	old := &asnSnapshot{ASN: 64512, Holder: "Old", Country: "RU", IPv4: []string{"192.0.2.0/25", "198.51.100.0/24"}, IPv6: []string{}}
-	row := monitorASN(target, true, hard, old, fetch)
+	row := monitorASN(target, true, hard, old, fetch, nil, nil)
 	if row.Status != "REVIEW_REQUIRED" || row.Snapshot == nil || row.Delta["added_ipv4"] != "128" || row.Delta["removed_ipv4"] != "256" || row.Delta["added_ipv6"] != "1208925819614629174706176" {
 		t.Fatalf("unexpected monitoring result: %+v", row)
 	}
@@ -223,7 +223,7 @@ func TestASNMonitoringEvidence(t *testing.T) {
 		}
 	}
 	badFetch := func(string) (map[string]any, error) { return nil, fmt.Errorf("unavailable") }
-	if row := monitorASN(target, false, hard, old, badFetch); row.Status != "SOURCE_UNAVAILABLE" || row.Snapshot != nil || row.Delta != nil {
+	if row := monitorASN(target, false, hard, old, badFetch, nil, nil); row.Status != "SOURCE_UNAVAILABLE" || row.Snapshot != nil || row.Delta != nil {
 		t.Fatalf("failed source produced negative evidence: %+v", row)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

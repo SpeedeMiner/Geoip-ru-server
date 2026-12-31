@@ -149,11 +149,11 @@ func TestMOASFindingMonitoringAndVerifiedResolution(t *testing.T) {
 	progress["findings"].(map[string]any)[key] = map[string]any{
 		"key": key, "type": "MOAS_OR_ORIGIN_CHANGE", "asn": uint32(64512), "subject": "AS64512",
 		"status": "CONFIRMED", "attempts": 1, "corrective_action_status": "MONITORING_ONLY",
-		"recommended_action": "PERIODIC_RECHECK", "last_researched": findingISO(now),
+		"recommended_action": "PERIODIC_RECHECK", "last_researched": findingISO(now), "evidence": "RIPEstat reports a conflicting origin for 192.0.2.0/24",
 	}
-	row := asnMonitorRow{ASN: 64512, Status: "PASS", Snapshot: &asnSnapshot{ASN: 64512, Announced: true, IPv4: []string{"192.0.2.0/24"}}}
+	row := asnMonitorRow{ASN: 64512, Status: "REVIEW_REQUIRED", Findings: []map[string]string{{"type": "NEW_PREFIXES_DETECTED"}}, MOASChecked: map[string]bool{"192.0.2.0/24": true}, Snapshot: &asnSnapshot{ASN: 64512, Announced: true, IPv4: []string{"192.0.2.0/24"}}}
 	_, err = reconcileFindings(context.Background(), path, progress,
-		map[string]any{"status": "PASS", "monitored_asns": []asnMonitorRow{row}},
+		map[string]any{"status": "REVIEW_REQUIRED", "monitored_asns": []asnMonitorRow{row}},
 		[]asnMonitorTarget{{asn: 64512}}, nil, nil, researchCoverageMasks{}, findingLayers{}, 20, now.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)

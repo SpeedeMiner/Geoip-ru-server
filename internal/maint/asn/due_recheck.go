@@ -228,6 +228,8 @@ func runASNDueRecheck(opts ASNAuditOptions) error {
 
 		var result findingResult
 		switch ftype {
+		case "MOAS_OR_ORIGIN_CHANGE":
+			result = recheckMOAS(target, entry, corporateGroups(targets), guards, fetch)
 		case "GLOBAL_GUARD_OVERLAP":
 			if !guards[asn] {
 				result = findingResult{
