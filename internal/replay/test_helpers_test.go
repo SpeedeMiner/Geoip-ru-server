@@ -1,7 +1,5 @@
 package replay
 
-import ()
-
 func requiredReplayInputs() []string {
 	required := []string{
 		"as-ip-blocks.tar.gz", "iana-ipv4-special-registry.csv", "iana-ipv6-special-registry.csv",

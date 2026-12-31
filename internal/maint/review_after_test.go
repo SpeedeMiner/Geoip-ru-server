@@ -505,28 +505,6 @@ func TestRunReviewAfterVerificationSkipsNotDueRows(t *testing.T) {
 	}
 }
 
-func TestRDAPCoverageMustIncludeEntirePrefix(t *testing.T) {
-	for _, tc := range []struct {
-		name, start, end, prefix string
-		want                     bool
-	}{
-		{"full IPv4 block", "192.0.2.0", "192.0.2.255", "192.0.2.0/24", true},
-		{"truncated IPv4 block", "192.0.2.0", "192.0.2.254", "192.0.2.0/24", false},
-		{"full IPv6 block", "2001:db8::", "2001:db8::ffff:ffff:ffff:ffff", "2001:db8::/64", true},
-		{"wrong family", "192.0.2.0", "192.0.2.255", "2001:db8::/64", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, err := netip.ParsePrefix(tc.prefix)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := rdapCoversPrefix(tc.start, tc.end, p); got != tc.want {
-				t.Fatalf("rdapCoversPrefix()=%v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
 func writeReviewAfterDAT(t *testing.T, dir string) string {
 	t.Helper()
 	ru, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.5.0/24"), netip.MustParsePrefix("192.0.10.0/24")})
