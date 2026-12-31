@@ -110,7 +110,6 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
 	buildIndex := fs.Bool("build-index", true, "build immutable BGP index inside <out-dir>/loo-bgp-index (always rebuilt in strict mode)")
-	extractNorm := fs.Bool("extract-normalized", true, "deprecated: always enabled in v42")
 	if err := fs.Parse(args); err != nil {
 		return exitIOError
 	}
@@ -124,7 +123,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 		AsOf:         *asOf,
 		StrictSHA256: *strictSHA,
 		BuildIndex:   *buildIndex,
-		ExtractNorm:  *extractNorm,
+		ExtractNorm:  true,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "replay error: %v\n", err)
@@ -152,7 +151,6 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 func runAuditLOO(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("audit-loo", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.Bool("native-core", false, "deprecated: always enabled in v42")
 	inputsDir := fs.String("inputs-dir", "", "replay workspace directory")
 	replayDir := fs.String("replay-dir", "", "optional geoip-ctl replay output directory (for derived hard-blocks)")
 	outDir := fs.String("out-dir", "", "output directory (writes loo-report.json if set)")

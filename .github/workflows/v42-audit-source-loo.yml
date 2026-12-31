@@ -165,7 +165,7 @@ jobs:
           }
           offline 4 "$restored" "$inputs" "$tools" "$PWD" "$tools/geoip-ctl" replay \
             --inputs-dir "$restored" --data-dir "$data_dir" --out-dir "$replay" \
-            --as-of "$REVIEW_AS_OF" --strict-sha256 --build-index --extract-normalized --json-summary \
+            --as-of "$REVIEW_AS_OF" --strict-sha256 --build-index --json-summary \
             > "$evidence/replay.json"
           for target in "$artifacts" "$second"; do
             offline 5 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$tools/geoip-ctl" build \
@@ -186,7 +186,7 @@ jobs:
           done
           offline 6 "$restored" "$inputs" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" audit-loo \
             --inputs-dir "$restored" --replay-dir "$replay" --bgp-index-dir "$replay/loo-bgp-index" \
-            --data-dir "$data_dir" --as-of "$REVIEW_AS_OF" --native-core --workers 4 --timings \
+            --data-dir "$data_dir" --as-of "$REVIEW_AS_OF" --workers 4 --timings \
             --report-out "$evidence/native-replay-loo.json" --json-summary
           "$tools/geoip-ctl" verify-golden --golden-dir "$golden" --report "$evidence/native-replay-loo.json" \
             --release-manifest "$inputs/geoip_RU_v41_release_manifest.json" \
