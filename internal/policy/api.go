@@ -28,7 +28,6 @@ type (
 
 // LOOOptions configures a native Go Source LOO evaluation.
 type LOOOptions struct {
-	NativeCore     bool
 	SnapshotPath   string
 	SnapshotSHA256 string
 	InputsDir      string
@@ -82,7 +81,7 @@ var indexFileBindings = []string{
 // BindSnapshotFromDir binds and hashes all replay, registry, and BGP index inputs
 // directly in Go (mirroring audit_v42_policy_shadow.bind_snapshot).
 func BindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, replayOutDir ...string) (Snapshot, error) {
-	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, false, replayOutDir...)
+	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayOutDir...)
 }
 
 // BindCoreBlockSnapshotFromDir binds only the routing-critical blocked sources
@@ -91,7 +90,7 @@ func BindCoreBlockSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayO
 	if replayOutDir == "" {
 		return Snapshot{}, fmt.Errorf("Core blocked-source snapshot requires bound replay output")
 	}
-	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, true, replayOutDir)
+	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayOutDir)
 }
 
 // BindNativeCoreSnapshotFromDir binds the DAT-free Core inventory after replay verification.
@@ -99,18 +98,14 @@ func BindNativeCoreSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replay
 	if replayOutDir == "" {
 		return Snapshot{}, fmt.Errorf("native Core snapshot requires bound replay output")
 	}
-	return bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf, true, true, replayOutDir)
+	return bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf, replayOutDir)
 }
 
-func bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks bool, replayOutDir ...string) (Snapshot, error) {
-	return bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf, coreBlocks, true, replayOutDir...)
+func bindSnapshotFromDir(replayDir, bgpIndexDir, dataDir, asOf string, replayOutDir ...string) (Snapshot, error) {
+	return bindSnapshotFromDirWithHash(replayDir, bgpIndexDir, dataDir, asOf, replay.SHA256FileHex, replayOutDir...)
 }
 
-func bindSnapshotFromDirProfile(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks, _ bool, replayOutDir ...string) (Snapshot, error) {
-	return bindSnapshotFromDirProfileWithHash(replayDir, bgpIndexDir, dataDir, asOf, coreBlocks, replay.SHA256FileHex, replayOutDir...)
-}
-
-func bindSnapshotFromDirProfileWithHash(replayDir, bgpIndexDir, dataDir, asOf string, coreBlocks bool, hashFile func(string) (string, error), replayOutDir ...string) (Snapshot, error) {
+func bindSnapshotFromDirWithHash(replayDir, bgpIndexDir, dataDir, asOf string, hashFile func(string) (string, error), replayOutDir ...string) (Snapshot, error) {
 	if _, err := time.Parse(time.DateOnly, asOf); err != nil {
 		return Snapshot{}, fmt.Errorf("invalid as-of date %q: %w", asOf, err)
 	}
@@ -133,12 +128,7 @@ func bindSnapshotFromDirProfileWithHash(replayDir, bgpIndexDir, dataDir, asOf st
 	for k, name := range replayFileBindings {
 		path := filepath.Join(replayDir, name)
 		if k == "hard-blocks" && derivedDir != "" {
-			cand := filepath.Join(derivedDir, name)
-			if coreBlocks {
-				path = cand
-			} else if info, err := os.Stat(cand); err == nil && info.Mode().IsRegular() {
-				path = cand
-			}
+			path = filepath.Join(derivedDir, name)
 		}
 		if err := bind(k, path); err != nil {
 			return Snapshot{}, err
@@ -181,9 +171,6 @@ func bindSnapshotFromDirProfileWithHash(replayDir, bgpIndexDir, dataDir, asOf st
 // backed by internal/ipset and preserving the exact PR #190 report schema and
 // BinaryDigest encoding.
 func RunSourceLOO(opts LOOOptions) (*Report, error) {
-	if opts.NativeCore && opts.SnapshotPath != "" {
-		return nil, errors.New("native Core LOO requires binding a replay directory, not a supplied snapshot")
-	}
 	if opts.Workers < 1 {
 		opts.Workers = 4
 	}
@@ -210,11 +197,7 @@ func RunSourceLOO(opts LOOOptions) (*Report, error) {
 		if opts.InputsDir == "" || opts.DataDir == "" || opts.AsOf == "" {
 			return nil, errors.New("either snapshot path or (inputs-dir, data-dir, as-of) is required")
 		}
-		if opts.NativeCore {
-			snapshot, err = BindNativeCoreSnapshotFromDir(opts.InputsDir, opts.BGPIndexDir, opts.DataDir, opts.AsOf, opts.ReplayOutDir)
-		} else {
-			snapshot, err = BindSnapshotFromDir(opts.InputsDir, opts.BGPIndexDir, opts.DataDir, opts.AsOf, opts.ReplayOutDir)
-		}
+		snapshot, err = BindSnapshotFromDir(opts.InputsDir, opts.BGPIndexDir, opts.DataDir, opts.AsOf, opts.ReplayOutDir)
 		if err != nil {
 			return nil, err
 		}
@@ -228,19 +211,13 @@ func RunSourceLOO(opts LOOOptions) (*Report, error) {
 
 	var inputs policyInputs
 	var variants map[string]policyCounterfactual
-	if opts.NativeCore {
-		inputs, variants, err = preparePolicySnapshotProfile(snapshot, true)
-	} else {
-		inputs, variants, err = preparePolicySnapshot(snapshot)
-	}
+	inputs, variants, err = preparePolicySnapshot(snapshot)
 	if err != nil {
 		return nil, err
 	}
-	if opts.NativeCore {
-		// The resolver-only feed is absent from the native Core inventory and
-		// cannot influence the baseline or its counterfactuals.
-		variants["antifilter-ipresolve-raw"] = policyCounterfactual{status: "retired"}
-	}
+	// The resolver-only feed is absent from the v42 Core inventory and cannot
+	// influence the baseline or its counterfactuals.
+	variants["antifilter-ipresolve-raw"] = policyCounterfactual{status: "retired"}
 	var baselineDisabled map[string]bool
 	skipIPv6 := inputs["ipv6-ris"].empty()
 	if skipIPv6 {

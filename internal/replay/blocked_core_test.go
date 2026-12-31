@@ -8,20 +8,10 @@ import (
 	"testing"
 )
 
-func TestReplayRequiresCoreBlocks(t *testing.T) {
+func TestReplayRequiresStrictNormalizedCoreInventory(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
-	if _, err := Run(Options{InputsDir: t.TempDir(), OutDir: out}); err == nil {
-		t.Fatal("accepted replay without the Core blocked profile")
-	}
-	if _, err := os.Stat(out); !os.IsNotExist(err) {
-		t.Fatalf("unsupported replay created output: %v", err)
-	}
-}
-
-func TestNormalizedReplayRequiresNativeUpstream(t *testing.T) {
-	out := filepath.Join(t.TempDir(), "out")
-	if _, err := Run(Options{InputsDir: t.TempDir(), OutDir: out, CoreBlocks: true, ExtractNorm: true, CoreUpstream: true}); err == nil {
-		t.Fatal("accepted a non-native normalized replay")
+	if _, err := Run(Options{InputsDir: t.TempDir(), OutDir: out, StrictSHA256: true}); err == nil {
+		t.Fatal("accepted replay without normalized extraction")
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatalf("unsupported replay created output: %v", err)

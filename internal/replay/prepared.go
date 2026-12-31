@@ -25,8 +25,8 @@ func (m *DigestsManifest) PreparedReplay() *PreparedReplay {
 
 // Validate checks the handoff belongs to this build and that its cached files
 // have not changed. External replay directories must use full inventory verification.
-func (p *PreparedReplay) Validate(inputsDir, dataDir, replayDir, lockFile, asOf string, coreBlocks, coreUpstream, nativeUpstream bool) error {
-	if p == nil || p.cache == nil || !coreBlocks || coreUpstream || !nativeUpstream || asOf != p.asOf {
+func (p *PreparedReplay) Validate(inputsDir, dataDir, replayDir, lockFile, asOf string) error {
+	if p == nil || p.cache == nil || asOf != p.asOf {
 		return errIntegrity("prepared replay profile or date mismatch")
 	}
 	for _, pair := range [][2]string{{inputsDir, p.options.InputsDir}, {dataDir, p.dataDir}, {replayDir, p.options.OutDir}, {lockFile, p.options.LockFile}} {

@@ -142,7 +142,7 @@ func TestCoreBlockSnapshotBinding(t *testing.T) {
 	for _, name := range indexFileBindings {
 		write(index, name)
 	}
-	snap, err := bindSnapshotFromDir(raw, index, data, "2026-12-10", true, derived)
+	snap, err := bindSnapshotFromDir(raw, index, data, "2026-12-10", derived)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestCoreBlockSnapshotBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(raw, hard)
-	if _, err := bindSnapshotFromDir(raw, index, data, "2026-12-10", true, derived); err == nil {
+	if _, err := bindSnapshotFromDir(raw, index, data, "2026-12-10", derived); err == nil {
 		t.Fatal("Core snapshot accepted unbound fallback hard evidence")
 	}
 }

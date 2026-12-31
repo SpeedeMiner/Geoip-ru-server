@@ -86,7 +86,7 @@ func TestNativeReplayInventory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, sourceProvenance), []byte(prov.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	verify := func() (int, error) { return verifyReplayInventory(root, "", true, true, true, false, true) }
+	verify := func() (int, error) { return verifyReplayInventory(root, "") }
 	if n, err := verify(); err != nil || n != len(names) {
 		t.Fatalf("native inventory: %d %v", n, err)
 	}
@@ -95,8 +95,5 @@ func TestNativeReplayInventory(t *testing.T) {
 	}
 	if _, err := verify(); err == nil {
 		t.Fatal("accepted retired advisory input")
-	}
-	if _, err := verifyReplayInventory(root, "", true, true, true, true, true); err == nil {
-		t.Fatal("accepted mixed profiles")
 	}
 }

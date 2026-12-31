@@ -65,8 +65,7 @@ func verifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifest
 			return fmt.Errorf("Core guard generation SHA-256 mismatch: %s", path)
 		}
 	}
-	coreBlocks, err := replay.VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf)
-	if err != nil {
+	if err := replay.VerifiedCoreGuardReplayProfile(inputsDir, dataDir, replayDir, asOf); err != nil {
 		return err
 	}
 	var guard struct {
@@ -88,14 +87,7 @@ func verifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifest
 			return fmt.Errorf("Core guard input SHA-256 mismatch: %s", path)
 		}
 	}
-	var snapshot policy.Snapshot
-	if coreBlocks && string(man["pipeline_contract"]) == `"v42-core-v2"` {
-		snapshot, err = policy.BindNativeCoreSnapshotFromDir(inputsDir, indexDir, dataDir, asOf, replayDir)
-	} else if coreBlocks {
-		snapshot, err = policy.BindCoreBlockSnapshotFromDir(inputsDir, indexDir, dataDir, asOf, replayDir)
-	} else {
-		snapshot, err = policy.BindSnapshotFromDir(inputsDir, indexDir, dataDir, asOf, replayDir)
-	}
+	snapshot, err := policy.BindSnapshotFromDir(inputsDir, indexDir, dataDir, asOf, replayDir)
 	if err != nil {
 		return err
 	}
@@ -119,7 +111,7 @@ func verifyCoreGlobalGuard(inputsDir, dataDir, indexDir, normalizedDir, manifest
 	if !sameGuardSpace(pre["PRIVATE"], final["PRIVATE"]) || !pre["RU"].Intersect(pre["PRIVATE"]).IsEmpty() {
 		return errors.New("Core pre-guard PRIVATE mismatch or overlap")
 	}
-	masks, err := policy.ReconstructCoreGuardMasksProfile(snapshot, pre["RU"], coreBlocks)
+	masks, err := policy.ReconstructCoreGuardMasksProfile(snapshot, pre["RU"])
 	if err != nil {
 		return err
 	}

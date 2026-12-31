@@ -244,7 +244,7 @@ func TestConcurrentReplayAndPreparedMutation(t *testing.T) {
 			p := preparations[i]
 			manifests[i], errs[i] = replay.Run(replay.Options{
 				InputsDir: inputs, OutDir: dirs[i], DataDir: data, AsOf: "2026-12-23",
-				StrictSHA256: true, BuildIndex: true, ExtractNorm: true, CoreBlocks: true, NativeUpstream: true,
+				StrictSHA256: true, BuildIndex: true, ExtractNorm: true,
 				CapturePrepared: true, VisitRIR: p.VisitRIR, VisitIANA: p.VisitIANA,
 			})
 			if errs[i] == nil {
@@ -274,12 +274,12 @@ func TestConcurrentReplayAndPreparedMutation(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = policy.RunBuild(policy.BuildOptions{InputsDir: inputs, DataDir: data, ReplayDir: dirs[0],
-		AsOf: "2026-12-23", StrictSHA256: true, CoreBlocks: true, NativeUpstream: true, PreparedReplay: preparations[0]})
+		AsOf: "2026-12-23", StrictSHA256: true, PreparedReplay: preparations[0]})
 	if err == nil {
 		t.Fatal("prepared replay accepted changed output")
 	}
 	_, err = policy.RunBuild(policy.BuildOptions{InputsDir: inputs, DataDir: data, ReplayDir: dirs[0],
-		AsOf: "2026-12-23", StrictSHA256: true, CoreBlocks: true, NativeUpstream: true})
+		AsOf: "2026-12-23", StrictSHA256: true})
 	if err == nil {
 		t.Fatal("external replay accepted changed output")
 	}

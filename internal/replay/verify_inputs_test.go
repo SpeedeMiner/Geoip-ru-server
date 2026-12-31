@@ -297,7 +297,7 @@ func TestVerifyBuildReplayBindings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	bindings, err := buildInputBindingsInventory(inputs, data, "", true, false, true)
+	bindings, err := buildInputBindingsInventory(inputs, data, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,6 @@ func TestVerifyBuildReplayBindings(t *testing.T) {
 	}
 	manifest := DigestsManifest{
 		Schema: "v42-replay-digests-v1", AsOf: "2026-12-10", StrictSHA256: true,
-		CoreBlocks: true, NativeUpstream: true,
 		VerifiedInputs: len(requiredReplayInputs()), Sets: sets, BGPIndexFiles: index,
 		BuildInputs: bindings, BuildFiles: files,
 	}
@@ -349,16 +348,16 @@ func TestVerifyBuildReplayBindings(t *testing.T) {
 	}
 	storeManifest()
 	verify := func() error {
-		return VerifyBuildReplayInventory(inputs, data, replayDir, "", "2026-12-10", true, false, true)
+		return VerifyBuildReplayInventory(inputs, data, replayDir, "", "2026-12-10")
 	}
 	verifyCore := func() error { return VerifyCoreGuardReplay(inputs, data, replayDir, "2026-12-10") }
 	if err := verify(); err != nil {
 		t.Fatalf("valid bound native replay: %v", err)
 	}
-	if coreBlocks, err := VerifiedCoreGuardReplayProfile(inputs, data, replayDir, "2026-12-10"); err != nil || !coreBlocks {
-		t.Fatalf("Core guard failed to verify native replay: profile=%v err=%v", coreBlocks, err)
+	if err := VerifiedCoreGuardReplayProfile(inputs, data, replayDir, "2026-12-10"); err != nil {
+		t.Fatalf("Core guard failed to verify native replay: %v", err)
 	}
-	assertIntegrityExit2(t, VerifyBuildReplayInventory(inputs, data, replayDir, "", "2026-12-11", true, false, true))
+	assertIntegrityExit2(t, VerifyBuildReplayInventory(inputs, data, replayDir, "", "2026-12-11"))
 	assertIntegrityExit2(t, VerifyCoreGuardReplay(inputs, data, replayDir, "2026-12-11"))
 	for _, tc := range []struct {
 		root, name, original string

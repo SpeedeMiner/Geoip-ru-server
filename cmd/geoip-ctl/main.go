@@ -110,27 +110,28 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
 	buildIndex := fs.Bool("build-index", true, "build immutable BGP index inside <out-dir>/loo-bgp-index (always rebuilt in strict mode)")
-	extractNorm := fs.Bool("extract-normalized", false, "also run normalized extraction into <out-dir>/normalized")
-	coreBlocks := fs.Bool("core-blocks", false, "prepare only routing-critical blocked sources (requires strict replay and normalized extraction)")
-	coreUpstream := fs.Bool("core-upstream", false, "use the complete Core generation inventory (requires --core-blocks)")
-	nativeUpstream := fs.Bool("native-upstream", false, "use DAT-free native generation inventory")
+	extractNorm := fs.Bool("extract-normalized", true, "deprecated: always enabled in v42")
+	fs.Bool("core-blocks", false, "deprecated: always enabled in v42")
+	coreUpstream := fs.Bool("core-upstream", false, "unsupported: v42 always uses native Core; passing this flag is an error")
+	fs.Bool("native-upstream", false, "deprecated: always enabled in v42")
 	if err := fs.Parse(args); err != nil {
+		return exitIOError
+	}
+	if *coreUpstream {
+		fmt.Fprintln(stderr, "replay error: --core-upstream is unsupported; v42 always uses the native Core inventory")
 		return exitIOError
 	}
 	_ = workers
 	start := time.Now()
 	manifest, err := replay.Run(replay.Options{
-		InputsDir:      *inputsDir,
-		OutDir:         *outDir,
-		DataDir:        *dataDir,
-		LockFile:       *lockFile,
-		AsOf:           *asOf,
-		StrictSHA256:   *strictSHA,
-		BuildIndex:     *buildIndex,
-		ExtractNorm:    *extractNorm,
-		CoreBlocks:     *coreBlocks,
-		CoreUpstream:   *coreUpstream,
-		NativeUpstream: *nativeUpstream,
+		InputsDir:    *inputsDir,
+		OutDir:       *outDir,
+		DataDir:      *dataDir,
+		LockFile:     *lockFile,
+		AsOf:         *asOf,
+		StrictSHA256: *strictSHA,
+		BuildIndex:   *buildIndex,
+		ExtractNorm:  *extractNorm,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "replay error: %v\n", err)
@@ -158,7 +159,7 @@ func runReplay(args []string, stdout, stderr io.Writer) int {
 func runAuditLOO(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("audit-loo", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	nativeCore := fs.Bool("native-core", false, "bind DAT-free native Core replay inputs")
+	fs.Bool("native-core", false, "deprecated: always enabled in v42")
 	inputsDir := fs.String("inputs-dir", "", "replay workspace directory")
 	replayDir := fs.String("replay-dir", "", "optional geoip-ctl replay output directory (for derived hard-blocks)")
 	outDir := fs.String("out-dir", "", "output directory (writes loo-report.json if set)")
@@ -182,7 +183,6 @@ func runAuditLOO(args []string, stdout, stderr io.Writer) int {
 		derivedDir = filepath.Dir(*bgpIndexDir)
 	}
 	report, err := policy.RunSourceLOO(policy.LOOOptions{
-		NativeCore:     *nativeCore,
 		SnapshotPath:   *snapshot,
 		SnapshotSHA256: *snapshotSHA,
 		InputsDir:      *inputsDir,
@@ -409,14 +409,18 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	mihomoSHA := fs.String("mihomo-sha256", "", "optional expected SHA-256 of mihomo binary")
 	skipMRS := fs.Bool("skip-mrs", false, "skip geoip_RU.mrs emission (unit tests only)")
 	emitCompat := fs.Bool("emit-compat-reports", true, "emit downstream compatibility reports and geoip_RU_v41_manifest.json")
-	coreBlocks := fs.Bool("core-blocks", false, "build from strict Core blocked-source prep")
-	coreUpstream := fs.Bool("core-upstream", false, "build from the complete Core generation inventory (requires --core-blocks)")
-	nativeUpstream := fs.Bool("native-upstream", false, "use DAT-free native generation inventory")
+	fs.Bool("core-blocks", false, "deprecated: always enabled in v42")
+	coreUpstream := fs.Bool("core-upstream", false, "unsupported: v42 always uses native Core; passing this flag is an error")
+	fs.Bool("native-upstream", false, "deprecated: always enabled in v42")
 	sizeMetrics := fs.String("size-metrics", "", "optional output path for v41-size-metrics.json")
 	strictSHA := fs.Bool("strict-sha256", true, "fail closed on SHA-256 verification errors")
 	workers := fs.Int("workers", 4, "worker count (reserved)")
 	jsonSummary := fs.Bool("json-summary", false, "emit compact JSON summary to stdout")
 	if err := fs.Parse(args); err != nil {
+		return exitIOError
+	}
+	if *coreUpstream {
+		fmt.Fprintln(stderr, "build error: --core-upstream is unsupported; v42 always uses the native Core inventory")
 		return exitIOError
 	}
 	var replayDirSet, replayOutDirSet bool
@@ -459,17 +463,14 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 			effectiveReplayDir = tmpReplay
 		}
 		replayOpts := replay.Options{
-			InputsDir:      *inputsDir,
-			OutDir:         effectiveReplayDir,
-			DataDir:        dataDirResolved,
-			LockFile:       *lockFile,
-			AsOf:           *asOf,
-			StrictSHA256:   *strictSHA,
-			BuildIndex:     true,
-			ExtractNorm:    true,
-			CoreBlocks:     *coreBlocks,
-			CoreUpstream:   *coreUpstream,
-			NativeUpstream: *nativeUpstream,
+			InputsDir:    *inputsDir,
+			OutDir:       effectiveReplayDir,
+			DataDir:      dataDirResolved,
+			LockFile:     *lockFile,
+			AsOf:         *asOf,
+			StrictSHA256: *strictSHA,
+			BuildIndex:   true,
+			ExtractNorm:  true,
 		}
 		if prepared != nil {
 			replayOpts.CapturePrepared = true
@@ -510,9 +511,6 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 		Profile:        *profile,
 		StrictSHA256:   *strictSHA,
 		LockFile:       *lockFile,
-		CoreBlocks:     *coreBlocks,
-		CoreUpstream:   *coreUpstream,
-		NativeUpstream: *nativeUpstream,
 		PreparedReplay: prepared,
 	}
 	res, err := policy.RunBuild(buildOpts)
@@ -538,9 +536,7 @@ func runBuild(args []string, stdout, stderr io.Writer) int {
 	if *emitCompat {
 		datMeta := buildMan.Artifacts["geoip_RU.dat"]
 		coreRaw := ""
-		if *coreUpstream || *nativeUpstream {
-			coreRaw = filepath.Join(effectiveReplayDir, replay.CoreNormalizedRawDir)
-		}
+		coreRaw = filepath.Join(effectiveReplayDir, replay.CoreNormalizedRawDir)
 		if err := policy.EmitCompatReports(res, policy.CompatReportOptions{
 			OutDir:        *outDir,
 			InputsDir:     *inputsDir,
