@@ -590,3 +590,34 @@ func TestReviewAfterGlobalGuardAndRoutingApplyDates(t *testing.T) {
 		t.Fatalf("routing dates were not updated together: %s", b)
 	}
 }
+
+func TestReviewAfterCoveringAndMoreSpecificRoutes(t *testing.T) {
+	tests := []struct {
+		name, prefix, resource, asns, routes, want string
+	}{
+		{"covering ipv4", "185.87.48.0/23", "185.87.48.0/22", `[{"asn":64500}]`, "", "RENEWABLE"},
+		{"covering ipv6", "2001:ad0:2000:1::/64", "2001:ad0::/32", `[{"asn":64500}]`, "", "RENEWABLE"},
+		{"unrelated", "185.87.48.0/23", "185.87.52.0/22", `[{"asn":64500}]`, "", "NEEDS_MANUAL_REVIEW"},
+		{"noncanonical", "185.87.48.0/23", "185.87.49.0/22", `[{"asn":64500}]`, "", "NEEDS_MANUAL_REVIEW"},
+		{"different family", "185.87.48.0/23", "2001:ad0::/32", `[{"asn":64500}]`, "", "NEEDS_MANUAL_REVIEW"},
+		{"full coverage", "185.87.48.0/23", "185.87.48.0/23", `[]`, `[{"prefix":"185.87.48.0/24","origin":64500},{"prefix":"185.87.49.0/24","origin":64500}]`, "RENEWABLE"},
+		{"partial coverage", "185.87.48.0/23", "185.87.48.0/23", `[]`, `[{"prefix":"185.87.48.0/24","origin":64500}]`, "NEEDS_MANUAL_REVIEW"},
+		{"conflicting origin", "185.87.48.0/23", "185.87.48.0/23", `[]`, `[{"prefix":"185.87.48.0/24","origin":64500},{"prefix":"185.87.49.0/24","origin":64501}]`, "NEEDS_MANUAL_REVIEW"},
+		{"moas overlap", "185.87.48.0/23", "185.87.48.0/23", `[]`, `[{"prefix":"185.87.48.0/24","origin":64500},{"prefix":"185.87.49.0/24","origin":64500},{"prefix":"185.87.49.0/25","origin":64501}]`, "NEEDS_MANUAL_REVIEW"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fetch := func(_ context.Context, endpoint string) ([]byte, error) {
+				if strings.Contains(endpoint, "prefix-overview") {
+					return []byte(`{"status":"ok","data":{"resource":"` + tt.resource + `","asns":` + tt.asns + `}}`), nil
+				}
+				return []byte(`{"status":"ok","data":{"resource":"` + tt.prefix + `","more_specifics":` + tt.routes + `}}`), nil
+			}
+			item := reviewAfterPending{entry: ReviewAfterEntry{Prefix: tt.prefix, OriginASN: "AS64500"}}
+			got := verifyReviewAfterEntry(context.Background(), fetch, item, nil, nil)
+			if got.Status != tt.want {
+				t.Fatalf("got %s (%s), want %s", got.Status, got.Reason, tt.want)
+			}
+		})
+	}
+}
