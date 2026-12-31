@@ -1,6 +1,6 @@
 # v41 effective blocks: IP/subnet evidence and Telegram outrank all DIRECT masks.
 # DNS-derived and unverified legacy entries cannot carve protected regional or service coverage.
-# PRIVATE always wins; Antifilter ipsum /24 remains review-only.
+# PRIVATE always wins.
 2.57.184.180/32
 5.45.82.43/32
 5.188.211.92/32
