@@ -27,7 +27,6 @@ upstream_scope="$("$tools/geoip-ctl" release-manifest upstream-scope "$candidate
   --release-manifest "$manifest" --release-manifest-sha256 "$manifest_sha" --source-sha "$(git rev-parse HEAD)"
 # RestoreSnapshot has already verified the policy marker against the pinned release manifest.
 jq -e 'type == "object" and .core_blocks == true' "$candidate/geoip_RU_v41_manifest.json" >/dev/null
-block_args=(--core-blocks --native-upstream)
 mkdir "$replay" "$artifacts"
 uid="$(id -u)"
 gid="$(id -g)"
@@ -53,14 +52,14 @@ offline() {
 }
 offline 4 "$candidate" "$restored" "$tools" "$PWD" "$tools/geoip-ctl" replay \
   --inputs-dir "$restored" --data-dir "$PWD/.github/data" --out-dir "$replay" \
-  --as-of "$as_of" --strict-sha256 --build-index --extract-normalized "${block_args[@]}" --json-summary
+  --as-of "$as_of" --strict-sha256 --build-index --extract-normalized --json-summary
 hold_args=()
 if [[ -f "$tools/v42-hold-inputs/context.json" ]]; then
   hold_args=(--hold-inputs-dir "$tools/v42-hold-inputs")
 fi
 offline 5 "$candidate" "$restored" "$tools" "$PWD" "$replay" "$tools/geoip-ctl" build \
   --inputs-dir "$restored" --replay-dir "$replay" --data-dir "$PWD/.github/data" \
-  --ris-dir "$restored/ris" --out-dir "$artifacts" --as-of "$as_of" --strict-sha256 --emit-compat-reports "${block_args[@]}" \
+  --ris-dir "$restored/ris" --out-dir "$artifacts" --as-of "$as_of" --strict-sha256 --emit-compat-reports \
   --sing-box "$tools/sing-box" --mihomo "$tools/mihomo" \
   --mihomo-sha256 "$(v41_mihomo_bin_sha256)" "${hold_args[@]}" --json-summary
 offline 6 "$candidate" "$restored" "$tools" "$PWD" "$replay" "$artifacts" "$tools/geoip-ctl" drift-gate \
