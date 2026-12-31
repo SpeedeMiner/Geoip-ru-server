@@ -66,7 +66,7 @@ flowchart TD
 
 1. `v42-asn-research-state.json` — кандидаты, `discovery_cursor`, `research_cursor` + `cycle_generation`, `retry_handles` + `completed_handles` (завершённые не возвращаются в очередь), `admission_batches`.
 2. `v42-findings-state.json` — постоянные предупреждения (`v42-findings-v2`).
-3. `v42-review-state.json` — состояния пересмотра 10 датированных реестров (включая `HISTORICAL_REVIEW_COMPLETED`).
+3. `v42-review-state.json` — состояния пересмотра 10 датированных реестров.
 4. `v42-maintenance-actions-state.json` — очередь и PR-состояние corrective actions (`auto/v42-maintenance-actions`).
 5. `v42-production-health-state.json` — активный инцидент, `retry_count`, `cdn_repair_count`, история и последний здоровый релиз.
 6. `asn_audit_prev.json` — baseline мониторинга ASN.
@@ -125,7 +125,7 @@ stateDiagram-v2
 ## 6. Автоматический Review Schedule (10 реестров) и Corrective Actions
 
 [`internal/maint/review_investigate.go`](../internal/maint/review_investigate.go) содержит индивидуальные обработчики для всех 10 датированных реестров из `DATE_SPECS`:
-1. `v41-legacy-retention.tsv` (`review_on`, `2026-12-17`) — 6 исторических префиксов; фиксируются как `HISTORICAL_REVIEW_COMPLETED` в `v42-review-state.json` без изменения TSV и без повторного шума.
+1. `v41-reviewed-operator-prefixes.tsv` (`review_after`)
 2. `v41-temporary-release-retention.tsv` (`review_on`)
 3. `v41-static-overrides.tsv` (`review_after`) — в том числе Yandex Turkey `AS212066` (`2027-02-16`, `DUE_SOON` за 14 дней с `2027-02-02`, поддерживает `--as-of` для проверки без правки дат). Решения: `RETAIN_AND_RENEW`, `REDUNDANT_OVERRIDE`, `EVIDENCE_INSUFFICIENT`, `OWNERSHIP_CHANGED`.
 4. `v41-reviewed-corporate-byoip.tsv` (`review_after`)
@@ -140,7 +140,7 @@ stateDiagram-v2
 
 [`internal/maint/planning/maintenance_plan.go`](../internal/maint/planning/maintenance_plan.go) преобразует подтверждённые findings и результаты review schedule в безопасный batch (лимит 25 действий) для ветки `auto/v42-maintenance-actions`.
 - Поддерживаемые типы (`MAINTENANCE_ACTION_TYPES`): `ADD_ASN`, `ADD_LOCAL_CLOUD`, `ADJUST_STATIC_OVERRIDE`, `RECLASSIFY_POLICY_CLASS`, `REMOVE_LOCAL_CLOUD`, `REMOVE_STALE_RULE`, `RENEW_REVIEW_DATE`, `UPDATE_CORPORATE_GROUP`, `SYNC_TELEGRAM_OFFICIAL_CIDRS`, `UPDATE_OVERLAY_EXCLUSIONS`, `UPDATE_VERIFIED_PREFIXES`.
-- **Неизменяемые файлы (`PROTECTED_IMMUTABLE_FILES`):** `v41-global-infrastructure-asns.tsv`, `v41-legacy-retention.tsv`, `v41-reviewed-rkn-ip-records.tsv` никогда не модифицируются автоматически.
+- **Неизменяемые файлы (`PROTECTED_IMMUTABLE_FILES`):** `v41-global-infrastructure-asns.tsv`, `v41-reviewed-rkn-ip-records.tsv` никогда не модифицируются автоматически.
 
 ## 7. Production Health: условия retry, остановки и проверки 5 файлов
 
@@ -175,7 +175,7 @@ stateDiagram-v2
   - Ежедневный мониторинг Production Health (`v42-production-health.yml`: `HEALTHY`, сверка 5 файлов, дедупликация issue).
   - Quality Audit (`v42-quality-audit.yml`): текущий список содержит 288 ASN и 135 DNS/BGP доменов. Ранее подтверждены `AS24638 -> EXPECTED`, `AS9123`/`AS48282`/`AS57724` `EXPECTED_POLICY_OVERLAP`, `AS197695`/`AS51115` `RESOLVED` и DNS/BGP 47/47 `PASS` на прежней контрольной группе.
   - Последовательные запуски `v42-daily-maintenance.yml` с сохранением очереди и продвижением курсоров в `v42-maintenance-state`. Живое создание PR через `AUTO_ADMISSION_TOKEN` подтверждено [PR #286](https://github.com/SpeedeMiner/Geoip-ru-server/pull/286) на `auto/v42-asn-admission`.
-  - Автоматический due-пересмотр (включая `as_of=2027-02-05` для Yandex Turkey `AS212066`) и сохранение `HISTORICAL_REVIEW_COMPLETED` для 6 legacy retention записей.
+  - Автоматический due-пересмотр (включая `as_of=2027-02-05` для Yandex Turkey `AS212066`).
 - **Подтверждено модульными/интеграционными тестами (без провокации реальной аварии в production):**
   - Ограничение retry budget (`max 1`), отказ от авто-повторов при `POLICY_VIOLATION`/`AUTHORIZATION_ERROR`, обнаружение утечки `mandatory_hard` на `CORE_CORPORATE`, восстановление повреждённого JSON из git-истории, блокировка дублирующих PR и устаревшего `baseRefOid`, все 10 `REGISTRY_INVESTIGATORS` и 11 `MAINTENANCE_ACTION_TYPES`.
 - **Внешнее ограничение / не проверено в production без искусственного изменения политики:**
