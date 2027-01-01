@@ -173,11 +173,11 @@
       "geoip_RU_v6.txt": "fbf5849db1b741c8483d471e75b922a53b9dc03f9df7e72d61f5788df624dc06",
       "geoip_RU_v6.txt.sha256sum": "0d18b92f2619621b33b310f55be7e93b6fbe5637af4aeecd0530dd0e3a131305"
     },
-    "generation": "603567141dc0feb25fd3d2199c27dfce0282e626:a0f0b014714189ef90b620824e4120e106450cde661efd10cd7195d948479b50:53128291208:1:geoip-v41-snapshot-53128291208.1",
-    "snapshot_tag": "geoip-v41-snapshot-53128291208.1",
-    "verified_at": "2027-01-01T11:03:35Z"
+    "generation": "51fdc5384952cf67e217ffe0dd3d063abf677cf9:e1601dcd3da4e03b93c98d08bed179611c9efb46da33e08ddb391717760307a5:53131002740:1:geoip-v41-snapshot-53131002740.1",
+    "snapshot_tag": "geoip-v41-snapshot-53131002740.1",
+    "verified_at": "2027-01-01T11:28:30Z"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 77,
-  "updated_at": "2027-01-01T11:03:35Z"
+  "state_version": 78,
+  "updated_at": "2027-01-01T11:28:30Z"
 }
