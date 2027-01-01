@@ -223,6 +223,23 @@ func TestDNSBGPOriginRejectsUnrelatedPrefix(t *testing.T) {
 	}
 }
 
+func TestDNSBGPRejectsMappedIPv4AsIPv6(t *testing.T) {
+	fetch := func(endpoint string) (map[string]any, error) {
+		u, err := url.Parse(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		if u.Query().Get("type") == "AAAA" {
+			return decodeStateJSON([]byte(`{"Status":0,"Answer":[{"type":28,"data":"::ffff:192.0.2.1"}]}`))
+		}
+		return decodeStateJSON([]byte(`{"Status":0,"Answer":[]}`))
+	}
+	result := resolveAuditDNS(fetch, "example.test", "")
+	if !result.sourceError || len(result.aaaa) != 0 {
+		t.Fatalf("mapped IPv4 accepted as IPv6: %+v", result)
+	}
+}
+
 func TestDNSBGPFindingUsesOnlyIncorrectDirectAddresses(t *testing.T) {
 	space, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32")})
 	if err != nil {

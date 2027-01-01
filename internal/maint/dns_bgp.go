@@ -306,7 +306,7 @@ func resolveAuditDNS(fetch auditJSONFetcher, domain, ecsSubnet string) auditDNS 
 				}
 			case family.number:
 				addr, err := netip.ParseAddr(value)
-				if err != nil || addr.Zone() != "" || (family.number == 1 && !addr.Is4()) || (family.number == 28 && !addr.Is6()) {
+				if err != nil || addr.Zone() != "" || addr.Is4In6() || (family.number == 1 && !addr.Is4()) || (family.number == 28 && !addr.Is6()) {
 					valid = false
 					break
 				}
@@ -373,7 +373,7 @@ func resolveAuditOrigin(fetch auditJSONFetcher, ip string) auditOrigin {
 		}
 		p, err := netip.ParsePrefix(raw)
 		addr, addrErr := netip.ParseAddr(ip)
-		if err == nil && addrErr == nil && p == p.Masked() && p.Contains(addr) {
+		if err == nil && addrErr == nil && !addr.Is4In6() && !p.Addr().Is4In6() && p == p.Masked() && p.Contains(addr) {
 			prefix = p.String()
 		} else {
 			return auditOrigin{invalidPrefix: true}
@@ -674,7 +674,7 @@ func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now ti
 		family, _ := finding["family"].(string)
 		ip, ipErr := netip.ParseAddr(fmt.Sprint(finding["ip"]))
 		prefix, prefixErr := netip.ParsePrefix(fmt.Sprint(finding["prefix"]))
-		if (outcome != "FN" && outcome != "FP") || ipErr != nil || prefixErr != nil || prefix != prefix.Masked() || !prefix.Contains(ip) ||
+		if (outcome != "FN" && outcome != "FP") || ipErr != nil || prefixErr != nil || ip.Is4In6() || prefix.Addr().Is4In6() || prefix != prefix.Masked() || !prefix.Contains(ip) ||
 			(family != "ipv4" && family != "ipv6") || (family == "ipv4") != ip.Is4() || finding["origin_invalid_prefix"] == true {
 			continue
 		}
