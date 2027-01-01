@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/planning"
 )
 
@@ -55,6 +56,9 @@ func planningRows(dataDir, target string) (map[string]map[string]any, error) {
 }
 func findingsPlanningActions(state map[string]any, registries map[string]map[string]map[string]any) []map[string]any {
 	return planning.FindingsPlanningActions(state, registries)
+}
+func routingResearchActions(state map[string]any, known, guards map[uint32]bool, currentRU *ipset.Space, currentDAT string, now time.Time) []map[string]any {
+	return planning.RoutingResearchActions(state, known, guards, currentRU, currentDAT, now)
 }
 func planMaintenanceReview(actions []map[string]any, registries map[string]map[string]map[string]any, guards map[uint32]bool, blockers []string, now time.Time) map[string]any {
 	return planning.PlanMaintenanceReview(actions, registries, guards, blockers, now)

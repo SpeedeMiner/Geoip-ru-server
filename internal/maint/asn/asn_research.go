@@ -25,7 +25,7 @@ func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[st
 
 func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJSONFetcher, geofeedClient *http.Client) map[string]any {
 	subject := fmt.Sprintf("AS%d", asn)
-	stamp := time.Now().UTC().Format(time.RFC3339)
+	stamp := time.Now().UTC().Format(time.RFC3339Nano)
 	sources := map[string]bool{}
 	errors, mandatory := []string{}, []string{}
 	regional, owner := []map[string]string{}, []map[string]string{}

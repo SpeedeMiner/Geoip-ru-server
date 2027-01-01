@@ -2,7 +2,9 @@ package maint
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,7 +29,7 @@ import (
 )
 
 type controlDomain struct {
-	domain, category, policy string
+	domain, category, policy, notes string
 }
 
 func readControlDomains(path string) ([]controlDomain, error) {
@@ -56,7 +58,7 @@ func readControlDomains(path string) ([]controlDomain, error) {
 		if err != nil {
 			return nil, err
 		}
-		d := controlDomain{strings.ToLower(strings.TrimSpace(row[0])), strings.TrimSpace(row[1]), strings.TrimSpace(row[2])}
+		d := controlDomain{strings.ToLower(strings.TrimSpace(row[0])), strings.TrimSpace(row[1]), strings.TrimSpace(row[2]), strings.TrimSpace(row[3])}
 		if d.domain == "" || d.category == "" || seen[d.domain] {
 			return nil, fmt.Errorf("invalid or duplicate control domain")
 		}
@@ -304,7 +306,7 @@ func resolveAuditDNS(fetch auditJSONFetcher, domain, ecsSubnet string) auditDNS 
 				}
 			case family.number:
 				addr, err := netip.ParseAddr(value)
-				if err != nil || addr.Zone() != "" || (family.number == 1 && !addr.Is4()) || (family.number == 28 && !addr.Is6()) {
+				if err != nil || addr.Zone() != "" || addr.Is4In6() || (family.number == 1 && !addr.Is4()) || (family.number == 28 && !addr.Is6()) {
 					valid = false
 					break
 				}
@@ -332,8 +334,10 @@ func resolveAuditDNS(fetch auditJSONFetcher, domain, ecsSubnet string) auditDNS 
 }
 
 type auditOrigin struct {
-	asns   []string
-	failed bool
+	asns          []string
+	prefix        string
+	failed        bool
+	invalidPrefix bool
 }
 
 func resolveAuditOrigin(fetch auditJSONFetcher, ip string) auditOrigin {
@@ -361,15 +365,30 @@ func resolveAuditOrigin(fetch auditJSONFetcher, ip string) auditOrigin {
 			set[fmt.Sprintf("AS%d", n)] = true
 		}
 	}
-	return auditOrigin{asns: sortedKeys(set)}
+	prefix := ""
+	if value, present := data["prefix"]; present && value != nil {
+		raw, ok := value.(string)
+		if !ok {
+			return auditOrigin{invalidPrefix: true}
+		}
+		p, err := netip.ParsePrefix(raw)
+		addr, addrErr := netip.ParseAddr(ip)
+		if err == nil && addrErr == nil && !addr.Is4In6() && !p.Addr().Is4In6() && p == p.Masked() && p.Contains(addr) {
+			prefix = p.String()
+		} else {
+			return auditOrigin{invalidPrefix: true}
+		}
+	}
+	return auditOrigin{asns: sortedKeys(set), prefix: prefix}
 }
 
 type auditFamily struct {
-	IPs       []string `json:"ips"`
-	InRU      []string `json:"in_ru"`
-	OutRU     []string `json:"out_ru"`
-	DNSStatus string   `json:"dns_status"`
-	Outcome   string   `json:"outcome"`
+	IPs            []string `json:"ips"`
+	InRU           []string `json:"in_ru"`
+	OutRU          []string `json:"out_ru"`
+	DNSStatus      string   `json:"dns_status"`
+	Outcome        string   `json:"outcome"`
+	Classification string   `json:"classification,omitempty"`
 }
 
 func evaluateAuditFamily(policy string, ips []string, space ipset.Space, status string) auditFamily {
@@ -388,6 +407,7 @@ func evaluateAuditFamily(policy string, ips []string, space ipset.Space, status 
 	switch {
 	case policy == "DOMAIN_POLICY":
 		f.Outcome = "DOMAIN_POLICY"
+		f.Classification = "DOMAIN_SPECIFIC_POLICY_REVIEW"
 	case policy == "UNKNOWN":
 		f.Outcome = "UNKNOWN_POLICY"
 	case len(ips) == 0:
@@ -404,14 +424,16 @@ func evaluateAuditFamily(policy string, ips []string, space ipset.Space, status 
 }
 
 type auditDomainRow struct {
-	Domain   string      `json:"domain"`
-	Category string      `json:"category"`
-	Policy   string      `json:"expected_policy"`
-	CNAME    []string    `json:"cname"`
-	ASNs     []string    `json:"origin_asns"`
-	ASNState string      `json:"asn_status"`
-	IPv4     auditFamily `json:"ipv4"`
-	IPv6     auditFamily `json:"ipv6"`
+	Domain       string      `json:"domain"`
+	Category     string      `json:"category"`
+	Policy       string      `json:"expected_policy"`
+	PolicyReason string      `json:"policy_reason,omitempty"`
+	PolicySource string      `json:"policy_source,omitempty"`
+	CNAME        []string    `json:"cname"`
+	ASNs         []string    `json:"origin_asns"`
+	ASNState     string      `json:"asn_status"`
+	IPv4         auditFamily `json:"ipv4"`
+	IPv6         auditFamily `json:"ipv6"`
 }
 
 func auditRate(num, den int) any {
@@ -432,7 +454,9 @@ func auditMetrics(rows []auditDomainRow, ipv6 bool) map[string]any {
 		if len(f.IPs) > 0 {
 			resolved++
 		}
-		if _, ok := counts[f.Outcome]; ok {
+		if f.Outcome == "UNKNOWN_POLICY" {
+			counts["UNKNOWN"]++
+		} else if _, ok := counts[f.Outcome]; ok {
 			counts[f.Outcome]++
 		}
 	}
@@ -489,13 +513,28 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 			IPv4: evaluateAuditFamily(domain.policy, dns.a, space, dns.status4),
 			IPv6: evaluateAuditFamily(domain.policy, dns.aaaa, space, dns.status6),
 		}
+		if domain.policy == "DOMAIN_POLICY" {
+			row.PolicyReason = domain.notes
+			row.PolicySource = "control domain list"
+		}
 		rows = append(rows, row)
 		for _, item := range []struct {
 			family string
 			value  auditFamily
 		}{{"ipv4", row.IPv4}, {"ipv6", row.IPv6}} {
 			if item.value.Outcome == "FP" || item.value.Outcome == "FN" {
-				findings = append(findings, map[string]any{"domain": row.Domain, "family": item.family, "outcome": item.value.Outcome, "advisory_only": true})
+				problemIPs := item.value.OutRU
+				if item.value.Outcome == "FP" {
+					problemIPs = item.value.InRU
+				}
+				for _, ip := range problemIPs {
+					origin, ok := origins[ip]
+					if !ok {
+						origin = resolveAuditOrigin(fetch, ip)
+						origins[ip] = origin
+					}
+					findings = append(findings, map[string]any{"domain": row.Domain, "family": item.family, "outcome": item.value.Outcome, "ip": ip, "prefix": origin.prefix, "origin_asns": origin.asns, "origin_source_unavailable": origin.failed, "origin_invalid_prefix": origin.invalidPrefix, "decision_reason": "NEEDS_INVESTIGATION", "advisory_only": true})
+				}
 			}
 		}
 		current := [2]string{row.IPv4.Outcome, row.IPv6.Outcome}
@@ -623,44 +662,43 @@ func readDNSBGPKnownASNs(dataDir string) (map[uint32]bool, error) {
 }
 
 func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now time.Time) error {
-	enqueued := []string{}
-	report["enqueued_fn_asns"] = enqueued
+	report["enqueued_fn_asns"] = []string{}
+	report["enqueued_fp_asns"] = []string{}
 	if opts.EnqueueResearchStatePath == "" || report["status"] == "SOURCE_UNAVAILABLE" {
 		return nil
 	}
-	domainsByASN := map[uint32]map[string]bool{}
-	for _, row := range report["domains"].([]auditDomainRow) {
-		if row.Policy != "DIRECT_REQUIRED" || (row.IPv4.Outcome != "FN" && row.IPv6.Outcome != "FN") {
+	rows := []map[string]any{}
+	findings, _ := report["findings"].([]map[string]any)
+	for _, finding := range findings {
+		outcome, _ := finding["outcome"].(string)
+		family, _ := finding["family"].(string)
+		ip, ipErr := netip.ParseAddr(fmt.Sprint(finding["ip"]))
+		prefix, prefixErr := netip.ParsePrefix(fmt.Sprint(finding["prefix"]))
+		if (outcome != "FN" && outcome != "FP") || ipErr != nil || prefixErr != nil || ip.Is4In6() || prefix.Addr().Is4In6() || prefix != prefix.Masked() || !prefix.Contains(ip) ||
+			(family != "ipv4" && family != "ipv6") || (family == "ipv4") != ip.Is4() || finding["origin_invalid_prefix"] == true {
 			continue
 		}
-		for _, token := range row.ASNs {
+		asns, _ := finding["origin_asns"].([]string)
+		for _, token := range asns {
 			asn, err := bgpindex.ParseASNToken(token)
 			if err != nil {
 				continue
 			}
-			if domainsByASN[asn] == nil {
-				domainsByASN[asn] = map[string]bool{}
+			reason := fmt.Sprintf("dns-bgp-audit %s: domain=%s family=%s ip=%s prefix=%s", outcome, finding["domain"], family, ip, prefix)
+			if rule, ok := finding["decision_reason"].(string); ok && rule != "" {
+				reason += " rule=" + rule
 			}
-			domainsByASN[asn][row.Domain] = true
+			if source, ok := finding["decision_source"].(string); ok && source != "" {
+				reason += " source=" + source
+			}
+			observation := map[string]any{"domain": finding["domain"], "family": family, "ip": ip.String(), "prefix": prefix.String(), "outcome": outcome, "origin_asn": asn}
+			for _, field := range []string{"decision_reason", "decision_source", "attribution_confidence"} {
+				if value, ok := finding[field].(string); ok && value != "" {
+					observation[field] = value
+				}
+			}
+			rows = append(rows, map[string]any{"asn": asn, "organization": "", "presumed_group": "dns-bgp-audit", "discovery_sources": []string{"dns-bgp-audit:" + strings.ToLower(outcome)}, "discovery_reasons": []string{reason}, "outcome": outcome, "routing_observation": observation})
 		}
-	}
-	if len(domainsByASN) == 0 {
-		return nil
-	}
-	known, err := readDNSBGPKnownASNs(opts.DataDir)
-	if err != nil {
-		return fmt.Errorf("read managed ASN registries: %w", err)
-	}
-	rows := []map[string]any{}
-	for asn, domains := range domainsByASN {
-		if known[asn] {
-			continue
-		}
-		rows = append(rows, map[string]any{
-			"asn": asn, "organization": "", "presumed_group": "dns-bgp-audit",
-			"discovery_sources": []string{"dns-bgp-audit:fn"},
-			"discovery_reasons": []string{"dns-bgp-audit FN: " + strings.Join(sortedKeys(domains), ",")},
-		})
 	}
 	if len(rows) == 0 {
 		return nil
@@ -680,23 +718,62 @@ func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now ti
 		before[asn] = string(raw)
 	}
 	enqueueResearchCandidates(state, rows, now)
+	if datSHA, ok := report["release_dat_sha256"].(string); ok && len(datSHA) == 64 {
+		for asn := range before {
+			entry := candidates[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+			entry["dns_research_requested_dat_sha256"] = datSHA
+		}
+	}
+	for _, row := range rows {
+		asn := row["asn"].(uint32)
+		entry := candidates[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+		observations, ok := entry["dns_routing_observations"].(map[string]any)
+		if entry["dns_routing_observations"] != nil && !ok {
+			return fmt.Errorf("invalid routing observations for AS%d", asn)
+		}
+		if observations == nil {
+			observations = map[string]any{}
+			entry["dns_routing_observations"] = observations
+		}
+		observation := row["routing_observation"].(map[string]any)
+		raw, err := json.Marshal(observation)
+		if err != nil {
+			return err
+		}
+		digest := sha256.Sum256(raw)
+		key := hex.EncodeToString(digest[:])
+		if observations[key] == nil {
+			observation["observed_at"] = now.UTC().Format(time.RFC3339Nano)
+			observations[key] = observation
+		}
+	}
+	changed := map[uint32]bool{}
 	for asn, previous := range before {
 		raw, err := json.Marshal(candidates[strconv.FormatUint(uint64(asn), 10)])
 		if err != nil {
 			return err
 		}
 		if string(raw) != previous {
-			enqueued = append(enqueued, fmt.Sprintf("AS%d", asn))
+			changed[asn] = true
+			entry := candidates[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+			entry["dns_research_requested_at"] = now.UTC().Format(time.RFC3339Nano)
 		}
 	}
-	if len(enqueued) == 0 {
+	if len(changed) == 0 {
 		return nil
 	}
-	sort.Strings(enqueued)
+	byOutcome := map[string]map[string]bool{"FN": {}, "FP": {}}
+	for _, row := range rows {
+		asn := row["asn"].(uint32)
+		if changed[asn] {
+			byOutcome[row["outcome"].(string)][fmt.Sprintf("AS%d", asn)] = true
+		}
+	}
 	if err := saveResearchProgress(opts.EnqueueResearchStatePath, state, now); err != nil {
 		return err
 	}
-	report["enqueued_fn_asns"] = enqueued
+	report["enqueued_fn_asns"] = sortedKeys(byOutcome["FN"])
+	report["enqueued_fp_asns"] = sortedKeys(byOutcome["FP"])
 	return nil
 }
 
@@ -711,10 +788,11 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 			return fmt.Errorf("invalid ECS subnet %q: expected canonical IPv4 /8../24 or IPv6 /24../56 CIDR", opts.ECSSubnet)
 		}
 	}
-	space, err := loadAuditRUSpace(opts.ReleaseDir)
+	categories, manifest, err := loadAuditDATSpaces(opts.ReleaseDir)
 	if err != nil {
 		return err
 	}
+	space := categories["RU"]
 	domainsPath := opts.DomainsPath
 	if domainsPath == "" {
 		domainsPath = ".github/data/v42-dns-audit-domains.tsv"
@@ -724,16 +802,19 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 		return err
 	}
 	var previous []auditDomainRow
+	var verification []routingVerification
 	if opts.PreviousPath != "" {
 		raw, err := os.ReadFile(opts.PreviousPath)
 		if err == nil {
 			var doc struct {
-				Domains []auditDomainRow `json:"domains"`
+				Domains      []auditDomainRow      `json:"domains"`
+				Verification []routingVerification `json:"routing_verification"`
 			}
 			if err := json.Unmarshal(raw, &doc); err != nil || doc.Domains == nil {
 				return fmt.Errorf("invalid previous DNS/BGP audit")
 			}
 			previous = doc.Domains
+			verification = doc.Verification
 		} else if !os.IsNotExist(err) {
 			return err
 		}
@@ -750,6 +831,13 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 	}
 	now := nowFn().UTC()
 	report := buildDNSBGPAudit(domains, space, asn.AuditFetcher(ctx, client), previous, now, opts.ECSSubnet)
+	report["release_dat_sha256"] = manifest.Assets["geoip_RU.dat"].SHA256
+	attributeDNSFindings(report["findings"].([]map[string]any), categories, dnsAuditRules(opts.ReleaseDir, manifest, opts.DataDir))
+	policies := map[string]string{}
+	for _, domain := range domains {
+		policies[domain.domain] = domain.policy
+	}
+	report["routing_verification"] = verifyRoutingFindings(verification, report["findings"].([]map[string]any), space, manifest, policies)
 	if err := enqueueDNSBGPTargets(report, opts, now); err != nil {
 		return err
 	}

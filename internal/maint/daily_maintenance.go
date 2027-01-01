@@ -669,6 +669,8 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 type MaintenanceActionsOptions struct {
 	StatePath         string
 	FindingsStatePath string
+	ResearchStatePath string
+	ReleaseDir        string
 	ASNAuditPath      string
 	TelegramCIDRPath  string
 	ReviewPath        string
@@ -718,6 +720,34 @@ func loadMaintenanceActionsState(path string) (map[string]any, error) {
 	return state, nil
 }
 
+func linkRoutingReviewEvidence(actions []map[string]any) {
+	for _, action := range actions {
+		if action["source"] != "findings" || (action["action_type"] != "RECLASSIFY_POLICY_CLASS" && action["action_type"] != "REMOVE_STALE_RULE") {
+			continue
+		}
+		subject, ok := planningASN(action["subject_asn"])
+		if !ok {
+			continue
+		}
+		contexts := []map[string]any{}
+		for _, candidate := range actions {
+			if candidate["source"] != "dns_bgp_research" {
+				continue
+			}
+			origin, ok := planningASN(candidate["subject_asn"])
+			if !ok || origin != subject {
+				continue
+			}
+			if observation, ok := candidate["routing_observation"].(map[string]any); ok {
+				contexts = append(contexts, observation)
+			}
+		}
+		if len(contexts) > 0 {
+			action["routing_observations"] = contexts
+		}
+	}
+}
+
 // RunMaintenanceActionsFromReportsWithOptions collects candidate actions from
 // findings state and review/audit reports, validates policy & invariants
 // (strictly forbidding ADD_ASN), resolves conflicts, computes in-memory diffs
@@ -756,12 +786,36 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		return err
 	}
 
-	_, guards, err := readASNMonitorTargets(dataDir)
+	targets, guards, err := readASNMonitorTargets(dataDir)
 	if err != nil {
 		return err
 	}
 
 	rawActions := []map[string]any{}
+	routingResearchStatus := "NOT_REQUESTED"
+	if opts.ResearchStatePath != "" {
+		if _, statErr := os.Stat(opts.ResearchStatePath); statErr == nil {
+			research, loadErr := loadResearchProgress(opts.ResearchStatePath)
+			if loadErr != nil {
+				return loadErr
+			}
+			known := map[uint32]bool{}
+			for _, target := range targets {
+				known[target.asn] = true
+			}
+			if opts.ReleaseDir == "" {
+				routingResearchStatus = "RELEASE_UNAVAILABLE"
+			} else if categories, manifest, releaseErr := loadAuditDATSpaces(opts.ReleaseDir); releaseErr != nil {
+				routingResearchStatus = "RELEASE_UNAVAILABLE"
+			} else {
+				ru := categories["RU"]
+				rawActions = append(rawActions, routingResearchActions(research, known, guards, &ru, manifest.Assets["geoip_RU.dat"].SHA256, now)...)
+				routingResearchStatus = "CHECKED"
+			}
+		} else if !os.IsNotExist(statErr) {
+			return statErr
+		}
+	}
 	if opts.ReviewPath != "" {
 		if rep, err := readJSONMap(opts.ReviewPath); err == nil {
 			if rawList, ok := rep["proposed_maintenance_actions"]; ok && rawList != nil {
@@ -865,6 +919,10 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 			return statErr
 		}
 	}
+	// Existing confirmed findings retain their established planner actions. Add
+	// the separately validated address-level context without creating another
+	// registry edit or replacing any existing finding evidence.
+	linkRoutingReviewEvidence(rawActions)
 
 	reviewPlan := planMaintenanceReview(rawActions, registries, guards, []string{}, now)
 	selected, _ := reviewPlan["selected_actions"].([]map[string]any)
@@ -976,30 +1034,32 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 	}
 
 	plan := map[string]any{
-		"schema":               "v42-maintenance-plan-v1",
-		"generated_at":         now.Format(time.RFC3339),
-		"as_of":                now.Format(time.DateOnly),
-		"dry_run":              opts.DryRun,
-		"rules_version":        planningRules,
-		"base_sha":             opts.BaseSHA,
-		"state_path":           opts.StatePath,
-		"findings_state_path":  opts.FindingsStatePath,
-		"asn_audit_path":       opts.ASNAuditPath,
-		"review_path":          opts.ReviewPath,
-		"has_changes":          hasChanges,
-		"batch_id":             batchID,
-		"evidence_fingerprint": batchFP,
-		"touched_files":        touchedFiles,
-		"selected_action_ids":  selectedIDs,
-		"selected_actions":     selected,
-		"actions":              selected,
-		"blocked_actions":      blocked,
-		"blocked_count":        len(blocked),
-		"deferred":             deferred,
-		"conflicts":            conflicts,
-		"conflict_details":     conflictDetails,
-		"updated_contents":     updatedContents,
-		"automatic_admission":  false,
+		"schema":                  "v42-maintenance-plan-v1",
+		"generated_at":            now.Format(time.RFC3339),
+		"as_of":                   now.Format(time.DateOnly),
+		"dry_run":                 opts.DryRun,
+		"rules_version":           planningRules,
+		"base_sha":                opts.BaseSHA,
+		"state_path":              opts.StatePath,
+		"findings_state_path":     opts.FindingsStatePath,
+		"research_state_path":     opts.ResearchStatePath,
+		"routing_research_status": routingResearchStatus,
+		"asn_audit_path":          opts.ASNAuditPath,
+		"review_path":             opts.ReviewPath,
+		"has_changes":             hasChanges,
+		"batch_id":                batchID,
+		"evidence_fingerprint":    batchFP,
+		"touched_files":           touchedFiles,
+		"selected_action_ids":     selectedIDs,
+		"selected_actions":        selected,
+		"actions":                 selected,
+		"blocked_actions":         blocked,
+		"blocked_count":           len(blocked),
+		"deferred":                deferred,
+		"conflicts":               conflicts,
+		"conflict_details":        conflictDetails,
+		"updated_contents":        updatedContents,
+		"automatic_admission":     false,
 	}
 	if opts.TelegramCIDRPath != "" {
 		plan["telegram_cidr_audit_status"] = telegramAuditStatus

@@ -653,6 +653,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs.SetOutput(stderr)
 		state := fs.String("state", "", "managed maintenance actions state JSON")
 		findingsState := fs.String("findings-state", "", "managed findings state JSON")
+		researchState := fs.String("research-state", "", "managed ASN research state JSON")
+		releaseDir := fs.String("release-dir", "", "published release directory for routing research")
 		asnAudit := fs.String("asn-audit", "", "ASN audit or due recheck report JSON")
 		fixture := fs.String("dry-run-fixture", "", "isolated planning fixture JSON; stdout only")
 		review := fs.String("review", "", "review schedule report JSON")
@@ -668,7 +670,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if *state != "" || *findingsState != "" || *asnAudit != "" || *review != "" || *telegramCIDR != "" || *baseSHA != "" || *asOf != "" || *dryRun || *out != "" {
+			if *state != "" || *findingsState != "" || *researchState != "" || *releaseDir != "" || *asnAudit != "" || *review != "" || *telegramCIDR != "" || *baseSHA != "" || *asOf != "" || *dryRun || *out != "" {
 				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
 				return exitIOError
 			}
@@ -687,6 +689,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		if err := maint.RunMaintenanceActionsFromReportsWithOptions(maint.MaintenanceActionsOptions{
 			StatePath:         *state,
 			FindingsStatePath: *findingsState,
+			ResearchStatePath: *researchState,
+			ReleaseDir:        *releaseDir,
 			ASNAuditPath:      *asnAudit,
 			ReviewPath:        *review,
 			TelegramCIDRPath:  *telegramCIDR,

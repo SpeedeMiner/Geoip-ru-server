@@ -505,6 +505,76 @@ func MergeResearchStates(remoteState, localState map[string]any, admittedRegistr
 			}
 			winner["evidence_sources"] = researchStrings(re["evidence_sources"], le["evidence_sources"])
 			winner["discovery_reasons"] = researchStrings(re["discovery_reasons"], le["discovery_reasons"])
+			observations := map[string]any{}
+			for _, entry := range []map[string]any{re, le} {
+				if records, ok := entry["dns_routing_observations"].(map[string]any); ok {
+					for key, value := range records {
+						previous, exists := observations[key].(map[string]any)
+						current, valid := value.(map[string]any)
+						if exists && valid && compareTimestampText(stateString(previous, "observed_at"), stateString(current, "observed_at")) <= 0 {
+							continue
+						}
+						observations[key] = cloneStateValue(value)
+					}
+				}
+			}
+			if len(observations) > 0 {
+				winner["dns_routing_observations"] = observations
+			}
+			for _, field := range []string{"dns_research_requested_at", "dns_research_completed_at", "dns_research_retry_at"} {
+				if stamp := maxTimestampText(stateString(re, field), stateString(le, field)); stamp != "" {
+					winner[field] = stamp
+				}
+			}
+			if stamp := stateString(winner, "dns_research_requested_at"); stamp != "" {
+				var bound string
+				conflict := false
+				for _, source := range []map[string]any{re, le} {
+					if stateString(source, "dns_research_requested_at") == stamp {
+						candidate := stateString(source, "dns_research_requested_dat_sha256")
+						if candidate != "" && bound != "" && candidate != bound {
+							conflict = true
+						}
+						if candidate != "" {
+							bound = candidate
+						}
+					}
+				}
+				if bound != "" && !conflict {
+					winner["dns_research_requested_dat_sha256"] = bound
+				} else {
+					delete(winner, "dns_research_requested_dat_sha256")
+				}
+			}
+			results := map[string]any{}
+			for _, entry := range []map[string]any{re, le} {
+				if history, ok := entry["dns_research_results"].(map[string]any); ok {
+					for stamp, result := range history {
+						previous, exists := results[stamp]
+						if exists {
+							previousJSON, previousErr := json.Marshal(previous)
+							resultJSON, resultErr := json.Marshal(result)
+							if previousErr == nil && resultErr == nil {
+								comparison := bytes.Compare(previousJSON, resultJSON)
+								if comparison == 0 {
+									continue
+								}
+								if comparison > 0 {
+									digest := sha256.Sum256(resultJSON)
+									results[stamp+"#"+hex.EncodeToString(digest[:])] = cloneStateValue(result)
+									continue
+								}
+								digest := sha256.Sum256(previousJSON)
+								results[stamp+"#"+hex.EncodeToString(digest[:])] = cloneStateValue(previous)
+							}
+						}
+						results[stamp] = cloneStateValue(result)
+					}
+				}
+			}
+			if len(results) > 0 {
+				winner["dns_research_results"] = results
+			}
 			if imports := researchStrings(re["external_candidate_imports"], le["external_candidate_imports"]); len(imports) > 0 {
 				winner["external_candidate_imports"] = imports
 			}
@@ -1166,7 +1236,8 @@ func MergeASNAuditPrev(remoteState, localState map[string]any) map[string]any {
 	return merged
 }
 
-// MergeDNSBGPAuditPrev keeps the strictly newer dns_bgp_audit_prev.json report.
+// MergeDNSBGPAuditPrev keeps the newer report while retaining independent
+// routing verifications written by concurrent quality-audit runs.
 func MergeDNSBGPAuditPrev(remoteState, localState map[string]any) map[string]any {
 	if len(remoteState) == 0 {
 		return cloneStateMap(localState)
@@ -1174,10 +1245,69 @@ func MergeDNSBGPAuditPrev(remoteState, localState map[string]any) map[string]any
 	if len(localState) == 0 {
 		return cloneStateMap(remoteState)
 	}
-	if compareTimestampText(stateString(localState, "generated_at"), stateString(remoteState, "generated_at")) >= 0 {
-		return cloneStateMap(localState)
+	newer, older := localState, remoteState
+	if compareTimestampText(stateString(localState, "generated_at"), stateString(remoteState, "generated_at")) < 0 {
+		newer, older = remoteState, localState
 	}
-	return cloneStateMap(remoteState)
+	merged := cloneStateMap(newer)
+	read := func(doc map[string]any) ([]map[string]any, bool) {
+		raw, exists := doc["routing_verification"]
+		if !exists {
+			return nil, true
+		}
+		data, err := json.Marshal(raw)
+		if err != nil {
+			return nil, false
+		}
+		var rows []map[string]any
+		if json.Unmarshal(data, &rows) != nil || rows == nil {
+			return nil, false
+		}
+		return rows, true
+	}
+	oldRows, oldOK := read(older)
+	newRows, newOK := read(newer)
+	if !oldOK || !newOK || (oldRows == nil && newRows == nil) {
+		return merged
+	}
+	items := map[string]map[string]any{}
+	runID := func(v any) uint64 {
+		run, _ := v.(string)
+		idx := strings.LastIndexByte(run, '/')
+		if idx < 0 {
+			return 0
+		}
+		n, _ := strconv.ParseUint(run[idx+1:], 10, 64)
+		return n
+	}
+	for _, group := range [][]map[string]any{oldRows, newRows} {
+		for _, row := range group {
+			key := strings.Join([]string{stateString(row, "domain"), stateString(row, "family"), stateString(row, "ip"), stateString(row, "outcome")}, "\x00")
+			prior := items[key]
+			if prior != nil {
+				oldRun, newRun := runID(prior["observed_run"]), runID(row["observed_run"])
+				oldAttempt, newAttempt := stateInt(prior["observed_attempt"]), stateInt(row["observed_attempt"])
+				if oldRun > newRun || (oldRun == newRun && oldAttempt > newAttempt) {
+					continue
+				}
+				if oldRun == newRun && oldAttempt == newAttempt && prior["status"] == "RESOLVED" && row["status"] != "RESOLVED" {
+					continue
+				}
+			}
+			items[key] = cloneStateMap(row)
+		}
+	}
+	keys := make([]string, 0, len(items))
+	for key := range items {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	rows := make([]any, 0, len(keys))
+	for _, key := range keys {
+		rows = append(rows, items[key])
+	}
+	merged["routing_verification"] = rows
+	return merged
 }
 
 // MergeStateFile dispatches deterministic merge for any canonical managed state file.

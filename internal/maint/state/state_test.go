@@ -13,6 +13,60 @@ import (
 	"time"
 )
 
+func TestMergeResearchStatesPreservesRoutingRequests(t *testing.T) {
+	remote := map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_research_requested_at": "2026-12-01T00:00:00Z", "dns_research_results": map[string]any{"2026-12-01T00:01:00Z": map[string]any{"status": "old"}}}}}
+	local := map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_research_requested_at": "2026-12-02T00:00:00Z", "dns_research_completed_at": "2026-12-01T00:00:00Z", "dns_research_results": map[string]any{"2026-12-02T00:01:00Z": map[string]any{"status": "new"}}}}}
+	entry := MergeResearchStates(remote, local, nil)["candidates"].(map[string]any)["64512"].(map[string]any)
+	if entry["dns_research_requested_at"] != "2026-12-02T00:00:00Z" || entry["dns_research_completed_at"] != "2026-12-01T00:00:00Z" || len(entry["dns_research_results"].(map[string]any)) != 2 {
+		t.Fatalf("request or history lost: %#v", entry)
+	}
+}
+
+func TestMergeResearchRoutingObservations(t *testing.T) {
+	makeState := func(id, family string) map[string]any {
+		return map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_routing_observations": map[string]any{id: map[string]any{"family": family, "observed_at": "2026-12-01T00:00:00Z"}}}}}
+	}
+	merged := MergeResearchStates(makeState("v4", "ipv4"), makeState("v6", "ipv6"), nil)
+	observations := merged["candidates"].(map[string]any)["64512"].(map[string]any)["dns_routing_observations"].(map[string]any)
+	if len(observations) != 2 {
+		t.Fatalf("concurrent routing evidence lost: %#v", observations)
+	}
+}
+
+func TestMergeResearchRoutingReleaseFollowsLatestRequest(t *testing.T) {
+	makeState := func(stamp, dat string) map[string]any {
+		return map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_research_requested_at": stamp, "dns_research_requested_dat_sha256": dat}}}
+	}
+	older := makeState("2026-12-01T00:00:00Z", "old")
+	newer := makeState("2026-12-02T00:00:00Z", "new")
+	for _, args := range [][2]map[string]any{{older, newer}, {newer, older}} {
+		entry := MergeResearchStates(args[0], args[1], nil)["candidates"].(map[string]any)["64512"].(map[string]any)
+		if entry["dns_research_requested_at"] != "2026-12-02T00:00:00Z" || entry["dns_research_requested_dat_sha256"] != "new" {
+			t.Fatalf("research request bound to wrong release: %#v", entry)
+		}
+	}
+	conflicting := makeState("2026-12-02T00:00:00Z", "different")
+	entry := MergeResearchStates(newer, conflicting, nil)["candidates"].(map[string]any)["64512"].(map[string]any)
+	if entry["dns_research_requested_dat_sha256"] != nil {
+		t.Fatalf("conflicting release binding was trusted: %#v", entry)
+	}
+}
+
+func TestMergeResearchRoutingHistoryTieIsDeterministic(t *testing.T) {
+	makeState := func(result string) map[string]any {
+		return map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_research_results": map[string]any{"2026-12-01T00:01:00Z": map[string]any{"status": result}}}}}
+	}
+	a, b := makeState("first"), makeState("second")
+	ab := MergeResearchStates(a, b, nil)["candidates"].(map[string]any)["64512"].(map[string]any)["dns_research_results"]
+	ba := MergeResearchStates(b, a, nil)["candidates"].(map[string]any)["64512"].(map[string]any)["dns_research_results"]
+	if !reflect.DeepEqual(ab, ba) {
+		t.Fatalf("history depends on merge order: %v / %v", ab, ba)
+	}
+	if len(ab.(map[string]any)) != 2 {
+		t.Fatalf("concurrent evidence lost: %v", ab)
+	}
+}
+
 func TestDecodeStateJSONStrict(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -251,5 +305,23 @@ func TestRetentionFailureAnchorMergeAndDiagnostics(t *testing.T) {
 	}
 	if _, ok := merged["first_failed_at"]; !ok {
 		t.Fatal("merge result malformed")
+	}
+}
+
+func TestDNSVerificationConcurrentMergeRetainsObservations(t *testing.T) {
+	row := func(ip, status, run string) map[string]any {
+		return map[string]any{"domain": "example.test", "family": "ipv4", "ip": ip, "outcome": "FN", "status": status, "observed_run": "https://example.test/runs/" + run, "observed_attempt": 1}
+	}
+	older := map[string]any{"generated_at": "2026-12-01T00:00:00Z", "routing_verification": []any{row("192.0.2.1", "RESOLVED", "1"), row("192.0.2.2", "WAITING_FIX", "1")}}
+	newer := map[string]any{"generated_at": "2026-12-02T00:00:00Z", "routing_verification": []any{row("192.0.2.1", "WAITING_FIX", "1"), row("192.0.2.3", "WAITING_NEWER_RELEASE", "2")}}
+	got := MergeDNSBGPAuditPrev(older, newer)["routing_verification"].([]any)
+	if len(got) != 3 || got[0].(map[string]any)["status"] != "RESOLVED" {
+		t.Fatalf("concurrent verification lost: %#v", got)
+	}
+	reopened := row("192.0.2.1", "WAITING_NEWER_RELEASE", "3")
+	newer["routing_verification"] = []any{reopened}
+	got = MergeDNSBGPAuditPrev(older, newer)["routing_verification"].([]any)
+	if got[0].(map[string]any)["status"] != "WAITING_NEWER_RELEASE" {
+		t.Fatalf("new incident was not reopened: %#v", got)
 	}
 }

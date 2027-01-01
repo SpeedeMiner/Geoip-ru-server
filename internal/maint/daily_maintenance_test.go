@@ -477,3 +477,25 @@ func TestDailyVerifiedServiceOverlayReviewPreservesRegistry(t *testing.T) {
 		})
 	}
 }
+
+func TestConfirmedFindingPlannerActionCarriesRoutingContext(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	row := map[string]any{"asn": "AS64512", "policy_class": "CORE_CORPORATE", "group": "Example", "note": "Dedicated"}
+	registry := map[string]map[string]map[string]any{"geoip_RU_company_asn_policy.tsv": {"AS64512": row}}
+	findings := map[string]any{"findings": map[string]any{"AS64512:POSSIBLE_MIXED_HOSTING": map[string]any{"asn": 64512, "status": "CONFIRMED", "rules_version": findingsRules, "recommended_action": "RECLASSIFY_SHARED_INFRA", "evidence_fingerprint": "1234567890abcdef", "last_researched": now.Format(time.RFC3339), "resolution": "Confirmed shared infrastructure"}}}
+	actions := findingsPlanningActions(findings, registry)
+	if len(actions) != 1 || actions[0]["action_type"] != "RECLASSIFY_POLICY_CLASS" {
+		t.Fatalf("missing existing correction: %#v", actions)
+	}
+	actions = append(actions, map[string]any{"source": "dns_bgp_research", "subject_asn": uint32(64512), "routing_observation": map[string]any{"prefix": "198.51.100.0/24", "family": "ipv4", "origin_asn": uint32(64512)}})
+	actions = append(actions, map[string]any{"source": "dns_bgp_research", "subject_asn": uint32(64513), "routing_observation": map[string]any{"prefix": "2001:db8::/32", "family": "ipv6", "origin_asn": uint32(64513)}})
+	linkRoutingReviewEvidence(actions)
+	contexts, ok := actions[0]["routing_observations"].([]map[string]any)
+	if !ok || len(contexts) != 1 || contexts[0]["prefix"] != "198.51.100.0/24" {
+		t.Fatalf("wrong routing context: %#v", actions[0])
+	}
+	plan := planMaintenanceReview(actions[:1], registry, nil, nil, now)
+	if len(plan["selected_actions"].([]map[string]any)) != 1 || plan["has_changes"] != false {
+		t.Fatalf("existing review semantics changed: %#v", plan)
+	}
+}

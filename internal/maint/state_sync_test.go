@@ -434,3 +434,22 @@ func TestRunStateDiff(t *testing.T) {
 		t.Fatalf("expected changed v42-findings-state.json, got %+v", res)
 	}
 }
+
+func TestDNSRoutingVerificationPersistsOnManagedBranch(t *testing.T) {
+	bare := initBareStateRepo(t)
+	stateDir := t.TempDir()
+	older := []byte(`{"schema":"v42-dns-bgp-audit-v1","generated_at":"2026-12-01T00:00:00Z","domains":[],"routing_verification":[{"domain":"one.example","family":"ipv4","ip":"192.0.2.1","outcome":"FN","status":"RESOLVED","observed_run":"https://example.test/runs/1","observed_attempt":1,"verified_run":"https://example.test/runs/2"}]}`)
+	commitRawFileToBare(t, bare, "v42-maintenance-state", "dns_bgp_audit_prev.json", older, "existing audit")
+	newer := []byte(`{"schema":"v42-dns-bgp-audit-v1","generated_at":"2026-12-02T00:00:00Z","domains":[],"routing_verification":[{"domain":"two.example","family":"ipv6","ip":"2001:db8::1","outcome":"FP","status":"WAITING_FIX","observed_run":"https://example.test/runs/2","observed_attempt":1,"verified_run":"https://example.test/runs/3"}]}`)
+	if err := os.WriteFile(filepath.Join(stateDir, "dns_bgp_audit_prev.json"), newer, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunStateSync(StateSyncOptions{Mode: "push", Repo: "SpeedeMiner/Geoip-ru-server", StateDir: stateDir, Workflow: "v42-quality-audit", RemoteURL: bare, NoRetryDelay: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := bareShowFile(t, bare, "v42-maintenance-state", "dns_bgp_audit_prev.json")
+	items, ok := got["routing_verification"].([]any)
+	if !ok || len(items) != 2 {
+		t.Fatalf("verification results lost during managed-state sync: %#v", got)
+	}
+}
