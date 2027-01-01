@@ -62,7 +62,7 @@
     },
     "geoip_RU_v41_manifest.json": {
       "bytes": 118692,
-      "sha256": "0b3bfb06f5ade776b4317d96d6bdb363f6dd68490c3341fc2cb20a77632c5f9f"
+      "sha256": "650e2b2ead7ad2d3d0ab29d91e13d2f352ae4622af295801724ebbe4bd0f8e2d"
     },
     "geoip_RU_v6.txt": {
       "bytes": 41086,
@@ -81,8 +81,8 @@
       "sha256": "1994ca06c39ac8f6971b4eb49d9e293c27c95307cd8e977ef3bdc7be8d27aedb"
     },
     "v41-riswhois-inputs.tar.gz": {
-      "bytes": 7022254,
-      "sha256": "e3f1297fa91c9bfeb1c60016f4f5ace4dc787839001f88dc635e5d8ff7912f55"
+      "bytes": 7022442,
+      "sha256": "49a6190129678530474dfbef1107cc0d02a49d9e5ded067eb8adb10bf4dca84e"
     },
     "v41-upstream-inputs.tar.gz": {
       "bytes": 403,
@@ -91,6 +91,6 @@
   },
   "run_attempt": 1,
   "schema": 3,
-  "source_commit": "ea0d05035b0217953d32bd36f7b245ed8c282d36",
-  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/53128291208"
+  "source_commit": "e6046a0719114595eb7c3447b0e4a337b7ad4537",
+  "workflow_run": "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/53131002740"
 }
