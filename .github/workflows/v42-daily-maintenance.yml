@@ -384,6 +384,7 @@ jobs:
             --release-dir "$RUNNER_TEMP/v42-release" \
             --asn-audit "$RUNNER_TEMP/v42-maint-out/due_recheck.json" \
             --review "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
+            --review-dates "$RUNNER_TEMP/v42-maint-out/review-after/report.json" \
             "${telegram_flags[@]}" \
             --base-sha "$GITHUB_SHA" \
             --output "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \

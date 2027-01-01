@@ -20,6 +20,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	maintasn "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/asn"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/cleanup"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/reachability"
 )
 
@@ -721,6 +722,9 @@ type MaintenanceActionsOptions struct {
 	ASNAuditPath      string
 	TelegramCIDRPath  string
 	ReviewPath        string
+	ReviewDatesPath   string
+	CleanupCandidates []cleanup.Candidate
+	CleanupCoverage   *cleanup.CoverageSnapshot
 	DataDir           string
 	CompanyTXTPath    string
 	BaseSHA           string
@@ -955,17 +959,50 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		registries[target] = rows
 	}
 
+	var loadedFindingsState map[string]any
 	if opts.FindingsStatePath != "" {
 		if _, statErr := os.Stat(opts.FindingsStatePath); statErr == nil {
 			fState, fErr := loadFindingsProgress(opts.FindingsStatePath)
 			if fErr != nil {
 				return fErr
 			}
+			loadedFindingsState = fState
 			rawActions = append(rawActions, findingsPlanningActions(fState, registries)...)
 		} else if !os.IsNotExist(statErr) {
 			return statErr
 		}
 	}
+
+	cleanupPlan, cleanupErr := EvaluateMaintenanceStaleness(
+		dataDir,
+		loadedFindingsState,
+		registries[companyPlanFile],
+		opts.ReviewDatesPath,
+		opts.CleanupCandidates,
+		opts.CleanupCoverage,
+		now,
+	)
+	if cleanupErr != nil {
+		return cleanupErr
+	}
+	if cleanupPlan.Approved && len(cleanupPlan.ProposedActions) > 0 {
+		for _, a := range cleanupPlan.ProposedActions {
+			if target := researchText(a["target_file"]); planningRowKeys[target] != "" {
+				if _, loaded := registries[target]; !loaded {
+					rows, rErr := planningRows(dataDir, target)
+					if rErr != nil && !os.IsNotExist(rErr) {
+						return rErr
+					}
+					if rErr == nil {
+						registries[target] = rows
+					}
+				}
+			}
+		}
+		rawActions = append(rawActions, cleanupPlan.ProposedActions...)
+	}
+	recordOwnerReviewQueue(mState, cleanupPlan.OwnerReviews)
+
 	// Existing confirmed findings retain their established planner actions. Add
 	// the separately validated address-level context without creating another
 	// registry edit or replacing any existing finding evidence.
@@ -1106,6 +1143,8 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		"conflicts":               conflicts,
 		"conflict_details":        conflictDetails,
 		"updated_contents":        updatedContents,
+		"staleness_cleanup":       cleanupPlan,
+		"owner_review_queue":      cleanupPlan.OwnerReviews,
 		"automatic_admission":     false,
 	}
 	if opts.TelegramCIDRPath != "" {

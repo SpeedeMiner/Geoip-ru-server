@@ -335,6 +335,40 @@ func applyPlanningActions(target, original string, actions []map[string]any) (st
 			found = true
 			if action["action_type"] == "REMOVE_STALE_RULE" {
 				rows = append(rows[:i], rows[i+1:]...)
+			} else if rawRepl, hasRepl := action["replacement_records"]; hasRepl && rawRepl != nil {
+				repls, rerr := planningDecode[[]map[string]any](rawRepl)
+				if rerr != nil || len(repls) == 0 {
+					return "", fmt.Errorf("invalid replacement_records for %s:%s", target, id)
+				}
+				expanded := make([]map[string]any, 0, len(repls))
+				for _, repl := range repls {
+					replCanon, cerr := planningCanonicalRecord(repl)
+					if cerr != nil {
+						return "", cerr
+					}
+					replAny := planningAnyRecord(replCanon)
+					nextRow := make(map[string]any, len(headers))
+					for _, h := range headers {
+						nextRow[h] = row[h]
+						if value, ok := planningLookup(replAny, h); ok {
+							s := researchText(value)
+							if s != "" {
+								if strings.EqualFold(h, "asn") {
+									if norm := planningNormalizeASNText(s); norm != "" {
+										s = norm
+									}
+								}
+								nextRow[h] = s
+							}
+						}
+					}
+					expanded = append(expanded, nextRow)
+				}
+				updated := make([]map[string]any, 0, len(rows)-1+len(expanded))
+				updated = append(updated, rows[:i]...)
+				updated = append(updated, expanded...)
+				updated = append(updated, rows[i+1:]...)
+				rows = updated
 			} else {
 				for _, h := range headers {
 					if value, ok := planningLookup(propAny, h); ok {
@@ -451,6 +485,11 @@ func validatePlanningRegistryContents(contents map[string]string, guards map[uin
 	}
 	if content, ok := contents[planningRoutingFile]; ok {
 		if _, err := planningParseRegistry(planningRoutingFile, content, now, false); err != nil {
+			return err
+		}
+	}
+	if content, ok := contents[planningOperatorFile]; ok {
+		if _, err := planningParseRegistry(planningOperatorFile, content, now, false); err != nil {
 			return err
 		}
 	}

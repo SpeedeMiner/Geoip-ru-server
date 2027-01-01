@@ -2,6 +2,7 @@ package planning
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
 func planningBlockers(research, maintenance, locks, preflight map[string]any) ([]string, error) {
@@ -61,8 +64,9 @@ const sharedPlanNote = "Shared hosting, CDN, cloud, access or transit infrastruc
 
 var planningRowKeys = map[string]string{
 	companyPlanFile: "asn", policyPlanFile: "asn", overlayPlanFile: "asn",
-	"v41-static-overrides.tsv": "cidr asn", "v41-temporary-release-retention.tsv": "prefix",
-	"v41-reviewed-corporate-byoip.tsv": "prefix company", "v41-reviewed-reachable-cdn.tsv": "address provider",
+	"v41-static-overrides.tsv": "cidr asn", "v41-reviewed-operator-prefixes.tsv": "prefix origin_asn",
+	"v41-temporary-release-retention.tsv": "prefix",
+	"v41-reviewed-corporate-byoip.tsv":    "prefix company", "v41-reviewed-reachable-cdn.tsv": "address provider",
 	"v41-reviewed-unreachable.tsv": "cidr kind", "v41-routing-fixtures.tsv": "service address",
 	"v41-regional-admission-exclusions.tsv": "prefix origin_asn", "v41-reviewed-ipv6-admission-exclusions.tsv": "prefix origin_asn",
 }
@@ -563,6 +567,78 @@ func validateMaintenanceReview(a map[string]any, rows map[string]map[string]any,
 	if kind != "REMOVE_STALE_RULE" && kind != "RECLASSIFY_POLICY_CLASS" && kind != "ADD_LOCAL_CLOUD" && kind != "REMOVE_LOCAL_CLOUD" && len(prop) == 0 {
 		return "missing_proposed_record"
 	}
+	if rawRepl, hasRepl := a["replacement_records"]; hasRepl && rawRepl != nil {
+		if reason := validateReplacementRecords(kind, target, origCanon, rawRepl, guards); reason != "" {
+			return reason
+		}
+	}
+	return ""
+}
+
+func validateReplacementRecords(kind, target string, origCanon map[string]string, raw any, guards map[uint32]bool) string {
+	if kind != "UPDATE_VERIFIED_PREFIXES" && kind != "ADJUST_STATIC_OVERRIDE" {
+		return "replacement_records_disallowed_for_" + kind
+	}
+	repls, err := planningDecode[[]map[string]any](raw)
+	if err != nil || len(repls) == 0 {
+		return "invalid_replacement_records"
+	}
+	col := "prefix"
+	if target == planningStaticFile || target == planningUnreachFile {
+		col = "cidr"
+	} else if spec, ok := planningRegistrySpecs[target]; ok && spec.coverage != "" {
+		col = spec.coverage
+	}
+	origPrefixVal, ok := planningLookup(planningAnyRecord(origCanon), col)
+	if !ok {
+		return "missing_original_prefix_for_split"
+	}
+	origPrefix, ok := planningCanonicalPrefix(fmt.Sprint(origPrefixVal))
+	if !ok {
+		return "invalid_original_prefix_for_split"
+	}
+	origSpace, err := ipset.FromPrefixes([]netip.Prefix{origPrefix})
+	if err != nil {
+		return "invalid_original_prefix_for_split"
+	}
+	var replSpace ipset.Space
+	parsed := make([]netip.Prefix, 0, len(repls))
+	for _, rec := range repls {
+		canon, cerr := planningCanonicalRecord(rec)
+		if cerr != nil {
+			return "non_scalar_replacement_record_value"
+		}
+		for _, field := range []string{"asn", "origin_asn"} {
+			if rawASN, has := planningLookup(planningAnyRecord(canon), field); has && fmt.Sprint(rawASN) != "" {
+				if asn, aok := planningASN(rawASN); aok && guards[asn] {
+					return fmt.Sprintf("global_guard_forbidden:AS%d", asn)
+				}
+			}
+		}
+		val, has := planningLookup(planningAnyRecord(canon), col)
+		if !has {
+			return "missing_replacement_prefix"
+		}
+		p, pok := planningCanonicalPrefix(fmt.Sprint(val))
+		if !pok || p.Addr().Is4() != origPrefix.Addr().Is4() {
+			return "invalid_replacement_prefix"
+		}
+		for _, prev := range parsed {
+			if prev.Overlaps(p) {
+				return "overlapping_replacement_prefixes"
+			}
+		}
+		parsed = append(parsed, p)
+		one, err := ipset.FromPrefixes([]netip.Prefix{p})
+		if err != nil {
+			return "invalid_replacement_prefix"
+		}
+		replSpace = replSpace.Union(one)
+	}
+	// CIDR splitting may only preserve a subset of the original prefix and must never expand coverage.
+	if !replSpace.Subtract(origSpace).IsEmpty() {
+		return "replacement_prefixes_exceed_original_scope"
+	}
 	return ""
 }
 
@@ -574,12 +650,16 @@ func maintenanceActionFingerprint(a map[string]any) string {
 		}
 		return r
 	}
-	return planningHash(map[string]any{
+	payload := map[string]any{
 		"action_type": researchText(a["action_type"]), "target_file": researchText(a["target_file"]),
 		"subject_asn": a["subject_asn"], "original_record": record("original_record"),
 		"proposed_record": record("proposed_record"), "reason": researchText(a["reason"]),
 		"rules_version": researchText(a["rules_version"]),
-	})
+	}
+	if repls, ok := a["replacement_records"]; ok && repls != nil {
+		payload["replacement_records"] = repls
+	}
+	return planningHash(payload)
 }
 
 func maintenanceActionID(a map[string]any) string {

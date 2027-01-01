@@ -1116,6 +1116,38 @@ func MergeMaintenanceActionsStates(remoteState, localState map[string]any) map[s
 		merged[section] = outSec
 	}
 
+	rQueue, rHasQ := remoteState["owner_review_queue"].(map[string]any)
+	lQueue, lHasQ := localState["owner_review_queue"].(map[string]any)
+	if rHasQ || lHasQ {
+		keySet := map[string]bool{}
+		for k := range rQueue {
+			keySet[k] = true
+		}
+		for k := range lQueue {
+			keySet[k] = true
+		}
+		outQueue := make(map[string]any, len(keySet))
+		for _, k := range sortedKeys(keySet) {
+			rv, rok := rQueue[k].(map[string]any)
+			lv, lok := lQueue[k].(map[string]any)
+			switch {
+			case !rok || rv == nil:
+				outQueue[k] = cloneStateMap(lv)
+			case !lok || lv == nil:
+				outQueue[k] = cloneStateMap(rv)
+			default:
+				rTS := stateFirstNonEmpty(rv, "collected_at", "updated_at")
+				lTS := stateFirstNonEmpty(lv, "collected_at", "updated_at")
+				if compareTimestampText(lTS, rTS) >= 0 {
+					outQueue[k] = cloneStateMap(lv)
+				} else {
+					outQueue[k] = cloneStateMap(rv)
+				}
+			}
+		}
+		merged["owner_review_queue"] = outQueue
+	}
+
 	assignMergedStateVersion(merged, remoteState, rVer, lVer)
 	return merged
 }

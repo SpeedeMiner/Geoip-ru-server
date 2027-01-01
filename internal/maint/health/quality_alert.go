@@ -86,6 +86,44 @@ func blockedAuthorizationFinding(path, kind string, optional bool) ([]QualityAle
 	return []QualityAlertFinding{{Category: "Automation Auth", Detail: strings.Join(items, "; ")}}, nil
 }
 
+func ownerReviewQueueFindings(path string, optional bool) ([]QualityAlertFinding, error) {
+	state, err := readJSONMap(path)
+	if err != nil {
+		if optional && os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	queue, ok := state["owner_review_queue"].(map[string]any)
+	if !ok || len(queue) == 0 {
+		return nil, nil
+	}
+	keys := make([]string, 0, len(queue))
+	for k := range queue {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]QualityAlertFinding, 0, len(keys))
+	for _, k := range keys {
+		item, ok := queue[k].(map[string]any)
+		if !ok {
+			continue
+		}
+		detail := fmt.Sprintf("%s %s (%s): %s",
+			healthString(item, "target_file"),
+			healthString(item, "entry_key"),
+			healthString(item, "class"),
+			healthString(item, "summary"),
+		)
+		category := "Owner Review Required"
+		if item["mandatory_hard_exclusion"] == true {
+			category = "Mandatory Hard Exclusion Review"
+		}
+		out = append(out, QualityAlertFinding{Category: category, Detail: strings.TrimSpace(detail)})
+	}
+	return out, nil
+}
+
 func qualityRKNReviewFindings(report map[string]any) []QualityAlertFinding {
 	rkn, ok := report["rkn_freshness"].(map[string]any)
 	if !ok || rkn["snapshot_checked"] != true {
@@ -939,6 +977,13 @@ func RunQualityAlert(opts QualityAlertOptions) (QualityAlertResult, error) {
 			return res, fmt.Errorf("read %s state for authorization alerts: %w", source.kind, err)
 		}
 		additionalFindings = append(additionalFindings, findings...)
+	}
+	if opts.MaintenanceActionsStatePath != "" {
+		ownerReviews, err := ownerReviewQueueFindings(opts.MaintenanceActionsStatePath, true)
+		if err != nil {
+			return res, fmt.Errorf("read maintenance state for owner review queue: %w", err)
+		}
+		additionalFindings = append(additionalFindings, ownerReviews...)
 	}
 	if opts.PositiveDiscoveryPath != "" {
 		shadow, err := readJSONMap(opts.PositiveDiscoveryPath)
