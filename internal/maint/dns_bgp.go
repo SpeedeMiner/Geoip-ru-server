@@ -2,7 +2,9 @@ package maint
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/csv"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -689,7 +691,13 @@ func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now ti
 			if source, ok := finding["decision_source"].(string); ok && source != "" {
 				reason += " source=" + source
 			}
-			rows = append(rows, map[string]any{"asn": asn, "organization": "", "presumed_group": "dns-bgp-audit", "discovery_sources": []string{"dns-bgp-audit:" + strings.ToLower(outcome)}, "discovery_reasons": []string{reason}, "outcome": outcome})
+			observation := map[string]any{"domain": finding["domain"], "family": family, "ip": ip.String(), "prefix": prefix.String(), "outcome": outcome, "origin_asn": asn}
+			for _, field := range []string{"decision_reason", "decision_source", "attribution_confidence"} {
+				if value, ok := finding[field].(string); ok && value != "" {
+					observation[field] = value
+				}
+			}
+			rows = append(rows, map[string]any{"asn": asn, "organization": "", "presumed_group": "dns-bgp-audit", "discovery_sources": []string{"dns-bgp-audit:" + strings.ToLower(outcome)}, "discovery_reasons": []string{reason}, "outcome": outcome, "routing_observation": observation})
 		}
 	}
 	if len(rows) == 0 {
@@ -710,6 +718,29 @@ func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now ti
 		before[asn] = string(raw)
 	}
 	enqueueResearchCandidates(state, rows, now)
+	for _, row := range rows {
+		asn := row["asn"].(uint32)
+		entry := candidates[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+		observations, ok := entry["dns_routing_observations"].(map[string]any)
+		if entry["dns_routing_observations"] != nil && !ok {
+			return fmt.Errorf("invalid routing observations for AS%d", asn)
+		}
+		if observations == nil {
+			observations = map[string]any{}
+			entry["dns_routing_observations"] = observations
+		}
+		observation := row["routing_observation"].(map[string]any)
+		raw, err := json.Marshal(observation)
+		if err != nil {
+			return err
+		}
+		digest := sha256.Sum256(raw)
+		key := hex.EncodeToString(digest[:])
+		if observations[key] == nil {
+			observation["observed_at"] = now.UTC().Format(time.RFC3339Nano)
+			observations[key] = observation
+		}
+	}
 	changed := map[uint32]bool{}
 	for asn, previous := range before {
 		raw, err := json.Marshal(candidates[strconv.FormatUint(uint64(asn), 10)])

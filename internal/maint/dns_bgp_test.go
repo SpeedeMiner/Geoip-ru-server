@@ -49,6 +49,16 @@ func TestDNSBGPAuditEnqueuesProblemOrigins(t *testing.T) {
 		if !strings.Contains(string(b), reason) || entry["automatic_admission"] != false {
 			t.Fatalf("incorrect evidence: %s", raw)
 		}
+		observations, ok := entry["dns_routing_observations"].(map[string]any)
+		if !ok || len(observations) != 1 {
+			t.Fatalf("missing structured evidence: %s", raw)
+		}
+		for _, item := range observations {
+			observation := item.(map[string]any)
+			if fmt.Sprint(observation["origin_asn"]) != key || (key == "64512" && observation["family"] != "ipv4") || (key == "64513" && observation["family"] != "ipv6") {
+				t.Fatalf("mismatched structured evidence: %#v", observation)
+			}
+		}
 	}
 	if err := enqueueDNSBGPTargets(report, opts, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)

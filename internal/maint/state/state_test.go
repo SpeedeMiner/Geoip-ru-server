@@ -22,6 +22,17 @@ func TestMergeResearchStatesPreservesRoutingRequests(t *testing.T) {
 	}
 }
 
+func TestMergeResearchRoutingObservations(t *testing.T) {
+	makeState := func(id, family string) map[string]any {
+		return map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_routing_observations": map[string]any{id: map[string]any{"family": family, "observed_at": "2026-12-01T00:00:00Z"}}}}}
+	}
+	merged := MergeResearchStates(makeState("v4", "ipv4"), makeState("v6", "ipv6"), nil)
+	observations := merged["candidates"].(map[string]any)["64512"].(map[string]any)["dns_routing_observations"].(map[string]any)
+	if len(observations) != 2 {
+		t.Fatalf("concurrent routing evidence lost: %#v", observations)
+	}
+}
+
 func TestMergeResearchRoutingHistoryTieIsDeterministic(t *testing.T) {
 	makeState := func(result string) map[string]any {
 		return map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_research_results": map[string]any{"2026-12-01T00:01:00Z": map[string]any{"status": result}}}}}
