@@ -451,7 +451,20 @@ func transientGitHubError(s string) bool {
 	if regexp.MustCompile(`http 4[0-9][0-9]`).MatchString(s) {
 		return false
 	}
-	for _, message := range []string{"timeout", "timed out", "deadline exceeded", "connection reset", "connection refused", "unexpected eof"} {
+	for _, message := range []string{
+		"timeout",
+		"timed out",
+		"deadline exceeded",
+		"connection reset",
+		"connection refused",
+		"unexpected eof",
+		"unexpected end of json input",
+		"broken pipe",
+		"tls handshake timeout",
+		"client connection lost",
+		"server closed idle connection",
+		"stream error:",
+	} {
 		if strings.Contains(s, message) {
 			return true
 		}
@@ -460,14 +473,19 @@ func transientGitHubError(s string) bool {
 }
 
 func ghDeleteWithSleep(path string, tolerate404 bool, sleep func(time.Duration)) error {
+	return ghDeleteWithRunner(path, tolerate404, sleep, func(ctx context.Context, p string) ([]byte, error) {
+		return exec.CommandContext(ctx, "gh", "api", "--method", "DELETE", p).CombinedOutput()
+	})
+}
+
+func ghDeleteWithRunner(path string, tolerate404 bool, sleep func(time.Duration), run func(context.Context, string) ([]byte, error)) error {
 	var last error
 	for _, delay := range retryDelays {
-		if delay > 0 {
+		if delay > 0 && sleep != nil {
 			sleep(delay)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		cmd := exec.CommandContext(ctx, "gh", "api", "--method", "DELETE", path)
-		out, err := cmd.CombinedOutput()
+		out, err := run(ctx, path)
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
