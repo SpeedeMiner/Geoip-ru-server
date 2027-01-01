@@ -154,6 +154,18 @@ func TestDNSBGPAuditControlSample(t *testing.T) {
 	}
 }
 
+func TestAuditMetricsIncludeUnknownPolicy(t *testing.T) {
+	rows := []auditDomainRow{
+		{IPv4: auditFamily{IPs: []string{"192.0.2.1"}, Outcome: "TP"}},
+		{IPv4: auditFamily{IPs: []string{"198.51.100.1"}, Outcome: "UNKNOWN_POLICY"}},
+		{IPv4: auditFamily{Outcome: "UNKNOWN"}},
+	}
+	metrics := auditMetrics(rows, false)
+	if metrics["UNKNOWN"] != 2 || metrics["resolved_domains"] != 2 || metrics["total_domains"] != 3 {
+		t.Fatalf("unknown observations omitted from sample: %v", metrics)
+	}
+}
+
 func TestDNSBGPFindingBindsOnlyProblemIPToOrigin(t *testing.T) {
 	space, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32")})
 	if err != nil {

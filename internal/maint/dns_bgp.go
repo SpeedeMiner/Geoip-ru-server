@@ -452,7 +452,9 @@ func auditMetrics(rows []auditDomainRow, ipv6 bool) map[string]any {
 		if len(f.IPs) > 0 {
 			resolved++
 		}
-		if _, ok := counts[f.Outcome]; ok {
+		if f.Outcome == "UNKNOWN_POLICY" {
+			counts["UNKNOWN"]++
+		} else if _, ok := counts[f.Outcome]; ok {
 			counts[f.Outcome]++
 		}
 	}
