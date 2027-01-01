@@ -761,21 +761,21 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 		case "reconcile", "reconcile-maintenance":
 			if err := maintpr.RunAdmissionPRReconcileWithOptions(maintpr.ManagedPRReconcileOptions{
-				Mode:             op,
+				Mode:              op,
 				Repo:              *repo,
 				StatePath:         *state,
 				FindingsStatePath: *findingsState,
 				PRsJSONPath:       *prsJSON,
-				MainSHA:          *mainSHA,
-				DataDir:          *dataDir,
-				ManifestPath:     *manifestJSON,
-				ReleaseConfirmed: *releaseConfirmed,
-				SnapshotTag:      *snapshotTag,
-				HasValidToken:    *hasValidToken,
-				TokenError:       *tokenError,
-				DryRun:           *dryRun,
-				OutPath:          *out,
-				RepoDir:          *repoDir,
+				MainSHA:           *mainSHA,
+				DataDir:           *dataDir,
+				ManifestPath:      *manifestJSON,
+				ReleaseConfirmed:  *releaseConfirmed,
+				SnapshotTag:       *snapshotTag,
+				HasValidToken:     *hasValidToken,
+				TokenError:        *tokenError,
+				DryRun:            *dryRun,
+				OutPath:           *out,
+				RepoDir:           *repoDir,
 			}); err != nil {
 				fmt.Fprintf(stderr, "ERROR: %v\n", err)
 				return exitIOError

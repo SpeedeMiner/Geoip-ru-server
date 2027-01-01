@@ -185,23 +185,23 @@ func ClosedPRCooldownActive(state map[string]any, kind, evidenceFingerprint stri
 
 // SyncManagedPROptions configures an isolated create/update/noop PR lifecycle sync.
 type SyncManagedPROptions struct {
-	Kind                string // "admission" or "maintenance"
-	Repo                string
-	Branch              string
-	BatchID             string
+	Kind                   string // "admission" or "maintenance"
+	Repo                   string
+	Branch                 string
+	BatchID                string
 	HeadSHA                string
 	BaseSHA                string
 	ExpectedPrevHeadSHA    string
 	expectedAltPrevHeadSHA string
 	Title                  string
-	Body                string
-	EvidenceFingerprint string
-	AutoMergeEnabled    bool
-	AllowStaleRefresh   bool
-	MaxRetries          int
-	MaxEvidenceAgeDays  int
-	AllowedAuthors      map[string]bool
-	Now                 time.Time
+	Body                   string
+	EvidenceFingerprint    string
+	AutoMergeEnabled       bool
+	AllowStaleRefresh      bool
+	MaxRetries             int
+	MaxEvidenceAgeDays     int
+	AllowedAuthors         map[string]bool
+	Now                    time.Time
 }
 
 // SyncManagedPRResult summarizes the outcome of SyncManagedPR.
@@ -2024,17 +2024,17 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 	// ExpectedPrevHeadSHA is set to headSHA because we already verified prevHead
 	// before pushing and the remote managed branch now points at headSHA.
 	syncRes := SyncManagedPR(state, transport, SyncManagedPROptions{
-		Kind:                kind,
-		Repo:                opts.Repo,
-		Branch:              branch,
-		BatchID:             batchID,
+		Kind:                   kind,
+		Repo:                   opts.Repo,
+		Branch:                 branch,
+		BatchID:                batchID,
 		HeadSHA:                headSHA,
 		BaseSHA:                freshBaseSHA,
 		ExpectedPrevHeadSHA:    headSHA,
 		expectedAltPrevHeadSHA: prevHead,
 		Title:                  prTitle,
-		Body:                prBody,
-		EvidenceFingerprint: fp,
+		Body:                   prBody,
+		EvidenceFingerprint:    fp,
 		AutoMergeEnabled: (kind == "admission" && admissionAutoMergeEligible(plan)) ||
 			(kind == "maintenance" && maintenanceAutoMergeEligibleAt(plan, now) && maintenanceChangesSafe),
 		AllowStaleRefresh:  allowStaleRefresh,
@@ -2053,19 +2053,19 @@ type ManagedPRReconcileOptions struct {
 	StatePath         string
 	FindingsStatePath string
 	PRsJSONPath       string
-	MainSHA          string
-	DataDir          string
-	ManifestPath     string
-	ReleaseConfirmed bool
-	SnapshotTag      string
-	HasValidToken    bool
-	TokenError       string
-	DryRun           bool
-	OutPath          string
-	Token            string
-	APIBaseURL       string
-	RepoDir          string
-	Now              func() time.Time
+	MainSHA           string
+	DataDir           string
+	ManifestPath      string
+	ReleaseConfirmed  bool
+	SnapshotTag       string
+	HasValidToken     bool
+	TokenError        string
+	DryRun            bool
+	OutPath           string
+	Token             string
+	APIBaseURL        string
+	RepoDir           string
+	Now               func() time.Time
 }
 
 // RunAdmissionPRReconcileWithOptions reconciles managed admission or maintenance
