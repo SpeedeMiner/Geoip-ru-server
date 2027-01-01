@@ -482,6 +482,13 @@ func validateAdmissionCandidate(
 	if known[asn] {
 		return nil, nil, 0, 0, "already_in_registry"
 	}
+	// A false-DIRECT observation alone is not a reason to admit an ASN.
+	// Other discovery sources and FN observations still require all normal
+	// admission evidence, masks and budget checks below.
+	sources := researchStrings(entry["evidence_sources"])
+	if len(sources) == 1 && sources[0] == "dns-bgp-audit:fp" {
+		return nil, nil, 0, 0, "dns_fp_requires_separate_admission_evidence"
+	}
 	// Foreign IXP discoveries can only enter the separately reviewed service
 	// overlay. Never let a stale or differently classified record reach DIRECT.
 	if len(ixpDiscoverySources(entry)) > 0 && !ixpRegionalCountry(researchText(entry["registration_country"])) {

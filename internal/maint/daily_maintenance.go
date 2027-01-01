@@ -669,6 +669,7 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 type MaintenanceActionsOptions struct {
 	StatePath         string
 	FindingsStatePath string
+	ResearchStatePath string
 	ASNAuditPath      string
 	TelegramCIDRPath  string
 	ReviewPath        string
@@ -756,12 +757,27 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		return err
 	}
 
-	_, guards, err := readASNMonitorTargets(dataDir)
+	targets, guards, err := readASNMonitorTargets(dataDir)
 	if err != nil {
 		return err
 	}
 
 	rawActions := []map[string]any{}
+	if opts.ResearchStatePath != "" {
+		if _, statErr := os.Stat(opts.ResearchStatePath); statErr == nil {
+			research, loadErr := loadResearchProgress(opts.ResearchStatePath)
+			if loadErr != nil {
+				return loadErr
+			}
+			known := map[uint32]bool{}
+			for _, target := range targets {
+				known[target.asn] = true
+			}
+			rawActions = append(rawActions, routingResearchActions(research, known, guards, now)...)
+		} else if !os.IsNotExist(statErr) {
+			return statErr
+		}
+	}
 	if opts.ReviewPath != "" {
 		if rep, err := readJSONMap(opts.ReviewPath); err == nil {
 			if rawList, ok := rep["proposed_maintenance_actions"]; ok && rawList != nil {
@@ -863,6 +879,34 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 			rawActions = append(rawActions, findingsPlanningActions(fState, registries)...)
 		} else if !os.IsNotExist(statErr) {
 			return statErr
+		}
+	}
+	// Existing confirmed findings retain their established planner actions. Add
+	// the separately validated address-level context without creating another
+	// registry edit or replacing any existing finding evidence.
+	for _, action := range rawActions {
+		if action["source"] != "findings" || (action["action_type"] != "RECLASSIFY_POLICY_CLASS" && action["action_type"] != "REMOVE_STALE_RULE") {
+			continue
+		}
+		subject, ok := planningASN(action["subject_asn"])
+		if !ok {
+			continue
+		}
+		contexts := []map[string]any{}
+		for _, candidate := range rawActions {
+			if candidate["source"] != "dns_bgp_research" {
+				continue
+			}
+			origin, ok := planningASN(candidate["subject_asn"])
+			if !ok || origin != subject {
+				continue
+			}
+			if observation, ok := candidate["routing_observation"].(map[string]any); ok {
+				contexts = append(contexts, observation)
+			}
+		}
+		if len(contexts) > 0 {
+			action["routing_observations"] = contexts
 		}
 	}
 
@@ -984,6 +1028,7 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		"base_sha":             opts.BaseSHA,
 		"state_path":           opts.StatePath,
 		"findings_state_path":  opts.FindingsStatePath,
+		"research_state_path":  opts.ResearchStatePath,
 		"asn_audit_path":       opts.ASNAuditPath,
 		"review_path":          opts.ReviewPath,
 		"has_changes":          hasChanges,

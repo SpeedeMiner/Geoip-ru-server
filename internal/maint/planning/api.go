@@ -23,6 +23,9 @@ func PlanningRows(dataDir, target string) (map[string]map[string]any, error) {
 func FindingsPlanningActions(state map[string]any, registries map[string]map[string]map[string]any) []map[string]any {
 	return findingsPlanningActions(state, registries)
 }
+func RoutingResearchActions(state map[string]any, known, guards map[uint32]bool, now time.Time) []map[string]any {
+	return routingResearchActions(state, known, guards, now)
+}
 func PlanMaintenanceReview(actions []map[string]any, registries map[string]map[string]map[string]any, guards map[uint32]bool, blockers []string, now time.Time) map[string]any {
 	return planMaintenanceReview(actions, registries, guards, blockers, now)
 }

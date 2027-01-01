@@ -46,6 +46,10 @@ func ResearchText(value any) string { return researchText(value) }
 
 func ResearchTime(value any) time.Time { return researchTime(value) }
 
+func ConfirmRoutingObservations(asn uint32, entry, result map[string]any, masks ResearchCoverageMasks, requested time.Time) []map[string]any {
+	return confirmRoutingObservations(asn, entry, result, masks, requested)
+}
+
 func ResearchStrings(values ...any) []string { return researchStrings(values...) }
 
 func LoadResearchProgress(path string, importedOnly ...bool) (map[string]any, error) {
