@@ -395,3 +395,171 @@ func TestPrepareDiscoveryInputsOfficialPublications(t *testing.T) {
 		t.Fatalf("manifest.json must not be created when no publications succeeded")
 	}
 }
+
+func TestPrepareDiscoveryInputsRejectsHTTPRedirectDowngrade(t *testing.T) {
+	plainSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ok.json":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"transfers": [
+					{
+						"transfer_date": "2026-12-01T19:00:00Z",
+						"asns": {"transfer_set": [{"start": 64570, "end": 64570}]},
+						"recipient_organization": {"name": "RU Test Org", "country_code": "RU"}
+					}
+				]
+			}`))
+		case "/cidr.txt":
+			_, _ = w.Write([]byte("198.51.100.0/24\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer plainSrv.Close()
+
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/transfers.json":
+			http.Redirect(w, r, plainSrv.URL+"/ok.json", http.StatusFound)
+		case "/cidr.txt":
+			http.Redirect(w, r, plainSrv.URL+"/cidr.txt", http.StatusFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer tlsSrv.Close()
+
+	tmp := t.TempDir()
+	catalog := filepath.Join(tmp, "pubs.tsv")
+	content := strings.Join([]string{
+		"provider\tcategory\tcountry\tformat\tasn\turl",
+		"Downgraded Feed\tRU_CLOUD\tRU\tcidr\tAS64580\t" + tlsSrv.URL + "/cidr.txt",
+	}, "\n") + "\n"
+	if err := os.WriteFile(catalog, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	outDir := filepath.Join(tmp, "out")
+	var stderr bytes.Buffer
+	now := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	res, err := PrepareDiscoveryInputs(PrepareDiscoveryInputsOptions{
+		OutDir:              outDir,
+		RIRTransfersURL:     tlsSrv.URL + "/transfers.json",
+		PublicationsCatalog: catalog,
+		TransferWindowDays:  90,
+		HTTPClient:          tlsSrv.Client(),
+		Stderr:              &stderr,
+		Now:                 func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("PrepareDiscoveryInputs: %v", err)
+	}
+	if res.RIRTransferCount != 0 {
+		t.Fatalf("expected 0 transfers on https->http redirect, got %d", res.RIRTransferCount)
+	}
+	if res.OfficialPublicationCount != 0 {
+		t.Fatalf("expected 0 publications on https->http redirect, got %d", res.OfficialPublicationCount)
+	}
+	if len(res.Warnings) < 2 {
+		t.Fatalf("expected at least 2 warnings, got %+v", res.Warnings)
+	}
+	if !strings.Contains(strings.ToLower(stderr.String()), "https") {
+		t.Fatalf("expected stderr warning to mention https, got %q", stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "rir_transfers.json")); !os.IsNotExist(err) {
+		t.Fatalf("rir_transfers.json must not be created on https->http redirect")
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "official-publications", "manifest.json")); !os.IsNotExist(err) {
+		t.Fatalf("official-publications/manifest.json must not be created on https->http redirect")
+	}
+}
+
+func TestPrepareDiscoveryInputsBGPBaselineGeneratedAtStability(t *testing.T) {
+	tmp := t.TempDir()
+	dataDir := filepath.Join(tmp, "data")
+	releaseDir1 := filepath.Join(tmp, "release1")
+	releaseDir2 := filepath.Join(tmp, "release2")
+	outDir1 := filepath.Join(tmp, "out1")
+	outDir2 := filepath.Join(tmp, "out2")
+	for _, d := range []string{dataDir, releaseDir1, releaseDir2} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeMinimalDiscoveryDataDir(t, dataDir)
+
+	prevGeneratedAt := "2026-12-01T00:00:00Z"
+	baselineIn := filepath.Join(tmp, "bgp_baseline_prev.json")
+	baselineDoc := bgpBaselineStateDoc{
+		Schema:      bgpBaselineStateSchema,
+		GeneratedAt: prevGeneratedAt,
+		Entries: []BGPPrefixOrigin{
+			{Prefix: "198.51.100.0/24", OriginASN: 64512, Source: "ripe-ris"},
+			{Prefix: "2001:db8:1::/48", OriginASN: 64512, Source: "ripe-ris"},
+		},
+	}
+	rawBase, err := json.Marshal(baselineDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(baselineIn, rawBase, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	writeTestRISArchive(t, releaseDir1, "64512\t198.51.100.0/24\t10\n", "64512\t2001:db8:1::/48\t10\n")
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+
+	var stderr1 bytes.Buffer
+	if _, err := PrepareDiscoveryInputs(PrepareDiscoveryInputsOptions{
+		DataDir:       dataDir,
+		ReleaseDir:    releaseDir1,
+		BGPBaselineIn: baselineIn,
+		OutDir:        outDir1,
+		Stderr:        &stderr1,
+		Now:           func() time.Time { return now },
+	}); err != nil {
+		t.Fatalf("PrepareDiscoveryInputs unchanged: %v", err)
+	}
+	rawNext1, err := os.ReadFile(filepath.Join(outDir1, "bgp_next_baseline.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var next1 bgpBaselineStateDoc
+	if err := json.Unmarshal(rawNext1, &next1); err != nil {
+		t.Fatal(err)
+	}
+	if next1.GeneratedAt != prevGeneratedAt {
+		t.Fatalf("expected unchanged baseline to preserve generated_at %q, got %q", prevGeneratedAt, next1.GeneratedAt)
+	}
+
+	v4Changed := strings.Join([]string{
+		"64512\t198.51.100.0/24\t10",
+		"64512\t203.0.113.0/24\t10",
+	}, "\n") + "\n"
+	writeTestRISArchive(t, releaseDir2, v4Changed, "64512\t2001:db8:1::/48\t10\n")
+
+	var stderr2 bytes.Buffer
+	if _, err := PrepareDiscoveryInputs(PrepareDiscoveryInputsOptions{
+		DataDir:       dataDir,
+		ReleaseDir:    releaseDir2,
+		BGPBaselineIn: baselineIn,
+		OutDir:        outDir2,
+		Stderr:        &stderr2,
+		Now:           func() time.Time { return now },
+	}); err != nil {
+		t.Fatalf("PrepareDiscoveryInputs changed: %v", err)
+	}
+	rawNext2, err := os.ReadFile(filepath.Join(outDir2, "bgp_next_baseline.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var next2 bgpBaselineStateDoc
+	if err := json.Unmarshal(rawNext2, &next2); err != nil {
+		t.Fatal(err)
+	}
+	wantNow := now.UTC().Format(time.RFC3339)
+	if next2.GeneratedAt != wantNow {
+		t.Fatalf("expected changed baseline to update generated_at to %q, got %q", wantNow, next2.GeneratedAt)
+	}
+}

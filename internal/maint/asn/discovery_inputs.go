@@ -135,10 +135,7 @@ func PrepareDiscoveryInputs(opts PrepareDiscoveryInputsOptions) (PrepareDiscover
 	if maxPubBytes <= 0 {
 		maxPubBytes = defaultMaxPublicationBytes
 	}
-	client := opts.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: httpTimeout}
-	}
+	client := wrapDiscoveryHTTPClient(opts.HTTPClient, httpTimeout)
 
 	var res PrepareDiscoveryInputsResult
 	warn := func(format string, args ...any) {
@@ -180,6 +177,41 @@ func PrepareDiscoveryInputs(opts PrepareDiscoveryInputsOptions) (PrepareDiscover
 	return res, nil
 }
 
+func wrapDiscoveryHTTPClient(base *http.Client, timeout time.Duration) *http.Client {
+	var c http.Client
+	if base == nil {
+		c = http.Client{Timeout: timeout}
+	} else {
+		c = *base
+	}
+	origCheck := c.CheckRedirect
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return fmt.Errorf("stopped after 10 redirects")
+		}
+		if err := validateHTTPSURL(req.URL.String()); err != nil {
+			return fmt.Errorf("redirect rejected: %w", err)
+		}
+		if origCheck != nil {
+			return origCheck(req, via)
+		}
+		return nil
+	}
+	return &c
+}
+
+func bgpPrefixOriginsEqual(a, b []BGPPrefixOrigin) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func sortBGPPrefixOrigins(entries []BGPPrefixOrigin) {
 	sort.Slice(entries, func(i, j int) bool {
 		if entries[i].Prefix != entries[j].Prefix {
@@ -192,28 +224,30 @@ func sortBGPPrefixOrigins(entries []BGPPrefixOrigin) {
 	})
 }
 
-func loadBGPBaselineEntries(path string) ([]BGPPrefixOrigin, error) {
+func loadBGPBaselineEntries(path string) ([]BGPPrefixOrigin, string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
-		return nil, fmt.Errorf("empty baseline file")
+		return nil, "", fmt.Errorf("empty baseline file")
 	}
 	var rawEntries []BGPPrefixOrigin
+	var generatedAt string
 	if trimmed[0] == '{' {
 		var doc bgpBaselineStateDoc
 		if err := json.Unmarshal(trimmed, &doc); err != nil {
-			return nil, fmt.Errorf("parse baseline object: %w", err)
+			return nil, "", fmt.Errorf("parse baseline object: %w", err)
 		}
+		generatedAt = strings.TrimSpace(doc.GeneratedAt)
 		rawEntries = doc.Entries
 	} else if trimmed[0] == '[' {
 		if err := json.Unmarshal(trimmed, &rawEntries); err != nil {
-			return nil, fmt.Errorf("parse baseline array: %w", err)
+			return nil, "", fmt.Errorf("parse baseline array: %w", err)
 		}
 	} else {
-		return nil, fmt.Errorf("baseline JSON must be an object or array")
+		return nil, "", fmt.Errorf("baseline JSON must be an object or array")
 	}
 
 	seen := map[BGPPrefixOrigin]bool{}
@@ -242,7 +276,7 @@ func loadBGPBaselineEntries(path string) ([]BGPPrefixOrigin, error) {
 		out = append(out, norm)
 	}
 	sortBGPPrefixOrigins(out)
-	return out, nil
+	return out, generatedAt, nil
 }
 
 func prepareBGPInputs(dataDir, releaseDir, baselineIn, outDir string, now time.Time, warn func(string, ...any)) (map[string]uint32, int, int, int, error) {
@@ -260,12 +294,18 @@ func prepareBGPInputs(dataDir, releaseDir, baselineIn, outDir string, now time.T
 
 	baselinePrefixes := map[string]bool{}
 	baselineCount := 0
+	var prevBaselineEntries []BGPPrefixOrigin
+	var prevGeneratedAt string
+	hasPrevBaseline := false
 	if baselineIn = strings.TrimSpace(baselineIn); baselineIn != "" {
 		if _, statErr := os.Stat(baselineIn); statErr == nil {
-			entries, bErr := loadBGPBaselineEntries(baselineIn)
+			entries, genAt, bErr := loadBGPBaselineEntries(baselineIn)
 			if bErr != nil {
 				warn("ignoring invalid BGP baseline %s: %v", baselineIn, bErr)
 			} else {
+				prevBaselineEntries = entries
+				prevGeneratedAt = genAt
+				hasPrevBaseline = true
 				for _, e := range entries {
 					baselinePrefixes[e.Prefix] = true
 				}
@@ -311,7 +351,7 @@ func prepareBGPInputs(dataDir, releaseDir, baselineIn, outDir string, now time.T
 		path := filepath.Join(risDir, fmt.Sprintf("riswhoisdump.IPv%d.gz", family))
 		stats, err := bgpindex.ReadRISStream(path, family, bgpindex.RISMinPeers, func(p netip.Prefix, asn uint32, peers string) {
 			n, err := strconv.ParseUint(peers, 10, 64)
-			if asn == 0 || (err == nil && n < bgpindex.RISMinPeers) || (err != nil && peers[0] == '-') {
+			if asn == 0 || (err == nil && n < bgpindex.RISMinPeers) || (err != nil && len(peers) > 0 && peers[0] == '-') {
 				return
 			}
 			key := p.String()
@@ -356,9 +396,13 @@ func prepareBGPInputs(dataDir, releaseDir, baselineIn, outDir string, now time.T
 	if err := fileutil.WriteJSONAtomic(filepath.Join(outDir, "bgp_current.json"), currentEntries, 0o644); err != nil {
 		return nil, 0, baselineCount, 0, fmt.Errorf("write bgp_current.json: %w", err)
 	}
+	generatedAt := now.UTC().Format(time.RFC3339)
+	if hasPrevBaseline && prevGeneratedAt != "" && bgpPrefixOriginsEqual(prevBaselineEntries, nextEntries) {
+		generatedAt = prevGeneratedAt
+	}
 	nextDoc := bgpBaselineStateDoc{
 		Schema:      bgpBaselineStateSchema,
-		GeneratedAt: now.UTC().Format(time.RFC3339),
+		GeneratedAt: generatedAt,
 		Entries:     nextEntries,
 	}
 	if err := fileutil.WriteJSONAtomic(filepath.Join(outDir, "bgp_next_baseline.json"), nextDoc, 0o644); err != nil {

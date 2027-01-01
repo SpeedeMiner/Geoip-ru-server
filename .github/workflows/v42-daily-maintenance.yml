@@ -789,7 +789,7 @@ jobs:
           elif [[ "$rc" != 0 ]]; then
             exit "$rc"
           fi
-          if [[ "$DRY_RUN" != "true" && -s "$RUNNER_TEMP/v42-discovery/bgp_next_baseline.json" ]]; then
+          if [[ "$rc" == 0 && "$DRY_RUN" != "true" && -s "$RUNNER_TEMP/v42-discovery/bgp_next_baseline.json" ]]; then
             cp "$RUNNER_TEMP/v42-discovery/bgp_next_baseline.json" "$RUNNER_TEMP/v42-state/bgp_baseline_prev.json"
           fi
 

@@ -31,6 +31,7 @@ func TestDailyDiscoveryAndCleanupWiring(t *testing.T) {
 		"--official-publications-dir",
 		"bgp_baseline_prev.json",
 		"bgp_next_baseline.json",
+		`if [[ "$rc" == 0 && "$DRY_RUN" != "true" && -s "$RUNNER_TEMP/v42-discovery/bgp_next_baseline.json" ]]; then`,
 		"v42-official-publications.tsv",
 	} {
 		if !strings.Contains(wf, required) {
