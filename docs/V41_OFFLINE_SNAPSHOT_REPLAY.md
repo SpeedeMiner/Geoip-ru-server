@@ -5,6 +5,10 @@ publish anything. It verifies **local** snapshot inputs and the six local
 client files. It does not approve the routes contained in those files or
 validate a fresh report against the text of a historical audit.
 
+## Source LOO regression checks
+
+The [source LOO workflow](../.github/workflows/v42-audit-source-loo.yml) runs `audit ground-truth` against the candidate and baseline, then `audit localize-regression` when a regression is found. If a previous localization report is available, `audit verify-fix` compares it with the new result. For a manual run, `localization_artifact_run_id` supplies `LOCALIZATION_RUN_ID`; for a PR without that input, the workflow searches recent failed runs on the PR branch for a matching localization artifact. Missing prior evidence leaves fix verification unavailable.
+
 ## Policy reference date
 
 The replay environment must contain the pinned snapshot `review_as_of` as

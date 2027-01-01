@@ -5,6 +5,7 @@
 
 ## Архитектурные инварианты (не нарушать без явного запроса)
 - Не меняй `.github/workflows/geoip-v41.yml` (особенно path/push-фильтры и release-пайплайн) без прямого указания в задаче.
+- Строго изолируй исследовательские API, `GlobalpingSource` и нативные RU VPN-пробы (`vpn_netns_exec.sh`, `openvpn`, `--ru-vpn-tunnel`) от `.github/workflows/geoip-v41.yml`: они допустимы только в advisory-контурах.
 - Не удаляй теги `geoip-v41-snapshot-*` и не ослабляй их GitHub Ruleset.
 - Не обрезай историю доказательств в `v42-asn-research-state.json`.
 - Не добавляй `.sha256sum` в jsDelivr / ветку `cdn` и не добавляй `geoip_PRIVATE.mrs`.
