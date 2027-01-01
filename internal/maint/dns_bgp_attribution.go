@@ -21,6 +21,7 @@ type dnsAuditRule struct {
 	source     string
 	confidence string
 	asn        uint32
+	origins    string
 }
 
 // The policy manifest is accepted only when bound by the same release manifest
@@ -156,11 +157,20 @@ func dnsAuditRules(releaseDir string, manifest *replay.ReleaseManifest, dataDirs
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		p, err := netip.ParsePrefix(strings.TrimSpace(strings.SplitN(line, "#", 2)[0]))
-		if err != nil || p != p.Masked() {
+		prefixText, originText, ok := strings.Cut(line, "#")
+		p, err := netip.ParsePrefix(strings.TrimSpace(prefixText))
+		if !ok || err != nil || p != p.Masked() {
 			return rules
 		}
-		indexRules = append(indexRules, dnsAuditRule{prefix: p, reason: "INCLUDED_REGIONAL_ORIGIN", source: corporateOriginIndex, confidence: "VERIFIED_INPUT"})
+		origins := []string{}
+		for _, token := range strings.Split(originText, ",") {
+			asn, err := bgpindex.ParseASNToken(strings.TrimSpace(token))
+			if err != nil {
+				return rules
+			}
+			origins = append(origins, fmt.Sprintf("AS%d", asn))
+		}
+		indexRules = append(indexRules, dnsAuditRule{prefix: p, reason: "INCLUDED_REGIONAL_ORIGIN", source: corporateOriginIndex, confidence: "VERIFIED_INPUT", origins: strings.Join(origins, ",")})
 	}
 	if scan.Err() != nil {
 		return rules
@@ -217,7 +227,22 @@ func attributeDNSFindings(findings []map[string]any, cats map[string]ipset.Space
 			if !rule.prefix.Contains(addr) || (f["outcome"] == "FP") != (rule.reason == "INCLUDED_REGIONAL_ORIGIN") {
 				continue
 			}
-			matches = append(matches, map[string]string{"reason": rule.reason, "source": rule.source, "prefix": rule.prefix.String(), "confidence": rule.confidence})
+			match := map[string]string{"reason": rule.reason, "source": rule.source, "prefix": rule.prefix.String(), "confidence": rule.confidence}
+			if rule.origins != "" {
+				match["indexed_origin_asns"] = rule.origins
+				match["origin_relation"] = "UNAVAILABLE"
+				if origins, ok := f["origin_asns"].([]string); ok && len(origins) > 0 {
+					match["origin_relation"] = "DIFFERENT"
+					for _, a := range origins {
+						for _, b := range strings.Split(rule.origins, ",") {
+							if a == b {
+								match["origin_relation"] = "MATCH"
+							}
+						}
+					}
+				}
+			}
+			matches = append(matches, match)
 		}
 		if indexComplete && !indexContainsIP {
 			f["regional_origin_index"] = map[string]string{"status": "IP_NOT_PRESENT", "source": corporateOriginIndex, "confidence": "VERIFIED_INDEX_ONLY"}

@@ -32,9 +32,15 @@ func TestDNSAttributionUsesReleaseBoundEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := &replay.ReleaseManifest{Assets: map[string]replay.ReleaseAsset{"geoip_RU_v41_manifest.json": asset}}
-	findings := []map[string]any{{"ip": "192.0.2.1", "outcome": "FP"}, {"ip": "2001:db8::1", "outcome": "FP"}, {"ip": "198.51.100.1", "outcome": "FN"}, {"ip": "2001:db9::1", "outcome": "FN"}, {"ip": "10.0.0.1", "outcome": "FN"}}
+	findings := []map[string]any{{"ip": "192.0.2.1", "outcome": "FP", "origin_asns": []string{"AS64512"}}, {"ip": "2001:db8::1", "outcome": "FP", "origin_asns": []string{"AS64599"}}, {"ip": "198.51.100.1", "outcome": "FN"}, {"ip": "2001:db9::1", "outcome": "FN"}, {"ip": "10.0.0.1", "outcome": "FN"}}
 	priv, _ := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")})
 	attributeDNSFindings(findings, map[string]ipset.Space{"PRIVATE": priv}, dnsAuditRules(dir, manifest))
+	for i, want := range []string{"MATCH", "DIFFERENT"} {
+		matches := findings[i]["matching_rules"].([]map[string]string)
+		if matches[0]["origin_relation"] != want || matches[0]["indexed_origin_asns"] == "" {
+			t.Fatalf("incorrect indexed origin relationship: %#v", matches)
+		}
+	}
 	if status, _ := findings[2]["regional_origin_index"].(map[string]string); status["status"] != "IP_NOT_PRESENT" || status["confidence"] != "VERIFIED_INDEX_ONLY" {
 		t.Fatalf("missing scoped index assessment: %#v", findings[2])
 	}
