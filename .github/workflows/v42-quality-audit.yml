@@ -349,6 +349,15 @@ jobs:
             --ru-probe-max-targets 10 \
             --output "$RUNNER_TEMP/v42-quality-out/dns_bgp_audit.json" \
             --summary "$GITHUB_STEP_SUMMARY"
+          if /tmp/geoip-ctl maint regression-fixtures \
+            --dns-bgp "$RUNNER_TEMP/v42-quality-out/dns_bgp_audit.json" \
+            --min-confirmations 2 \
+            --output "$RUNNER_TEMP/v42-quality-out/regression_fixture_plan.json"; then
+            regfix_count="$(jq -r '.candidates | length' "$RUNNER_TEMP/v42-quality-out/regression_fixture_plan.json")"
+            echo "Regression fixture candidates (min_confirmations=2): $regfix_count" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::regression-fixtures planning failed; continuing quality audit"
+          fi
           bash .github/scripts/run_operator_origin_audit.sh /tmp/geoip-ctl \
             "$RUNNER_TEMP/v42-quality-out/operator-origins.json" \
             "$RUNNER_TEMP/v42-state/v42-asn-research-state.json"

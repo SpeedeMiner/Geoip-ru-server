@@ -189,7 +189,7 @@ func TestRegressionFixturesPlanAndApplyDeterministic(t *testing.T) {
 	if rfRows, err := gate.ReadRoutingFixtures(rfPath, "", now, nil); err != nil || len(rfRows) != 3 {
 		t.Fatalf("unexpected routing fixtures after apply: len=%d err=%v", len(rfRows), err)
 	}
-	if gtRows, err := readExistingGroundTruthPanel(gtPath); err != nil || len(gtRows) != 3 {
+	if gtRows, _, err := readExistingGroundTruthPanel(gtPath); err != nil || len(gtRows) != 3 {
 		t.Fatalf("unexpected ground truth panel after apply: len=%d err=%v", len(gtRows), err)
 	}
 	if domCount, err := ValidateControlDomainsFile(domPath); err != nil || domCount != 3 {
@@ -262,5 +262,81 @@ func TestDNSBGPAuditMetricsHonestWithUnknown(t *testing.T) {
 		if !strings.Contains(summary, want) {
 			t.Fatalf("summary missing %q:\n%s", want, summary)
 		}
+	}
+}
+
+func TestRegressionFixturesTenColumnPanelOverlapRequiresPriority(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	rfPath := filepath.Join(dir, "v41-routing-fixtures.tsv")
+	rfContent := strings.Join([]string{
+		"service\taddress\texpected\tevidence_type\tevidence_url\tverified_date\treview_after",
+		"Existing RU\t77.88.8.8\tDIRECT\tOFFICIAL_SERVICE_IP\thttps://dns.yandex.com/\t2026-11-16\t2027-02-16",
+	}, "\n") + "\n"
+	if err := os.WriteFile(rfPath, []byte(rfContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 10-column panel (no priority column) with a /24 PROXY parent prefix.
+	gtPath := filepath.Join(dir, "v42-ground-truth-panel.tsv")
+	gtContent := strings.Join([]string{
+		"entry_id\ttarget_cidr\taf\tstratum\texpected_route\tscope\tentity_name\tprovenance_source\tverified_at\trationale",
+		"parent-proxy\t198.51.100.0/24\tipv4\tFOREIGN_AND_GLOBAL_SERVICES\tPROXY\tPREFIX\tParent\thttps://example.com/\t2026-11-16T00:00:00Z\tparent",
+	}, "\n") + "\n"
+	if err := os.WriteFile(gtPath, []byte(gtContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	report := map[string]any{
+		"status": "REVIEW_REQUIRED",
+		"findings": []map[string]any{
+			{
+				"domain":             "child.example.ru",
+				"family":             "ipv4",
+				"outcome":            "FN",
+				"ip":                 "198.51.100.10",
+				"confirmation_count": 2,
+			},
+		},
+	}
+	opts := RegressionFixtureOptions{
+		MinConfirmations:     2,
+		AsOf:                 now,
+		RoutingFixturesPath:  rfPath,
+		GroundTruthPanelPath: gtPath,
+	}
+	plan, err := PlanRegressionFixtures(report, opts)
+	if err != nil {
+		t.Fatalf("PlanRegressionFixtures failed: %v", err)
+	}
+	if plan.GroundTruthAdditions != 0 || plan.RoutingFixtureAdditions != 1 {
+		t.Fatalf("expected 0 GT additions and 1 RF addition, got GT=%d RF=%d", plan.GroundTruthAdditions, plan.RoutingFixtureAdditions)
+	}
+	var sawSkip bool
+	for _, s := range plan.Skipped {
+		if s.Reason == "OVERLAP_REQUIRES_PRIORITY_COLUMN" && s.IP == "198.51.100.10" {
+			sawSkip = true
+		}
+	}
+	if !sawSkip {
+		t.Fatalf("expected OVERLAP_REQUIRES_PRIORITY_COLUMN skip reason, got %+v", plan.Skipped)
+	}
+	if err := ApplyRegressionFixtures(plan, opts); err != nil {
+		t.Fatalf("ApplyRegressionFixtures failed on 10-column panel: %v", err)
+	}
+	gtRows, hasPrio, err := readExistingGroundTruthPanel(gtPath)
+	if err != nil || hasPrio || len(gtRows) != 1 {
+		t.Fatalf("unexpected 10-column panel after apply: len=%d hasPrio=%v err=%v", len(gtRows), hasPrio, err)
+	}
+	if rfRows, err := gate.ReadRoutingFixtures(rfPath, "", now, nil); err != nil || len(rfRows) != 2 {
+		t.Fatalf("unexpected routing fixtures after apply: len=%d err=%v", len(rfRows), err)
+	}
+	raw, err := os.ReadFile(gtPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsRune(string(raw), '\r') {
+		t.Fatalf("CRLF written to %s", gtPath)
 	}
 }

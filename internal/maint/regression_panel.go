@@ -273,16 +273,16 @@ func loadExistingRoutingAddrs(path, telegramFeedPath string, asOf time.Time) (ma
 	return out, nil
 }
 
-func readExistingGroundTruthPanel(path string) ([]RegressionGroundTruthRow, error) {
+func readExistingGroundTruthPanel(path string) ([]RegressionGroundTruthRow, bool, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if len(raw) >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF {
-		return nil, fmt.Errorf("UTF-8 BOM not allowed in ground truth panel")
+		return nil, false, fmt.Errorf("UTF-8 BOM not allowed in ground truth panel")
 	}
 	if strings.ContainsRune(string(raw), '\r') {
-		return nil, fmt.Errorf("CRLF not allowed in ground truth panel")
+		return nil, false, fmt.Errorf("CRLF not allowed in ground truth panel")
 	}
 	r := csv.NewReader(strings.NewReader(string(raw)))
 	r.Comma = '\t'
@@ -290,20 +290,20 @@ func readExistingGroundTruthPanel(path string) ([]RegressionGroundTruthRow, erro
 	r.LazyQuotes = false
 	records, err := r.ReadAll()
 	if err != nil {
-		return nil, fmt.Errorf("read ground truth panel TSV: %w", err)
+		return nil, false, fmt.Errorf("read ground truth panel TSV: %w", err)
 	}
 	if len(records) == 0 {
-		return nil, fmt.Errorf("invalid panel header")
+		return nil, false, fmt.Errorf("invalid panel header")
 	}
 	hdr := records[0]
 	hasPriority := false
 	if len(hdr) == len(regGTHeader)+1 && hdr[len(regGTHeader)] == "priority" {
 		hasPriority = true
 	} else if len(hdr) != len(regGTHeader) {
-		return nil, fmt.Errorf("invalid panel header")
+		return nil, false, fmt.Errorf("invalid panel header")
 	}
 	if !slices.Equal(hdr[:len(regGTHeader)], regGTHeader) {
-		return nil, fmt.Errorf("invalid panel header")
+		return nil, false, fmt.Errorf("invalid panel header")
 	}
 
 	ids := map[string]bool{}
@@ -311,54 +311,54 @@ func readExistingGroundTruthPanel(path string) ([]RegressionGroundTruthRow, erro
 	for idx, rec := range records[1:] {
 		lineNum := idx + 2
 		if len(rec) != len(hdr) {
-			return nil, fmt.Errorf("missing or malformed field at line %d", lineNum)
+			return nil, false, fmt.Errorf("missing or malformed field at line %d", lineNum)
 		}
 		for _, v := range rec {
 			if v == "" || v != strings.TrimSpace(v) {
-				return nil, fmt.Errorf("missing or malformed field at line %d", lineNum)
+				return nil, false, fmt.Errorf("missing or malformed field at line %d", lineNum)
 			}
 		}
 		eid := rec[0]
 		if !regGTEntryIDRe.MatchString(eid) || eid != strings.ToLower(eid) || ids[eid] {
-			return nil, fmt.Errorf("duplicate, uppercase, or invalid entry_id: %s", eid)
+			return nil, false, fmt.Errorf("duplicate, uppercase, or invalid entry_id: %s", eid)
 		}
 		ids[eid] = true
 		cidr := rec[1]
 		if !strings.Contains(cidr, "/") || strings.Contains(cidr, "%") || cidr != strings.ToLower(cidr) {
-			return nil, fmt.Errorf("invalid target_cidr for %s: %q", eid, cidr)
+			return nil, false, fmt.Errorf("invalid target_cidr for %s: %q", eid, cidr)
 		}
 		p, err := netip.ParsePrefix(cidr)
 		if err != nil || p != p.Masked() || p.String() != cidr {
-			return nil, fmt.Errorf("non-canonical target_cidr for %s: %q", eid, cidr)
+			return nil, false, fmt.Errorf("non-canonical target_cidr for %s: %q", eid, cidr)
 		}
 		af := rec[2]
 		if (af == "ipv4" && !p.Addr().Is4()) || (af == "ipv6" && !p.Addr().Is6()) || (af != "ipv4" && af != "ipv6") {
-			return nil, fmt.Errorf("AF mismatch: %s", eid)
+			return nil, false, fmt.Errorf("AF mismatch: %s", eid)
 		}
 		stratum, expectedRoute := rec[3], rec[4]
 		if regGTStrata[stratum] != expectedRoute {
-			return nil, fmt.Errorf("invalid stratum/route: %s", eid)
+			return nil, false, fmt.Errorf("invalid stratum/route: %s", eid)
 		}
 		wantScope := "PREFIX"
 		if p.Bits() == p.Addr().BitLen() {
 			wantScope = "HOST"
 		}
 		if rec[5] != wantScope {
-			return nil, fmt.Errorf("invalid scope: %s", eid)
+			return nil, false, fmt.Errorf("invalid scope: %s", eid)
 		}
 		stamp := rec[8]
 		if !regGTUTCRe.MatchString(stamp) {
-			return nil, fmt.Errorf("invalid UTC verified_at: %s", eid)
+			return nil, false, fmt.Errorf("invalid UTC verified_at: %s", eid)
 		}
 		if _, err := time.Parse(time.RFC3339Nano, stamp); err != nil {
-			return nil, fmt.Errorf("invalid UTC verified_at: %s", eid)
+			return nil, false, fmt.Errorf("invalid UTC verified_at: %s", eid)
 		}
 		prioStr := "0"
 		if hasPriority {
 			prioStr = rec[10]
 		}
 		if !regGTPriorityRe.MatchString(prioStr) {
-			return nil, fmt.Errorf("invalid priority: %s", eid)
+			return nil, false, fmt.Errorf("invalid priority: %s", eid)
 		}
 		prio, _ := strconv.Atoi(prioStr)
 		entries = append(entries, RegressionGroundTruthRow{
@@ -377,7 +377,7 @@ func readExistingGroundTruthPanel(path string) ([]RegressionGroundTruthRow, erro
 		})
 	}
 	if len(entries) == 0 {
-		return nil, fmt.Errorf("empty panel")
+		return nil, false, fmt.Errorf("empty panel")
 	}
 	for i := 0; i < len(entries); i++ {
 		for j := i + 1; j < len(entries); j++ {
@@ -390,32 +390,32 @@ func readExistingGroundTruthPanel(path string) ([]RegressionGroundTruthRow, erro
 				parent, child = b, a
 			}
 			if a.Prefix == b.Prefix || child.Priority <= parent.Priority {
-				return nil, fmt.Errorf("overlap without explicit higher child priority: %s, %s", a.EntryID, b.EntryID)
+				return nil, false, fmt.Errorf("overlap without explicit higher child priority: %s, %s", a.EntryID, b.EntryID)
 			}
 		}
 	}
 	sort.Slice(entries, func(i, j int) bool {
 		return entries[i].EntryID < entries[j].EntryID
 	})
-	return entries, nil
+	return entries, hasPriority, nil
 }
 
-func loadExistingGroundTruthPanel(path string) ([]RegressionGroundTruthRow, map[string]bool, error) {
+func loadExistingGroundTruthPanel(path string) ([]RegressionGroundTruthRow, map[string]bool, bool, error) {
 	ids := map[string]bool{}
 	if path == "" {
-		return nil, ids, nil
+		return nil, ids, false, nil
 	}
-	entries, err := readExistingGroundTruthPanel(path)
+	entries, hasPriority, err := readExistingGroundTruthPanel(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, ids, nil
+			return nil, ids, false, nil
 		}
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	for _, e := range entries {
 		ids[e.EntryID] = true
 	}
-	return entries, ids, nil
+	return entries, ids, hasPriority, nil
 }
 
 func loadExistingControlDomains(path string) (map[string]bool, error) {
@@ -524,7 +524,7 @@ func PlanRegressionFixtures(report map[string]any, opts RegressionFixtureOptions
 	if err != nil {
 		return nil, err
 	}
-	existingGT, existingGTIDs, err := loadExistingGroundTruthPanel(opts.GroundTruthPanelPath)
+	existingGT, existingGTIDs, gtHasPriority, err := loadExistingGroundTruthPanel(opts.GroundTruthPanelPath)
 	if err != nil {
 		return nil, err
 	}
@@ -619,6 +619,18 @@ func PlanRegressionFixtures(report map[string]any, opts RegressionFixtureOptions
 
 		gtCovered, childPrio := groundTruthAlreadyCovered(existingGT, pfx, expectedRoute)
 		rfExists := existingAddrs[ipStr]
+		if !gtCovered && childPrio > 0 && !gtHasPriority {
+			plan.Skipped = append(plan.Skipped, SkippedRegressionCandidate{
+				Domain:  domain,
+				IP:      ipStr,
+				Outcome: outcome,
+				Reason:  "OVERLAP_REQUIRES_PRIORITY_COLUMN",
+			})
+			gtCovered = true
+			if rfExists {
+				continue
+			}
+		}
 		if rfExists && gtCovered {
 			plan.Skipped = append(plan.Skipped, SkippedRegressionCandidate{
 				Domain:  domain,
@@ -793,6 +805,9 @@ func ApplyRegressionFixtures(plan *RegressionFixturePlan, opts RegressionFixture
 			}, "\t"))
 		}
 		if c.GroundTruthRow.EntryID != "" && opts.GroundTruthPanelPath != "" {
+			if c.GroundTruthRow.Priority > 0 && !gtHasPriority {
+				continue
+			}
 			g := c.GroundTruthRow
 			cols := []string{
 				g.EntryID, g.TargetCIDR, g.AF, g.Stratum, g.ExpectedRoute, g.Scope,
@@ -818,7 +833,7 @@ func ApplyRegressionFixtures(plan *RegressionFixturePlan, opts RegressionFixture
 		return fmt.Errorf("apply routing fixtures: %w", err)
 	}
 	if err := appendValidatedTSV(opts.GroundTruthPanelPath, gtLines, func(tmp string) error {
-		_, err := readExistingGroundTruthPanel(tmp)
+		_, _, err := readExistingGroundTruthPanel(tmp)
 		return err
 	}); err != nil {
 		return fmt.Errorf("apply ground truth panel: %w", err)

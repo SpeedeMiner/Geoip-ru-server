@@ -194,8 +194,19 @@ jobs:
             --out-dir "$artifacts" --json-summary > "$evidence/verify-golden.json"
           "$tools/geoip-ctl" drift-gate --candidate "$artifacts" --inputs-dir "$restored" \
             > "$evidence/candidate-integrity.json"
+          gt_rc=0
           "$tools/geoip-ctl" audit ground-truth --panel "$PWD/.github/eval/v42-ground-truth-panel.tsv" \
-            --candidate "$artifacts/geoip_RU.dat" --baseline "$inputs/geoip_RU.dat" --fail-on-regression --json-out "$evidence/ground-truth.json"
+            --candidate "$artifacts/geoip_RU.dat" --baseline "$inputs/geoip_RU.dat" --fail-on-regression --json-out "$evidence/ground-truth.json" || gt_rc=$?
+          if [[ "$gt_rc" != 0 ]]; then
+            "$tools/geoip-ctl" audit localize-regression \
+              --panel "$PWD/.github/eval/v42-ground-truth-panel.tsv" \
+              --baseline-dat "$inputs/geoip_RU.dat" \
+              --candidate-dat "$artifacts/geoip_RU.dat" \
+              --loo-report "$evidence/native-replay-loo.json" \
+              --data-dir "$data_dir" \
+              --output "$evidence/regression-localization.json" || true
+            exit "$gt_rc"
+          fi
           "$tools/geoip-ctl" rulesets verify-mrs --full "$artifacts/geoip_RU.dat" \
             --manifest "$artifacts/geoip_RU_v41_manifest.json" --ru-srs "$artifacts/geoip_RU.srs" \
             --mihomo "$tools/mihomo" --sing-box "$tools/sing-box" --output "$artifacts" --verify-only \

@@ -47,6 +47,7 @@ type SourceAttribution struct {
 	Scenario              string `json:"scenario"`
 	Basis                 string `json:"basis"`
 	RestoresExpectedRoute bool   `json:"restores_expected_route"`
+	Auxiliary             bool   `json:"auxiliary,omitempty"`
 	Stage                 string `json:"stage,omitempty"`
 	Details               string `json:"details,omitempty"`
 }
@@ -99,10 +100,15 @@ type RegressionLocalizationReport struct {
 
 // FixVerificationOptions configures post-fix re-verification of a localized regression.
 type FixVerificationOptions struct {
-	Panel            []GroundTruthPanelEntry
-	FixedDAT         string
-	FixedSpaces      map[string]ipset.Space
-	FixedUnavailable map[string]bool
+	PanelPath           string
+	Panel               []GroundTruthPanelEntry
+	BaselineDAT         string
+	BaselineSpaces      map[string]ipset.Space
+	BaselineUnavailable map[string]bool
+	BaselineResults     map[string]string
+	FixedDAT            string
+	FixedSpaces         map[string]ipset.Space
+	FixedUnavailable    map[string]bool
 }
 
 // FixVerificationReport records whether a candidate fix genuinely resolves localized regressions
@@ -216,6 +222,8 @@ func scanRuleMatches(dataDir string, target netip.Prefix) []RuleMatch {
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 		lineNum := 0
+		headerSeen := false
+		prefixCol := 0
 		for sc.Scan() {
 			lineNum++
 			line := strings.TrimSuffix(sc.Text(), "\r")
@@ -226,13 +234,27 @@ func scanRuleMatches(dataDir string, target netip.Prefix) []RuleMatch {
 			var fields []string
 			if rf.tabOnly {
 				fields = strings.Split(line, "\t")
+				if !headerSeen {
+					headerSeen = true
+					for idx, col := range fields {
+						low := strings.ToLower(strings.TrimSpace(col))
+						if low == "prefix" || low == "cidr" || low == "address" {
+							prefixCol = idx
+							fields = nil
+							break
+						}
+					}
+					if fields == nil {
+						continue
+					}
+				}
 			} else {
 				fields = strings.Fields(trimmed)
 			}
-			if len(fields) == 0 {
+			if prefixCol >= len(fields) {
 				continue
 			}
-			tok := strings.TrimSpace(fields[0])
+			tok := strings.TrimSpace(fields[prefixCol])
 			var p netip.Prefix
 			if parsed, err := netip.ParsePrefix(tok); err == nil {
 				p = parsed.Masked()
@@ -245,8 +267,12 @@ func scanRuleMatches(dataDir string, target netip.Prefix) []RuleMatch {
 				continue
 			}
 			ruleKey := tok
-			if len(fields) > 1 && rf.tabOnly {
-				ruleKey = tok + "|" + strings.TrimSpace(fields[1])
+			if rf.tabOnly {
+				if prefixCol == 0 && len(fields) > 1 {
+					ruleKey = tok + "|" + strings.TrimSpace(fields[1])
+				} else if prefixCol > 0 {
+					ruleKey = tok + "|" + strings.TrimSpace(fields[0])
+				}
 			}
 			matches = append(matches, RuleMatch{
 				File:    rf.name,
@@ -522,22 +548,32 @@ func LocalizeRegression(opts RegressionLocalizationOptions) (*RegressionLocaliza
 						Scenario:              row.Case,
 						Basis:                 "LOO_DELTA_MATCH",
 						RestoresExpectedRoute: false,
+						Auxiliary:             true,
 						Stage:                 matchedStage,
-						Details:               fmt.Sprintf("Non-zero %s delta in LOO report at stage %s", entry.AF, matchedStage),
+						Details:               fmt.Sprintf("Auxiliary signal: non-zero %s delta in LOO report at stage %s (does not uniquely attribute sentinel)", entry.AF, matchedStage),
 					})
 				}
 			}
 			if len(divergedStages) > 0 {
 				sources = append(sources, SourceAttribution{
-					Scenario: divergedStages[0],
-					Basis:    "STAGE_DIVERGENCE",
-					Stage:    divergedStages[0],
-					Details:  fmt.Sprintf("Earliest diverged policy stage (all: %s)", strings.Join(divergedStages, ", ")),
+					Scenario:              divergedStages[0],
+					Basis:                 "STAGE_DIVERGENCE",
+					RestoresExpectedRoute: false,
+					Auxiliary:             true,
+					Stage:                 divergedStages[0],
+					Details:               fmt.Sprintf("Auxiliary signal: earliest diverged policy stage (all: %s)", strings.Join(divergedStages, ", ")),
 				})
 			}
 
 			rules := scanRuleMatches(opts.DataDir, entry.Prefix)
-			if len(sources) == 0 && len(rules) == 0 {
+			hasExactSource := false
+			for _, s := range sources {
+				if s.Basis == "COUNTERFACTUAL_EXACT" && s.RestoresExpectedRoute {
+					hasExactSource = true
+					break
+				}
+			}
+			if !hasExactSource && len(rules) == 0 {
 				allLocalized = false
 			}
 			regressions = append(regressions, LocalizedRegression{
@@ -615,18 +651,45 @@ func VerifyRegressionFix(loc *RegressionLocalizationReport, opts FixVerification
 	if loc == nil {
 		return nil, fmt.Errorf("localization report is required")
 	}
-	if len(opts.Panel) == 0 {
+	panel := opts.Panel
+	if len(panel) == 0 && opts.PanelPath != "" {
+		var err error
+		panel, err = ReadGroundTruthPanel(opts.PanelPath)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(panel) == 0 {
 		return nil, fmt.Errorf("panel is required for fix verification")
 	}
 	fixedSpaces, err := loadSpacesFromOpt(opts.FixedSpaces, opts.FixedDAT)
 	if err != nil {
 		return nil, fmt.Errorf("load fixed candidate: %w", err)
 	}
-	fixedEval := EvaluateGroundTruthWithAvailability(opts.Panel, fixedSpaces, opts.FixedUnavailable)
-	delta := CompareQualityMetrics(loc.BaselineMetrics, fixedEval.Overall)
+	fixedEval := EvaluateGroundTruthWithAvailability(panel, fixedSpaces, opts.FixedUnavailable)
 
-	entryByID := make(map[string]GroundTruthPanelEntry, len(opts.Panel))
-	for _, e := range opts.Panel {
+	var baseSpaces map[string]ipset.Space
+	var baseResultByID map[string]string
+	baselineMetrics := loc.BaselineMetrics
+	if opts.BaselineSpaces != nil || opts.BaselineDAT != "" {
+		baseSpaces, err = loadSpacesFromOpt(opts.BaselineSpaces, opts.BaselineDAT)
+		if err != nil {
+			return nil, fmt.Errorf("load baseline candidate: %w", err)
+		}
+		baseEval := EvaluateGroundTruthWithAvailability(panel, baseSpaces, opts.BaselineUnavailable)
+		baseResultByID = make(map[string]string, len(baseEval.Entries))
+		for _, row := range baseEval.Entries {
+			baseResultByID[row.EntryID] = row.Result
+		}
+		baselineMetrics = baseEval.Overall
+	} else if len(opts.BaselineResults) > 0 {
+		baseResultByID = opts.BaselineResults
+	}
+
+	delta := CompareQualityMetrics(baselineMetrics, fixedEval.Overall)
+
+	entryByID := make(map[string]GroundTruthPanelEntry, len(panel))
+	for _, e := range panel {
 		entryByID[e.EntryID] = e
 	}
 	regressedSet := make(map[string]bool, len(loc.Regressions))
@@ -644,14 +707,35 @@ func VerifyRegressionFix(loc *RegressionLocalizationReport, opts FixVerification
 	}
 	sort.Strings(remaining)
 
-	var newRegressions []string
+	newRegSet := map[string]bool{}
+	if baseSpaces != nil {
+		changes := CompareGroundTruth(panel, baseSpaces, fixedSpaces)
+		for _, kind := range []string{"new_false_proxy", "new_false_direct", "new_private_leak", "new_private_missing"} {
+			for _, ch := range changes[kind] {
+				if regressedSet[ch.EntryID] || opts.BaselineUnavailable[ch.EntryID] || opts.FixedUnavailable[ch.EntryID] {
+					continue
+				}
+				newRegSet[ch.EntryID] = true
+			}
+		}
+	}
 	for _, row := range fixedEval.Entries {
 		if regressedSet[row.EntryID] {
 			continue
 		}
 		if row.Result == "FP" || row.Result == "FN" || row.Result == "PRIVATE_LEAK" || row.Result == "PRIVATE_MISSING" {
-			newRegressions = append(newRegressions, row.EntryID)
+			if baseResultByID != nil {
+				if baseResultByID[row.EntryID] != row.Result {
+					newRegSet[row.EntryID] = true
+				}
+			} else {
+				newRegSet[row.EntryID] = true
+			}
 		}
+	}
+	newRegressions := make([]string, 0, len(newRegSet))
+	for id := range newRegSet {
+		newRegressions = append(newRegressions, id)
 	}
 	sort.Strings(newRegressions)
 
@@ -663,7 +747,7 @@ func VerifyRegressionFix(loc *RegressionLocalizationReport, opts FixVerification
 	case delta.SourceFailureMasked:
 		status = "SOURCE_UNAVAILABLE_MASKED"
 		reasons = append(reasons, fmt.Sprintf("unknown=%d (baseline %d), sample_size=%d (baseline %d)",
-			fixedEval.Overall.Unknown, loc.BaselineMetrics.Unknown, fixedEval.Overall.SampleSize, loc.BaselineMetrics.SampleSize))
+			fixedEval.Overall.Unknown, baselineMetrics.Unknown, fixedEval.Overall.SampleSize, baselineMetrics.SampleSize))
 	case len(remaining) > 0:
 		status = "FIX_INCOMPLETE"
 		reasons = append(reasons, fmt.Sprintf("unresolved regressions: %s", strings.Join(remaining, ", ")))
@@ -676,8 +760,8 @@ func VerifyRegressionFix(loc *RegressionLocalizationReport, opts FixVerification
 	case fixedEval.Overall.FP > 0:
 		status = "FIX_INCOMPLETE"
 		reasons = append(reasons, fmt.Sprintf("precision below 100%% (FP=%d)", fixedEval.Overall.FP))
-	case loc.BaselineMetrics.Recall.Value != nil && fixedEval.Overall.Recall.Value != nil &&
-		*fixedEval.Overall.Recall.Value < *loc.BaselineMetrics.Recall.Value:
+	case baselineMetrics.Recall.Value != nil && fixedEval.Overall.Recall.Value != nil &&
+		*fixedEval.Overall.Recall.Value < *baselineMetrics.Recall.Value:
 		status = "FIX_INCOMPLETE"
 		reasons = append(reasons, "recall below baseline")
 	}
@@ -686,7 +770,7 @@ func VerifyRegressionFix(loc *RegressionLocalizationReport, opts FixVerification
 		Schema:             "v42-fix-verification-v1",
 		Status:             status,
 		Verified:           status == "VERIFIED_FIXED",
-		BaselineMetrics:    loc.BaselineMetrics,
+		BaselineMetrics:    baselineMetrics,
 		FixedMetrics:       fixedEval.Overall,
 		MetricsDelta:       delta,
 		RemainingEntryIDs:  remaining,
