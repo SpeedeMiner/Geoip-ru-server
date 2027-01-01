@@ -204,7 +204,7 @@ func TestDNSBGPOriginRejectsUnrelatedPrefix(t *testing.T) {
 	origin := resolveAuditOrigin(func(string) (map[string]any, error) {
 		return decodeStateJSON([]byte(`{"data":{"prefix":"192.0.2.0/24","asns":["64512"]}}`))
 	}, "198.51.100.1")
-	if origin.prefix != "" || !slices.Equal(origin.asns, []string{"AS64512"}) {
+	if origin.prefix != "" || len(origin.asns) != 0 || !origin.invalidPrefix {
 		t.Fatalf("unexpected origin: %+v", origin)
 	}
 }
