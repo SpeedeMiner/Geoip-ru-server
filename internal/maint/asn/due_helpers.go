@@ -64,9 +64,11 @@ func fetchIndependentRoutingStatus(fetch auditJSONFetcher, asn uint32) *Independ
 		}
 	}
 	if vis, ok := data["visibility"].(map[string]any); ok {
-		if v4, ok := vis["v4"].(map[string]any); ok {
-			if n, ok := auditInt(v4["ris_peers_seeing"]); ok {
-				out.RISPeersSeeing = int(n)
+		for _, af := range []string{"v4", "v6"} {
+			if fam, ok := vis[af].(map[string]any); ok {
+				if n, ok := auditInt(fam["ris_peers_seeing"]); ok && int(n) > out.RISPeersSeeing {
+					out.RISPeersSeeing = int(n)
+				}
 			}
 		}
 	}

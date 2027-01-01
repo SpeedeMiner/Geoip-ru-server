@@ -184,7 +184,7 @@ func TestDNSBGPAuditControlSample(t *testing.T) {
 			}
 			rows := rep["domains"].([]auditDomainRow)
 			if tc.name == "findings" {
-				if rows[0].IPv4.Outcome != "FN" || rows[1].IPv4.Outcome != "FP" || rows[2].IPv4.Outcome != "DOMAIN_POLICY" || rows[0].IPv6.Outcome != "UNKNOWN" || len(rep["findings"].([]map[string]any)) != 2 {
+				if rows[0].IPv4.Outcome != "FN" || rows[1].IPv4.Outcome != "FP" || rows[2].IPv4.Outcome != "DOMAIN_POLICY" || rows[0].IPv6.Outcome != "NO_AAAA" || len(rep["findings"].([]map[string]any)) != 2 {
 					t.Fatalf("incorrect outcomes: %v", rows)
 				}
 			}

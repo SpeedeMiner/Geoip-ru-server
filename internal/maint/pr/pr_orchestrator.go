@@ -1114,7 +1114,10 @@ func buildAdmissionPRBody(plan map[string]any, batchID string) string {
 		"selected_asns":          asns,
 		"admission_classes":      plan["admission_classes"],
 		"batch_uncovered_v4_ips": plan["batch_uncovered_v4_ips"],
+		"batch_uncovered_v6_ips": plan["batch_uncovered_v6_ips"],
 		"batch_v6_prefixes":      plan["batch_v6_prefixes"],
+		"batch_v6_slash48_units": plan["batch_v6_slash48_units"],
+		"ipv6_only_batch":        plan["ipv6_only_batch"],
 	}
 	b, _ := json.MarshalIndent(payload, "", "  ")
 	lines := []string{

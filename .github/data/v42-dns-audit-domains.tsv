@@ -237,3 +237,61 @@ disk.yandex.ru	cloud	DIRECT_REQUIRED	Yandex cloud storage; checked 2026-12-31
 metrika.yandex.ru	services	DIRECT_REQUIRED	Yandex analytics; checked 2026-12-31
 eda.yandex.ru	services	DIRECT_REQUIRED	Yandex food delivery; checked 2026-12-31
 translate.yandex.ru	services	DIRECT_REQUIRED	Yandex translation; checked 2026-12-31
+a.dns.ripn.net	infrastructure	DIRECT_REQUIRED	TCI/MSK-IX .RU TLD authoritative DNS IPv6 control (AS43832); verified 2027-01-01
+afrinic.net	foreign_control	PROXY_REQUIRED	AFRINIC regional registry IPv6 control; verified 2027-01-01
+agava.ru	hosting	DIRECT_REQUIRED	Agava/REG.RU hosting IPv6 control (AS197695); verified 2027-01-01
+apache.org	foreign_control	PROXY_REQUIRED	Apache Software Foundation IPv6 control; verified 2027-01-01
+archlinux.org	foreign_control	PROXY_REQUIRED	Arch Linux IPv6 control; verified 2027-01-01
+arin.net	foreign_control	PROXY_REQUIRED	ARIN regional registry IPv6 control; verified 2027-01-01
+b.dns.ripn.net	infrastructure	DIRECT_REQUIRED	TCI .RU TLD authoritative DNS IPv6 control (AS42385); verified 2027-01-01
+cloudflare-dns.com	global_cdn_cloud	PROXY_REQUIRED	Cloudflare DNS IPv6 control; verified 2027-01-01
+cp.timeweb.ru	hosting	DIRECT_REQUIRED	Timeweb Russian hosting panel IPv6 control (AS9123); verified 2027-01-01
+debian.org	foreign_control	PROXY_REQUIRED	Debian project IPv6 control; verified 2027-01-01
+dns.google	foreign_control	PROXY_REQUIRED	Google Public DNS IPv6 control; verified 2027-01-01
+facebook.com	foreign_control	PROXY_REQUIRED	Meta Facebook IPv6 control; verified 2027-01-01
+fedoraproject.org	foreign_control	PROXY_REQUIRED	Fedora project IPv6 control; verified 2027-01-01
+fiord.ru	telecom	DIRECT_REQUIRED	Fiord Russian telecom operator IPv6 control (AS51369); verified 2027-01-01
+freebsd.org	foreign_control	PROXY_REQUIRED	FreeBSD project IPv6 control; verified 2027-01-01
+gentoo.org	foreign_control	PROXY_REQUIRED	Gentoo Linux IPv6 control; verified 2027-01-01
+gnu.org	foreign_control	PROXY_REQUIRED	GNU project IPv6 control; verified 2027-01-01
+iana.org	foreign_control	PROXY_REQUIRED	IANA IPv6 control; verified 2027-01-01
+icann.org	foreign_control	PROXY_REQUIRED	ICANN IPv6 control; verified 2027-01-01
+ietf.org	foreign_control	PROXY_REQUIRED	IETF IPv6 control; verified 2027-01-01
+lacnic.net	foreign_control	PROXY_REQUIRED	LACNIC regional registry IPv6 control; verified 2027-01-01
+lg.rascom.ru	infrastructure	DIRECT_REQUIRED	RASCOM Russian carrier looking glass IPv6 control (AS20764); verified 2027-01-01
+lg.ttk.ru	infrastructure	DIRECT_REQUIRED	TransTeleCom Russian carrier looking glass IPv6 control (AS20485); verified 2027-01-01
+mir.ru	media	DIRECT_REQUIRED	MIR Russian media IPv6 control (AS25532); verified 2027-01-01
+mirror.corbina.net	infrastructure	DIRECT_REQUIRED	Beeline/Corbina Russian mirror IPv6 control (AS8402); verified 2027-01-01
+mirror.docker.ru	infrastructure	DIRECT_REQUIRED	Macomnet Docker RU mirror IPv6 control (AS21030); verified 2027-01-01
+mirror.ps.kz	infrastructure	DIRECT_REQUIRED	PS.kz Kazakhstan cloud mirror IPv6 control (AS48716); verified 2027-01-01
+msk-ix.ru	infrastructure	DIRECT_REQUIRED	Moscow Internet Exchange IPv6 control (AS3316); verified 2027-01-01
+ns.kaspi.kz	bank	DIRECT_REQUIRED	Kaspi Bank Kazakhstan authoritative DNS IPv6 control (AS35673); verified 2027-01-01
+ns1.activeby.net	hosting	DIRECT_REQUIRED	ActiveCloud Belarus authoritative DNS IPv6 control (AS51698); verified 2027-01-01
+ns1.edgecenter.ru	ru_cdn	DIRECT_REQUIRED	EdgeCenter Russian CDN DNS IPv6 control (AS210756); verified 2027-01-01
+ns1.firstvds.ru	hosting	DIRECT_REQUIRED	FirstVDS Russian hosting DNS IPv6 control (AS29182); verified 2027-01-01
+ns1.ihc.ru	hosting	DIRECT_REQUIRED	IHC Russian hosting DNS IPv6 control (AS210079); verified 2027-01-01
+ns1.kazrena.kz	infrastructure	DIRECT_REQUIRED	KazRENA Kazakhstan research network DNS IPv6 control (AS41419); verified 2027-01-01
+ns1.mail.ru	mail	DIRECT_REQUIRED	Mail.ru/VK authoritative DNS IPv6 control (AS47764); verified 2027-01-01
+ns1.megafon.ru	telecom	DIRECT_REQUIRED	MegaFon Russian telecom DNS IPv6 control (AS25159); verified 2027-01-01
+ns1.nic.kz	infrastructure	DIRECT_REQUIRED	KazNIC Kazakhstan TLD DNS IPv6 control (AS206768); verified 2027-01-01
+ns1.vk.com	services	DIRECT_REQUIRED	VK authoritative DNS IPv6 control (AS47541); verified 2027-01-01
+ns2.g-cloud.by	cloud	DIRECT_REQUIRED	BeCloud G-Cloud Belarus DNS IPv6 control (AS60280); verified 2027-01-01
+ns3.g-cloud.by	cloud	DIRECT_REQUIRED	G-Cloud Belarus secondary DNS IPv6 control (AS49063); verified 2027-01-01
+ns5.becloudby.tech	cloud	DIRECT_REQUIRED	BeCloud Belarus authoritative DNS IPv6 control (AS60330); verified 2027-01-01
+nsys.by	telecom	DIRECT_REQUIRED	Network Systems Belarus telecom IPv6 control (AS6697); verified 2027-01-01
+ntp.msk-ix.ru	infrastructure	DIRECT_REQUIRED	MSK-IX NTP infrastructure IPv6 control (AS43832); verified 2027-01-01
+one.one.one.one	global_cdn_cloud	PROXY_REQUIRED	Cloudflare 1.1.1.1 IPv6 control; verified 2027-01-01
+pinspb.ru	telecom	DIRECT_REQUIRED	PIN Saint Petersburg ISP IPv6 control (AS44050); verified 2027-01-01
+planeta.tc	telecom	DIRECT_REQUIRED	Planeta Ekaterinburg ISP IPv6 control (AS12668); verified 2027-01-01
+quad9.net	foreign_control	PROXY_REQUIRED	Quad9 DNS IPv6 control; verified 2027-01-01
+selcdn.ru	ru_cdn	DIRECT_REQUIRED	Selectel Russian CDN IPv6 control (AS49505); verified 2027-01-01
+sipnet.ru	telecom	DIRECT_REQUIRED	SIPNET Russian telecom IPv6 control (AS12335); verified 2027-01-01
+smartape.ru	hosting	DIRECT_REQUIRED	SmartApe Russian hosting IPv6 control (AS56694); verified 2027-01-01
+spb-ix.ru	infrastructure	DIRECT_REQUIRED	Saint Petersburg Internet Exchange IPv6 control (AS43690); verified 2027-01-01
+starlink.ru	telecom	DIRECT_REQUIRED	StarLink Moscow ISP IPv6 control (AS34602); verified 2027-01-01
+sweb.ru	hosting	DIRECT_REQUIRED	SpaceWeb Russian hosting IPv6 control (AS39494); verified 2027-01-01
+tis-dialog.ru	telecom	DIRECT_REQUIRED	TIS-Dialog Kaliningrad ISP IPv6 control (AS31214); verified 2027-01-01
+w3.org	foreign_control	PROXY_REQUIRED	W3C IPv6 control; verified 2027-01-01
+whatsapp.com	foreign_control	PROXY_REQUIRED	WhatsApp IPv6 control; verified 2027-01-01
+yasna.by	telecom	DIRECT_REQUIRED	Beltelecom Yasna Belarus telecom IPv6 control (AS6697); verified 2027-01-01
+zala.by	video	DIRECT_REQUIRED	Beltelecom ZALA Belarus video IPv6 control (AS6697); verified 2027-01-01

@@ -245,6 +245,7 @@ func measureShadowValue(candidate ipset.Space, ru, private, hard *ipset.Space) m
 		reason = "missing_exclusion_data"
 	}
 	out["expansion_pr_eligible"], out["expansion_gate_reason"] = eligible, reason
+	out["ipv6_only_gain"] = eligible && useful.V4.IsEmpty() && !useful.V6.IsEmpty()
 	return out
 }
 
@@ -770,6 +771,7 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 			out["masks_sha256"] = masks.MaskSHA
 			out["potentially_admissible_cidrs"] = useful.ToCIDRs()
 			out["net_uncovered_after_exclusions_zero"] = !candidate.IsEmpty() && useful.IsEmpty()
+			out["ipv6_only_gain"] = useful.V4.IsEmpty() && !useful.V6.IsEmpty()
 		} else {
 			put("potentially_admissible", nil)
 			put("net_uncovered", nil)

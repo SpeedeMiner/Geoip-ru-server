@@ -160,11 +160,14 @@ func parseStrictCIDR(value string) (netip.Prefix, error) {
 	if !strings.Contains(value, "/") || strings.Contains(value, "%") {
 		return netip.Prefix{}, fmt.Errorf("expected an explicit CIDR: %q", value)
 	}
+	if value != strings.ToLower(value) {
+		return netip.Prefix{}, fmt.Errorf("uppercase CIDR not allowed: %q", value)
+	}
 	p, err := netip.ParsePrefix(value)
 	if err != nil {
 		return netip.Prefix{}, fmt.Errorf("invalid CIDR %q: %w", value, err)
 	}
-	if p != p.Masked() {
+	if p != p.Masked() || p.String() != value {
 		return netip.Prefix{}, fmt.Errorf("non-canonical CIDR %q", value)
 	}
 	return p, nil
@@ -227,8 +230,8 @@ func ReadGroundTruthPanel(path string) ([]GroundTruthPanelEntry, error) {
 			}
 		}
 		eid := rec[0]
-		if !gtEntryIDRe.MatchString(eid) || ids[eid] {
-			return nil, fmt.Errorf("duplicate or invalid entry_id: %s", eid)
+		if !gtEntryIDRe.MatchString(eid) || eid != strings.ToLower(eid) || ids[eid] {
+			return nil, fmt.Errorf("duplicate, uppercase, or invalid entry_id: %s", eid)
 		}
 		ids[eid] = true
 		p, err := parseStrictCIDR(rec[1])

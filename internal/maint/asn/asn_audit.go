@@ -246,19 +246,28 @@ func monitorASN(target asnMonitorTarget, guarded bool, hard ipset.Space, prev *a
 		for _, p := range append(append([]string{}, prev.IPv4...), prev.IPv6...) {
 			oldPrefixes[p] = true
 		}
-		var newPrefixes []string
-		for _, p := range append(append([]string{}, snap.IPv4...), snap.IPv6...) {
+		var newV4, newV6 []string
+		for _, p := range snap.IPv4 {
 			if !oldPrefixes[p] && !target.excluded[p] {
-				newPrefixes = append(newPrefixes, p)
+				newV4 = append(newV4, p)
 			}
 		}
-		if len(newPrefixes) > 0 {
+		for _, p := range snap.IPv6 {
+			if !oldPrefixes[p] && !target.excluded[p] {
+				newV6 = append(newV6, p)
+			}
+		}
+		newTotal := len(newV4) + len(newV6)
+		if newTotal > 0 {
 			risk := "MEDIUM"
 			if target.layer == "VERIFIED_SERVICE_OVERLAY" {
 				risk = "HIGH"
 			}
-			add("NEW_PREFIXES_DETECTED", "CONFIRMED_CHANGE", risk, fmt.Sprintf("%d new prefix(es)", len(newPrefixes)))
-			for _, prefix := range newPrefixes[:min(len(newPrefixes), 3)] {
+			add("NEW_PREFIXES_DETECTED", "CONFIRMED_CHANGE", risk, fmt.Sprintf("%d new prefix(es)", newTotal))
+			// Sample new prefixes symmetrically across both IPv4 and IPv6 so
+			// multiple new IPv4 announcements never starve IPv6 MOAS checks.
+			sampled := append(append([]string{}, newV4[:min(len(newV4), 3)]...), newV6[:min(len(newV6), 3)]...)
+			for _, prefix := range sampled {
 				doc, err := fetch("https://stat.ripe.net/data/prefix-overview/data.json?" + url.Values{"resource": {prefix}}.Encode())
 				if err != nil || doc["status"] != "ok" {
 					continue
