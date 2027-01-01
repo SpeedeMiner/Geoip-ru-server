@@ -650,44 +650,31 @@ func readDNSBGPKnownASNs(dataDir string) (map[uint32]bool, error) {
 }
 
 func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now time.Time) error {
-	enqueued := []string{}
-	report["enqueued_fn_asns"] = enqueued
+	report["enqueued_fn_asns"] = []string{}
+	report["enqueued_fp_asns"] = []string{}
 	if opts.EnqueueResearchStatePath == "" || report["status"] == "SOURCE_UNAVAILABLE" {
 		return nil
 	}
-	domainsByASN := map[uint32]map[string]bool{}
-	for _, row := range report["domains"].([]auditDomainRow) {
-		if row.Policy != "DIRECT_REQUIRED" || (row.IPv4.Outcome != "FN" && row.IPv6.Outcome != "FN") {
+	rows := []map[string]any{}
+	findings, _ := report["findings"].([]map[string]any)
+	for _, finding := range findings {
+		outcome, _ := finding["outcome"].(string)
+		family, _ := finding["family"].(string)
+		ip, ipErr := netip.ParseAddr(fmt.Sprint(finding["ip"]))
+		prefix, prefixErr := netip.ParsePrefix(fmt.Sprint(finding["prefix"]))
+		if (outcome != "FN" && outcome != "FP") || ipErr != nil || prefixErr != nil || prefix != prefix.Masked() || !prefix.Contains(ip) ||
+			(family != "ipv4" && family != "ipv6") || (family == "ipv4") != ip.Is4() || finding["origin_invalid_prefix"] == true {
 			continue
 		}
-		for _, token := range row.ASNs {
+		asns, _ := finding["origin_asns"].([]string)
+		for _, token := range asns {
 			asn, err := bgpindex.ParseASNToken(token)
 			if err != nil {
 				continue
 			}
-			if domainsByASN[asn] == nil {
-				domainsByASN[asn] = map[string]bool{}
-			}
-			domainsByASN[asn][row.Domain] = true
+			reason := fmt.Sprintf("dns-bgp-audit %s: domain=%s family=%s ip=%s prefix=%s", outcome, finding["domain"], family, ip, prefix)
+			rows = append(rows, map[string]any{"asn": asn, "organization": "", "presumed_group": "dns-bgp-audit", "discovery_sources": []string{"dns-bgp-audit:" + strings.ToLower(outcome)}, "discovery_reasons": []string{reason}, "outcome": outcome})
 		}
-	}
-	if len(domainsByASN) == 0 {
-		return nil
-	}
-	known, err := readDNSBGPKnownASNs(opts.DataDir)
-	if err != nil {
-		return fmt.Errorf("read managed ASN registries: %w", err)
-	}
-	rows := []map[string]any{}
-	for asn, domains := range domainsByASN {
-		if known[asn] {
-			continue
-		}
-		rows = append(rows, map[string]any{
-			"asn": asn, "organization": "", "presumed_group": "dns-bgp-audit",
-			"discovery_sources": []string{"dns-bgp-audit:fn"},
-			"discovery_reasons": []string{"dns-bgp-audit FN: " + strings.Join(sortedKeys(domains), ",")},
-		})
 	}
 	if len(rows) == 0 {
 		return nil
@@ -707,23 +694,31 @@ func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now ti
 		before[asn] = string(raw)
 	}
 	enqueueResearchCandidates(state, rows, now)
+	changed := map[uint32]bool{}
 	for asn, previous := range before {
 		raw, err := json.Marshal(candidates[strconv.FormatUint(uint64(asn), 10)])
 		if err != nil {
 			return err
 		}
 		if string(raw) != previous {
-			enqueued = append(enqueued, fmt.Sprintf("AS%d", asn))
+			changed[asn] = true
 		}
 	}
-	if len(enqueued) == 0 {
+	if len(changed) == 0 {
 		return nil
 	}
-	sort.Strings(enqueued)
+	byOutcome := map[string]map[string]bool{"FN": {}, "FP": {}}
+	for _, row := range rows {
+		asn := row["asn"].(uint32)
+		if changed[asn] {
+			byOutcome[row["outcome"].(string)][fmt.Sprintf("AS%d", asn)] = true
+		}
+	}
 	if err := saveResearchProgress(opts.EnqueueResearchStatePath, state, now); err != nil {
 		return err
 	}
-	report["enqueued_fn_asns"] = enqueued
+	report["enqueued_fn_asns"] = sortedKeys(byOutcome["FN"])
+	report["enqueued_fp_asns"] = sortedKeys(byOutcome["FP"])
 	return nil
 }
 

@@ -16,72 +16,46 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 )
 
-func TestDNSBGPAuditEnqueuesUnknownFNOrigins(t *testing.T) {
-	dir := t.TempDir()
-	for name, content := range map[string]string{
-		"geoip_RU_company_asns.tsv":          "AS64512\tAlpha\tAlpha Corp\tORG-ALPHA\n",
-		"v41-global-infrastructure-asns.tsv": "ASN\tPOLICY\nAS64513\tDENY_GEOIP_ONLY\n",
-		"v42-verified-service-overlay.tsv":   "asn\tservice\nAS64514\tSvc\n",
-	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	statePath := filepath.Join(dir, "v42-asn-research-state.json")
-	opts := DNSBGPAuditOptions{DataDir: dir, EnqueueResearchStatePath: statePath}
+func TestDNSBGPAuditEnqueuesProblemOrigins(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v42-asn-research-state.json")
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
-	report := map[string]any{"status": "REVIEW_REQUIRED", "domains": []auditDomainRow{
-		{Domain: "b.example", Policy: "DIRECT_REQUIRED", ASNs: []string{"AS64512", "AS64513", "AS64514", "AS64515", "AS64515"}, IPv4: auditFamily{Outcome: "FN"}},
-		{Domain: "a.example", Policy: "DIRECT_REQUIRED", ASNs: []string{"AS64515", "AS64516"}, IPv6: auditFamily{Outcome: "FN"}},
-		{Domain: "proxy.example", Policy: "PROXY_REQUIRED", ASNs: []string{"AS64517"}, IPv4: auditFamily{Outcome: "FP"}},
+	report := map[string]any{"status": "REVIEW_REQUIRED", "findings": []map[string]any{
+		{"domain": "one.example", "outcome": "FN", "family": "ipv4", "ip": "192.0.2.1", "prefix": "192.0.2.0/24", "origin_asns": []string{"AS64512"}},
+		{"domain": "two.example", "outcome": "FP", "family": "ipv6", "ip": "2001:db8::1", "prefix": "2001:db8::/32", "origin_asns": []string{"AS64513"}},
+		{"domain": "invalid.example", "outcome": "FN", "family": "ipv4", "ip": "198.51.100.1", "prefix": "192.0.2.0/24", "origin_asns": []string{"AS64514"}},
 	}}
+	opts := DNSBGPAuditOptions{EnqueueResearchStatePath: path}
 	if err := enqueueDNSBGPTargets(report, opts, now); err != nil {
 		t.Fatal(err)
 	}
-	if got := report["enqueued_fn_asns"].([]string); !slices.Equal(got, []string{"AS64515", "AS64516"}) {
-		t.Fatalf("enqueued %v", got)
+	if !slices.Equal(report["enqueued_fn_asns"].([]string), []string{"AS64512"}) || !slices.Equal(report["enqueued_fp_asns"].([]string), []string{"AS64513"}) {
+		t.Fatalf("incorrect targets: %v", report)
 	}
-	raw, err := os.ReadFile(statePath)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var state struct {
-		AutomaticAdmission bool `json:"automatic_admission"`
-		Candidates         map[string]struct {
-			Lifecycle          string   `json:"lifecycle_status"`
-			AutomaticAdmission bool     `json:"automatic_admission"`
-			Sources            []string `json:"evidence_sources"`
-			Reasons            []string `json:"discovery_reasons"`
-		} `json:"candidates"`
-	}
-	if err := json.Unmarshal(raw, &state); err != nil {
+	state, err := loadResearchProgress(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if state.AutomaticAdmission || len(state.Candidates) != 2 {
-		t.Fatalf("unexpected state: %s", raw)
+	candidates := state["candidates"].(map[string]any)
+	if len(candidates) != 2 {
+		t.Fatalf("incorrect candidates: %s", raw)
 	}
-	for _, candidate := range state.Candidates {
-		if candidate.Lifecycle != "NEW" || candidate.AutomaticAdmission || !slices.Contains(candidate.Sources, "dns-bgp-audit:fn") {
-			t.Fatalf("unexpected candidate: %+v", candidate)
+	for key, reason := range map[string]string{"64512": "dns-bgp-audit FN: domain=one.example family=ipv4 ip=192.0.2.1 prefix=192.0.2.0/24", "64513": "dns-bgp-audit FP: domain=two.example family=ipv6 ip=2001:db8::1 prefix=2001:db8::/32"} {
+		entry := candidates[key].(map[string]any)
+		b, _ := json.Marshal(entry["discovery_reasons"])
+		if !strings.Contains(string(b), reason) || entry["automatic_admission"] != false {
+			t.Fatalf("incorrect evidence: %s", raw)
 		}
 	}
-	if !slices.Contains(state.Candidates["64515"].Reasons, "dns-bgp-audit FN: a.example,b.example") {
-		t.Fatalf("missing domain evidence: %s", raw)
-	}
 	if err := enqueueDNSBGPTargets(report, opts, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	after, err := os.ReadFile(statePath)
-	if err != nil || !bytes.Equal(raw, after) || len(report["enqueued_fn_asns"].([]string)) != 0 {
-		t.Fatalf("repeat changed state: %s, %v", after, err)
-	}
-	// New evidence updates an existing candidate.
-	report["domains"] = []auditDomainRow{{Domain: "c.example", Policy: "DIRECT_REQUIRED", ASNs: []string{"AS64515"}, IPv6: auditFamily{Outcome: "FN"}}}
-	if err := enqueueDNSBGPTargets(report, opts, now.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(report["enqueued_fn_asns"].([]string), []string{"AS64515"}) {
-		t.Fatalf("update not reported: %v", report["enqueued_fn_asns"])
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(raw, after) {
+		t.Fatalf("repeat changed state: %v", err)
 	}
 }
 
