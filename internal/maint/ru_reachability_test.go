@@ -661,3 +661,40 @@ func TestDefaultRUReachabilityRunnerReadsGlobalpingToken(t *testing.T) {
 		t.Fatalf("expected empty token in anonymous mode, got %T token=%q", anonRunner.Sources[0], gpAnon.Token)
 	}
 }
+
+func TestNativeRUVPNOptInAndReleaseHints(t *testing.T) {
+	t.Setenv("V42_RU_VPN_TUNNEL", "")
+	t.Setenv("V42_RU_PROBE_VPNGATE_URL", "")
+	t.Setenv("V42_RU_PROBE_OBRATNO_URL", "")
+	for _, source := range newRUReachabilityRunner(nil, 5, "release", false).Sources {
+		if source.Name() == reachability.SourceVPNGate || source.Name() == reachability.SourceObratno {
+			t.Fatalf("native source %s enabled by default", source.Name())
+		}
+	}
+
+	for _, byFlag := range []bool{true, false} {
+		if !byFlag {
+			t.Setenv("V42_RU_VPN_TUNNEL", "1")
+		}
+		runner := newRUReachabilityRunner(nil, 5, "release", byFlag)
+		found := 0
+		for _, source := range runner.Sources {
+			var native *reachability.NativeTunnel
+			switch source := source.(type) {
+			case *reachability.VPNGateSource:
+				native = source.Native
+			case *reachability.ObratnoSource:
+				native = source.Native
+			default:
+				continue
+			}
+			found++
+			if native == nil || native.HintsPath != filepath.Join("release", corporateOriginIndex) {
+				t.Fatalf("source %s missing release hints: %+v", source.Name(), native)
+			}
+		}
+		if found != 2 {
+			t.Fatalf("expected both native sources, got %d", found)
+		}
+	}
+}

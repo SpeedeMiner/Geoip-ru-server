@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/reachability/vpntunnel"
 	maintstate "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/state"
 )
 
@@ -222,27 +223,28 @@ type HTTPCheckResult struct {
 
 // Observation is a single probe result from one source/vantage point.
 type Observation struct {
-	Source         string            `json:"source"`
-	Tier           SourceTier        `json:"tier"`
-	AuxiliaryOnly  bool              `json:"auxiliary_only,omitempty"`
-	Collector      string            `json:"collector"`
-	RUASN          uint32            `json:"ru_asn,omitempty"`
-	OperatorName   string            `json:"operator_name,omitempty"`
-	EgressIP       string            `json:"egress_ip,omitempty"`
-	EgressCountry  string            `json:"egress_country,omitempty"`
-	EgressVerified bool              `json:"egress_verified"`
-	ControlOK      bool              `json:"control_ok"`
-	ObservedAt     time.Time         `json:"observed_at"`
-	EvidenceURL    string            `json:"evidence_url,omitempty"`
-	EvidenceSHA256 string            `json:"evidence_sha256,omitempty"`
-	DNS            DNSCheckResult    `json:"dns"`
-	TCP443         TCPCheckResult    `json:"tcp443"`
-	TLSSNI         TLSCheckResult    `json:"tls_sni"`
-	HTTP           HTTPCheckResult   `json:"http"`
-	Status         ObservationStatus `json:"status"`
-	FailureLayer   FailureLayer      `json:"failure_layer,omitempty"`
-	UnknownReason  string            `json:"unknown_reason,omitempty"`
-	Notes          string            `json:"notes,omitempty"`
+	Source         string                 `json:"source"`
+	Tier           SourceTier             `json:"tier"`
+	AuxiliaryOnly  bool                   `json:"auxiliary_only,omitempty"`
+	Collector      string                 `json:"collector"`
+	RUASN          uint32                 `json:"ru_asn,omitempty"`
+	OperatorName   string                 `json:"operator_name,omitempty"`
+	EgressIP       string                 `json:"egress_ip,omitempty"`
+	EgressCountry  string                 `json:"egress_country,omitempty"`
+	EgressVerified bool                   `json:"egress_verified"`
+	ControlOK      bool                   `json:"control_ok"`
+	ObservedAt     time.Time              `json:"observed_at"`
+	EvidenceURL    string                 `json:"evidence_url,omitempty"`
+	ExitReceipt    *vpntunnel.ExitReceipt `json:"vpn_exit_receipt,omitempty"`
+	EvidenceSHA256 string                 `json:"evidence_sha256,omitempty"`
+	DNS            DNSCheckResult         `json:"dns"`
+	TCP443         TCPCheckResult         `json:"tcp443"`
+	TLSSNI         TLSCheckResult         `json:"tls_sni"`
+	HTTP           HTTPCheckResult        `json:"http"`
+	Status         ObservationStatus      `json:"status"`
+	FailureLayer   FailureLayer           `json:"failure_layer,omitempty"`
+	UnknownReason  string                 `json:"unknown_reason,omitempty"`
+	Notes          string                 `json:"notes,omitempty"`
 }
 
 // ASNOperatorSummary aggregates valid primary observations for one Russian ASN.

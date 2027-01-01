@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint"
@@ -14,6 +16,7 @@ import (
 	mainthealth "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/health"
 	maintplanning "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/planning"
 	maintpr "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/pr"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/reachability"
 	maintstate "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/state"
 )
 
@@ -24,6 +27,17 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
+	case "ru-vpn-worker":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if len(rest) != 0 {
+			return exitIOError
+		}
+		if err := reachability.RunNativeWorker(ctx, os.Stdin, stdout); err != nil {
+			fmt.Fprintln(stderr, err)
+			return exitIOError
+		}
+		return exitOK
 	case "findings":
 		if len(rest) == 0 || rest[0] != "enqueue-positive-discovery" {
 			fmt.Fprintln(stderr, "usage: geoip-ctl maint findings enqueue-positive-discovery --shadow <v42-known-shadow.json> --findings-state <v42-findings-state.json> --data-dir .github/data")
@@ -308,6 +322,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		dueOnly := fs.Bool("due-only", false, "mark report as due-only daily maintenance pass")
 		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
 		ruReachability := fs.Bool("ru-reachability", false, "enable bounded public RU reachability probing for disputed review items")
+		ruVPNTunnel := fs.Bool("ru-vpn-tunnel", false, "enable native advisory RU probes in an isolated VPN namespace")
 		ruProbeMaxTargets := fs.Int("ru-probe-max-targets", 10, "maximum prioritized targets for RU reachability probing")
 		actionsOut := fs.String("actions-out", "", "optional path to write proposed maintenance actions JSON")
 		out := fs.String("output", "", "")
@@ -320,7 +335,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if *state != "" || *findingsState != "" || *researchState != "" || *relDir != "" || *asOf != "" || *investigate || *dueOnly || *dryRun || *actionsOut != "" || *out != "" || *sum != "" || *evidence != "" || *evidenceSHA != "" || *evidenceDAT != "" {
+			if *state != "" || *findingsState != "" || *researchState != "" || *relDir != "" || *asOf != "" || *investigate || *ruVPNTunnel || *dueOnly || *dryRun || *actionsOut != "" || *out != "" || *sum != "" || *evidence != "" || *evidenceSHA != "" || *evidenceDAT != "" {
 				fmt.Fprintln(stderr, "ERROR: review-schedule --dry-run-fixture is stdout-only and cannot be combined with state, output, or investigation flags")
 				return exitIOError
 			}
@@ -355,6 +370,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			DueOnly:               *dueOnly,
 			DryRun:                *dryRun,
 			EnableRUReachability:  *ruReachability,
+			NativeTunnelEnabled:   *ruVPNTunnel,
 			RUProbeMaxTargets:     *ruProbeMaxTargets,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
@@ -498,6 +514,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
 		ruReachability := fs.Bool("ru-reachability", false, "enable bounded public RU reachability probing for disputed/regressing findings")
+		ruVPNTunnel := fs.Bool("ru-vpn-tunnel", false, "enable native advisory RU probes in an isolated VPN namespace")
 		ruProbeMaxTargets := fs.Int("ru-probe-max-targets", 10, "maximum prioritized targets for RU reachability probing")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
@@ -513,6 +530,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			OutPath:                  *out,
 			SummaryPath:              *sum,
 			EnableRUReachability:     *ruReachability,
+			NativeTunnelEnabled:      *ruVPNTunnel,
 			RUProbeMaxTargets:        *ruProbeMaxTargets,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
