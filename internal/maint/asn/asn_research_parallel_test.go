@@ -56,6 +56,27 @@ func TestRoutingResearchPreservesPublishedLifecycleOnOutage(t *testing.T) {
 	}
 }
 
+func TestRoutingResearchPreservesActiveBatch(t *testing.T) {
+	path, state, now := newParallelResearchFixture(t, []uint32{64512})
+	entry := state["candidates"].(map[string]any)["64512"].(map[string]any)
+	entry["lifecycle_status"] = "PR_CREATED"
+	entry["admission_batch_id"] = "batch-1"
+	entry["next_recheck_at"] = "2027-01-01T00:00:00Z"
+	entry["dns_research_requested_at"] = now.Add(-time.Minute).Format(time.RFC3339Nano)
+	fetch := func(string) (map[string]any, error) { return nil, fmt.Errorf("source unavailable") }
+	if _, err := runPersistentASNResearchWithWorkers(context.Background(), path, state, fetch, 1, 1, nil, nil, researchCoverageMasks{}, now); err != nil {
+		t.Fatal(err)
+	}
+	state, err := loadResearchProgress(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry = state["candidates"].(map[string]any)["64512"].(map[string]any)
+	if entry["lifecycle_status"] != "PR_CREATED" || entry["admission_batch_id"] != "batch-1" || entry["next_recheck_at"] != "2027-01-01T00:00:00Z" {
+		t.Fatalf("active batch changed during advisory research: %#v", entry)
+	}
+}
+
 func parallelResearchASNFromEndpoint(endpoint string) (uint32, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {

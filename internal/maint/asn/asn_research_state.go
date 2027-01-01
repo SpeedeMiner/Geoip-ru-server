@@ -640,7 +640,9 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 		}
 		previous := researchText(entry["fingerprint"])
 		attempts, _ := researchCounter(entry["recheck_attempts"])
-		protected := dnsPending && (entry["lifecycle_status"] == "ADMITTED" || entry["lifecycle_status"] == "PUBLISHED" || entry["lifecycle_status"] == "PUBLICATION_PENDING" || entry["lifecycle_status"] == "REJECTED_POLICY")
+		// A DNS-triggered investigation is advisory. Existing lifecycle and
+		// batch state must not be replaced by its ASN-level verdict.
+		protected := dnsPending && entry["lifecycle_status"] != nil && entry["lifecycle_status"] != "" && entry["lifecycle_status"] != "NEW"
 		if !protected {
 			entry["next_recheck_at"] = ""
 		}
@@ -661,8 +663,10 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 				persistResearchGeofeed(entry, evidence)
 			}
 		}
-		entry["last_researched_at"] = now.UTC().Format(time.RFC3339Nano)
-		entry["recheck_attempts"] = attempts
+		if !protected {
+			entry["last_researched_at"] = now.UTC().Format(time.RFC3339Nano)
+			entry["recheck_attempts"] = attempts
+		}
 		row["dedup_status"] = "NEW"
 		if previous != "" {
 			row["dedup_status"] = "CHANGED"
