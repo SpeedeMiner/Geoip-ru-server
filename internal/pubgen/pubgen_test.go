@@ -1,6 +1,7 @@
 package pubgen
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -242,12 +243,62 @@ func TestTransientGitHubError(t *testing.T) {
 		want bool
 	}{
 		{"HTTP 500", true}, {"HTTP 502", true}, {"HTTP 503", true}, {"HTTP 504", true}, {"HTTP 429", true},
-		{"HTTP 403 secondary rate limit", true}, {"connection reset", true}, {"HTTP 404", false}, {"HTTP 422", false}, {"HTTP 403 forbidden", false},
+		{"HTTP 403 secondary rate limit", true}, {"connection reset", true},
+		{"gh api DELETE failed: exit status 1: unexpected end of JSON input", true},
+		{"broken pipe", true},
+		{"tls handshake timeout", true},
+		{"http2: client connection lost", true},
+		{"server closed idle connection", true},
+		{"stream error: stream ID 1; INTERNAL_ERROR", true},
+		{"HTTP 404", false}, {"HTTP 422", false}, {"HTTP 403 forbidden", false},
 	} {
 		if got := transientGitHubError(tc.text); got != tc.want {
 			t.Errorf("%q: got %v", tc.text, got)
 		}
 	}
+}
+
+func TestGhDeleteRetriesTransientJSONEOF(t *testing.T) {
+	sleep := func(time.Duration) {}
+
+	t.Run("retries unexpected end of JSON input and succeeds", func(t *testing.T) {
+		attempts := 0
+		err := ghDeleteWithRunner("repos/example/geoip/releases/assets/1", false, sleep, func(context.Context, string) ([]byte, error) {
+			attempts++
+			if attempts == 1 {
+				return []byte("unexpected end of JSON input"), errors.New("exit status 1")
+			}
+			return nil, nil
+		})
+		if err != nil || attempts != 2 {
+			t.Fatalf("err=%v attempts=%d, want nil and 2", err, attempts)
+		}
+	})
+
+	t.Run("returns ErrSnapshotTagNotFound when retry sees HTTP 404 with tolerate404", func(t *testing.T) {
+		attempts := 0
+		err := ghDeleteWithRunner("repos/example/geoip/releases/assets/1", true, sleep, func(context.Context, string) ([]byte, error) {
+			attempts++
+			if attempts == 1 {
+				return []byte("unexpected end of JSON input"), errors.New("exit status 1")
+			}
+			return []byte("gh: Not Found (HTTP 404)"), errors.New("exit status 1")
+		})
+		if !errors.Is(err, ErrSnapshotTagNotFound) || attempts != 2 {
+			t.Fatalf("err=%v attempts=%d, want ErrSnapshotTagNotFound and 2", err, attempts)
+		}
+	})
+
+	t.Run("does not retry deterministic HTTP 422", func(t *testing.T) {
+		attempts := 0
+		err := ghDeleteWithRunner("repos/example/geoip/releases/assets/1", false, sleep, func(context.Context, string) ([]byte, error) {
+			attempts++
+			return []byte("gh: Unprocessable Entity (HTTP 422)"), errors.New("exit status 1")
+		})
+		if err == nil || attempts != 1 {
+			t.Fatalf("err=%v attempts=%d, want non-nil error and 1", err, attempts)
+		}
+	})
 }
 
 func TestReconcileSnapshotRetries(t *testing.T) {
@@ -321,6 +372,53 @@ func TestReconcileRollingRetriesAndSkips(t *testing.T) {
 	}
 	if err := ReconcileRolling("rolling", []string{"a", "b"}, api, func(time.Duration) {}); err != nil || deletes != 1 || uploads != 2 {
 		t.Fatalf("err=%v deletes=%d uploads=%d", err, deletes, uploads)
+	}
+}
+
+func TestReconcileRollingRetriesTransientJSONEOFDelete(t *testing.T) {
+	assets := map[string]map[string]any{
+		"a": {"name": "a", "id": float64(1), "good": true},
+		"b": {"name": "b", "id": float64(2)},
+	}
+	reads, deletes, uploads := 0, 0, 0
+	rereadAfterDelete := false
+	read := func() (map[string]any, error) {
+		reads++
+		if deletes == 1 && assets["b"] == nil {
+			rereadAfterDelete = true
+		}
+		list := []any{}
+		for _, a := range assets {
+			list = append(list, a)
+		}
+		return map[string]any{"tagName": "rolling", "isDraft": false, "isPrerelease": false, "assets": list}, nil
+	}
+	api := RollingFuncs{
+		Read:   read,
+		Create: func() error { return nil },
+		Update: func() error { return nil },
+		Delete: func(id int64) error {
+			if id != 2 {
+				t.Fatalf("unexpected deletion %d", id)
+			}
+			deletes++
+			delete(assets, "b")
+			return errors.New("gh api DELETE failed: exit status 1: unexpected end of JSON input")
+		},
+		Upload: func(p string) error {
+			uploads++
+			assets[p] = map[string]any{"name": p, "id": float64(3), "good": true}
+			return nil
+		},
+		Verify: func(_ string, a map[string]any) error {
+			if a["good"] != true {
+				return errors.New("mismatch")
+			}
+			return nil
+		},
+	}
+	if err := ReconcileRolling("rolling", []string{"a", "b"}, api, func(time.Duration) {}); err != nil || deletes != 1 || uploads != 1 || !rereadAfterDelete {
+		t.Fatalf("err=%v reads=%d deletes=%d uploads=%d rereadAfterDelete=%v", err, reads, deletes, uploads, rereadAfterDelete)
 	}
 }
 
@@ -612,6 +710,9 @@ func TestRollingPathsRejectsLegacy(t *testing.T) {
 }
 
 func TestDefaultRollingAssetPrunePaginates(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell for the offline gh fixture")
+	}
 	root := t.TempDir()
 	policy := fmt.Sprintf(`{"schema":2,"source_profile":"v42-authoritative-core","pipeline_contract":"v42-core-v2","core_blocks":true,"normalized_manifest_sha256":%q,"input_sha256":{}}`, strings.Repeat("a", 64))
 	rollingPolicyFixture(t, root, policy, replay.SchemaRIS)
