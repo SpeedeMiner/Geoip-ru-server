@@ -987,6 +987,20 @@ func TestV42DailyMaintenanceDateGuardAndStateFallback(t *testing.T) {
 	}
 }
 
+func extractShellFunction(t *testing.T, src, name string) string {
+	t.Helper()
+	header := name + "() {"
+	start := strings.Index(src, header)
+	if start < 0 {
+		t.Fatalf("shell function %s not found", name)
+	}
+	end := strings.Index(src[start:], "\n}")
+	if end < 0 {
+		t.Fatalf("shell function %s is not terminated", name)
+	}
+	return src[start : start+end+len("\n}")]
+}
+
 func TestV42ToolchainUpdateCurrentVersions(t *testing.T) {
 	root := repoRoot(t)
 	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "v42-toolchain-update.yml"))
@@ -1008,6 +1022,57 @@ func TestV42ToolchainUpdateCurrentVersions(t *testing.T) {
 		lines[i] = strings.TrimPrefix(lines[i], "          ")
 	}
 	installer := filepath.Join(root, ".github", "scripts", "install_v41_rule_compilers.sh")
+	installerRaw, err := os.ReadFile(installer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinnedBlock := extractShellFunction(t, string(installerRaw), "v41_fetch_pinned_tool")
+	matches := toolPinRe.FindAllStringSubmatch(pinnedBlock, -1)
+	if len(matches) != len(toolPins) {
+		t.Fatalf("expected %d tool pins in v41_fetch_pinned_tool, got %d", len(toolPins), len(matches))
+	}
+	goSDKVerRe := regexp.MustCompile(`/releases/download/[^/]+/go-([0-9]+\.[0-9]+\.[0-9]+)-linux-x64\.tar\.gz$`)
+	compilerVerRe := regexp.MustCompile(`/releases/download/v([0-9]+\.[0-9]+\.[0-9]+)/`)
+	pinnedVersions := make(map[string]string, len(matches))
+	for _, m := range matches {
+		tool, url := m[1], m[2]
+		var vm []string
+		if tool == "go-sdk" {
+			vm = goSDKVerRe.FindStringSubmatch(url)
+		} else {
+			vm = compilerVerRe.FindStringSubmatch(url)
+		}
+		if len(vm) != 2 {
+			t.Fatalf("could not extract version for %s from pinned URL %q", tool, url)
+		}
+		pinnedVersions[tool] = vm[1]
+	}
+
+	goModRaw, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	goModMatch := regexp.MustCompile(`(?m)^go\s+([0-9]+\.[0-9]+\.[0-9]+)\s*$`).FindSubmatch(goModRaw)
+	if len(goModMatch) != 2 {
+		t.Fatal("could not extract go version from go.mod")
+	}
+	if pinnedVersions["go-sdk"] != string(goModMatch[1]) {
+		t.Fatalf("go-sdk pin %q does not match go.mod version %q", pinnedVersions["go-sdk"], string(goModMatch[1]))
+	}
+
+	var wantBuf strings.Builder
+	for _, tool := range []string{"sing-box", "mihomo", "xray", "go-sdk"} {
+		v, ok := pinnedVersions[tool]
+		if !ok {
+			t.Fatalf("missing pinned version for %s", tool)
+		}
+		fmt.Fprintf(&wantBuf, "%s=%s\n", tool, v)
+	}
+	want := wantBuf.String()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("requires bash")
+	}
 	code := "installer=\"$1\"\n" + strings.Join(lines, "\n") + `
 for tool in sing-box mihomo xray go-sdk; do
   old="$(current_version "$tool")"
@@ -1023,9 +1088,137 @@ done
 	if err != nil {
 		t.Fatalf("current_version against installer: %v, %s", err, out)
 	}
-	want := "sing-box=1.14.9\nmihomo=1.19.35\nxray=26.7.28\ngo-sdk=1.26.12\n"
 	if string(out) != want {
 		t.Fatalf("unexpected current versions:\n%s\nwant:\n%s", out, want)
+	}
+}
+
+func TestV42ToolchainUpdateAwkScopedToPinnedTool(t *testing.T) {
+	root := repoRoot(t)
+	wfRaw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "v42-toolchain-update.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wfSrc := string(wfRaw)
+
+	// Verify current_digest() scopes its awk lookup to v41_fetch_pinned_tool().
+	digestStart := strings.Index(wfSrc, "          current_digest() {")
+	if digestStart < 0 {
+		t.Fatal("workflow current_digest function not found")
+	}
+	digestEnd := strings.Index(wfSrc[digestStart:], "\n          }")
+	if digestEnd < 0 {
+		t.Fatal("workflow current_digest function is not terminated")
+	}
+	digestBlock := wfSrc[digestStart : digestStart+digestEnd+len("\n          }")]
+	for _, want := range []string{
+		`/^v41_fetch_pinned_tool\(\) \{/`,
+		`in_pinned && /^}/`,
+		`in_pinned && $1 == tool ")" && $2 == "v41_fetch_compiler"`,
+	} {
+		if !strings.Contains(digestBlock, want) {
+			t.Errorf("current_digest missing required scope guard %q", want)
+		}
+	}
+
+	// Verify the pin-replacement awk block is strictly scoped to v41_fetch_pinned_tool()
+	// and enforces that exactly one line is replaced.
+	awkStart := strings.Index(wfSrc, `            awk -v tool="$tool" -v url="$url" -v digest="${digest#sha256:}" '`)
+	if awkStart < 0 {
+		t.Fatal("workflow pin replacement awk block not found")
+	}
+	awkEnd := strings.Index(wfSrc[awkStart:], `            ' "$installer" > "$RUNNER_TEMP/install_v41_rule_compilers.sh"`)
+	if awkEnd < 0 {
+		t.Fatal("workflow pin replacement awk block is not terminated")
+	}
+	awkBlock := wfSrc[awkStart : awkStart+awkEnd+len(`            ' "$installer" > "$RUNNER_TEMP/install_v41_rule_compilers.sh"`)]
+	for _, want := range []string{
+		`/^v41_fetch_pinned_tool\(\) \{/ { in_pinned=1 }`,
+		`in_pinned && /^}/ { in_pinned=0 }`,
+		`in_pinned && $1 == tool ")" && $2 == "v41_fetch_compiler"`,
+		`replaced++`,
+		`END { if (replaced != 1) exit 1 }`,
+	} {
+		if !strings.Contains(awkBlock, want) {
+			t.Errorf("pin replacement awk missing required guard %q", want)
+		}
+	}
+
+	// Verify install_v41_rule_compilers.sh keeps repo mappings intact in v41_latest_compiler().
+	installerPath := filepath.Join(root, ".github", "scripts", "install_v41_rule_compilers.sh")
+	installerRaw, err := os.ReadFile(installerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	latestBlock := extractShellFunction(t, string(installerRaw), "v41_latest_compiler")
+	for _, want := range []string{
+		"sing-box) repo=SagerNet/sing-box ;;",
+		"mihomo) repo=MetaCubeX/mihomo ;;",
+		"xray) repo=XTLS/Xray-core ;;",
+	} {
+		if !strings.Contains(latestBlock, want) {
+			t.Errorf("v41_latest_compiler missing %q", want)
+		}
+	}
+	if strings.Contains(latestBlock, "v41_fetch_compiler") {
+		t.Error("v41_latest_compiler must not contain v41_fetch_compiler")
+	}
+
+	// Verify v41_mihomo_bin_sha256() matches PinnedMihomoLinuxSHA256 in internal/emit/mrs.go.
+	mihomoBlock := extractShellFunction(t, string(installerRaw), "v41_mihomo_bin_sha256")
+	mihomoScriptMatch := regexp.MustCompile(`'([0-9a-f]{64})'`).FindStringSubmatch(mihomoBlock)
+	if len(mihomoScriptMatch) != 2 {
+		t.Fatal("could not extract SHA-256 from v41_mihomo_bin_sha256")
+	}
+	mrsRaw, err := os.ReadFile(filepath.Join(root, "internal", "emit", "mrs.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mrsMatch := regexp.MustCompile(`PinnedMihomoLinuxSHA256\s*=\s*"([0-9a-f]{64})"`).FindSubmatch(mrsRaw)
+	if len(mrsMatch) != 2 {
+		t.Fatal("could not extract PinnedMihomoLinuxSHA256 from internal/emit/mrs.go")
+	}
+	if mihomoScriptMatch[1] != string(mrsMatch[1]) {
+		t.Fatalf("mihomo binary SHA-256 drift: installer=%s mrs.go=%s", mihomoScriptMatch[1], string(mrsMatch[1]))
+	}
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+
+	// Execute the extracted awk replacement against a temporary copy of the installer.
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+	tmpInstaller := filepath.Join(srcDir, "install_v41_rule_compilers.sh")
+	if err := os.WriteFile(tmpInstaller, installerRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	newURL := "https://github.com/SagerNet/sing-box/releases/download/v1.99.0/sing-box-1.99.0-linux-amd64.tar.gz"
+	newDigest := strings.Repeat("a", 64)
+	runAwk := fmt.Sprintf("set -euo pipefail\nRUNNER_TEMP=%q\ninstaller=%q\ntool=%q\nurl=%q\ndigest=%q\n%s\n",
+		outDir, tmpInstaller, "sing-box", newURL, "sha256:"+newDigest, awkBlock)
+	if out, err := exec.Command("bash", "-c", runAwk).CombinedOutput(); err != nil {
+		t.Fatalf("scoped awk replacement failed: %v: %s", err, out)
+	}
+	updatedRaw, err := os.ReadFile(filepath.Join(outDir, "install_v41_rule_compilers.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedSrc := string(updatedRaw)
+	updatedPinned := extractShellFunction(t, updatedSrc, "v41_fetch_pinned_tool")
+	if !strings.Contains(updatedPinned, newURL) || !strings.Contains(updatedPinned, newDigest) {
+		t.Fatalf("v41_fetch_pinned_tool was not updated:\n%s", updatedPinned)
+	}
+	updatedLatest := extractShellFunction(t, updatedSrc, "v41_latest_compiler")
+	if updatedLatest != latestBlock {
+		t.Fatalf("v41_latest_compiler was unexpectedly modified:\n%s", updatedLatest)
+	}
+
+	// Verify unknown tool triggers END { if (replaced != 1) exit 1 }.
+	runUnknown := fmt.Sprintf("set -euo pipefail\nRUNNER_TEMP=%q\ninstaller=%q\ntool=%q\nurl=%q\ndigest=%q\n%s\n",
+		outDir, tmpInstaller, "unknown-tool", newURL, "sha256:"+newDigest, awkBlock)
+	if out, err := exec.Command("bash", "-c", runUnknown).CombinedOutput(); err == nil {
+		t.Fatalf("expected awk to fail when replaced != 1, got output: %s", out)
 	}
 }
 
