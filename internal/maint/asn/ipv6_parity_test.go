@@ -389,3 +389,124 @@ func TestIPv6ParityMonitorAndDiscoveryAndRoutingStatus(t *testing.T) {
 		}
 	})
 }
+
+func TestResearchASNDetectsGlobalGuardIPv6SubprefixAndPopulatesCandidateFields(t *testing.T) {
+	guards := map[uint32]bool{13335: true}
+	makeFetch := func(country string, failRIR bool) JSONFetcher {
+		return func(endpoint string) (map[string]any, error) {
+			u, _ := url.Parse(endpoint)
+			res := u.Query().Get("resource")
+			ripe := func(data map[string]any) map[string]any {
+				data["resource"] = res
+				return map[string]any{"status": "ok", "data": data}
+			}
+			switch {
+			case strings.Contains(endpoint, "/as-overview/"):
+				return ripe(map[string]any{"holder": "BroadBank RU", "country": country, "announced": true}), nil
+			case strings.Contains(endpoint, "/announced-prefixes/"):
+				return ripe(map[string]any{"prefixes": []any{map[string]any{"prefix": "2001:d00::/24"}}}), nil
+			case strings.Contains(endpoint, "/rir-stats-country/"):
+				if failRIR {
+					return nil, fmt.Errorf("rir-stats unavailable")
+				}
+				return ripe(map[string]any{"located_resources": []any{map[string]any{"location": country}}}), nil
+			case u.Host == "rdap.db.ripe.net":
+				return map[string]any{
+					"startAutnum": json.Number("64522"),
+					"endAutnum":   json.Number("64522"),
+					"name":        "BROADBANK-AS",
+					"country":     country,
+					"entities": []any{
+						map[string]any{
+							"handle": "ORG-BB1-RIPE",
+							"roles":  []any{"registrant"},
+							"vcardArray": []any{
+								"vcard",
+								[]any{
+									[]any{"fn", map[string]any{}, "text", "BroadBank LLC"},
+								},
+							},
+						},
+					},
+				}, nil
+			case u.Host == "www.peeringdb.com":
+				return map[string]any{
+					"data": []any{
+						map[string]any{
+							"asn":       json.Number("64522"),
+							"name":      "BroadBank",
+							"info_type": "Enterprise",
+							"website":   "https://broadbank.ru",
+						},
+					},
+				}, nil
+			case strings.Contains(endpoint, "/routing-status/"):
+				return ripe(map[string]any{
+					"more_specifics": []any{
+						map[string]any{"prefix": "2001:db8:42::/48", "origin": json.Number("64522")},
+						map[string]any{"prefix": "2001:db8:42:ff00::/56", "origin": json.Number("64599")},
+						map[string]any{"prefix": "2001:db8:43::/48", "origin": json.Number("13335")},
+					},
+				}), nil
+			default:
+				return nil, fmt.Errorf("optional endpoint %s", endpoint)
+			}
+		}
+	}
+
+	t.Run("passes guards into FetchIPv6MoreSpecifics and populates candidate fields", func(t *testing.T) {
+		ev := researchASN(context.Background(), 64522, makeFetch("RU", false), guards)
+		if ev["has_global_guard_ipv6_subprefix"] != true {
+			t.Fatalf("expected has_global_guard_ipv6_subprefix=true, got %+v", ev["has_global_guard_ipv6_subprefix"])
+		}
+		guardRoutes, ok := ev["ipv6_more_specific_global_guard_routes"].([]IPv6MoreSpecificRoute)
+		if !ok || len(guardRoutes) != 1 || guardRoutes[0].OriginASN != 13335 || guardRoutes[0].Prefix != "2001:db8:43::/48" {
+			t.Fatalf("expected AS13335 Global Guard route, got %+v", ev["ipv6_more_specific_global_guard_routes"])
+		}
+		msReports, ok := ev["ipv6_more_specifics"].([]IPv6MoreSpecificsReport)
+		if !ok || len(msReports) != 1 || !msReports[0].HasGlobalGuardSubprefix || len(msReports[0].GlobalGuardRoutes) != 1 {
+			t.Fatalf("expected HasGlobalGuardSubprefix on report, got %+v", msReports)
+		}
+
+		candidate := map[string]any{"asn": uint32(64522)}
+		applyResearchEvidence(candidate, ev, map[uint32]bool{}, guards, researchCoverageMasks{})
+
+		foreign, ok := candidate["foreign_ipv6_more_specifics"].([]string)
+		if !ok || !slices.Equal(foreign, []string{"2001:db8:42:ff00::/56", "2001:db8:43::/48"}) {
+			t.Fatalf("unexpected foreign_ipv6_more_specifics: %+v", candidate["foreign_ipv6_more_specifics"])
+		}
+		confirmed, ok := candidate["confirmed_ipv6_subprefixes"].([]ConfirmedIPv6Subprefix)
+		if !ok || len(confirmed) != 1 || confirmed[0].Prefix != "2001:db8:42::/48" || confirmed[0].Country != "RU" || !confirmed[0].MoreSpecificBGP {
+			t.Fatalf("unexpected confirmed_ipv6_subprefixes: %+v", candidate["confirmed_ipv6_subprefixes"])
+		}
+	})
+
+	t.Run("does not fabricate confirmed_ipv6_subprefixes when mandatory source is unavailable", func(t *testing.T) {
+		ev := researchASN(context.Background(), 64522, makeFetch("RU", true), guards)
+		candidate := map[string]any{"asn": uint32(64522)}
+		applyResearchEvidence(candidate, ev, map[uint32]bool{}, guards, researchCoverageMasks{})
+		if candidate["confirmed_ipv6_subprefixes"] != nil {
+			t.Fatalf("must not fabricate confirmed_ipv6_subprefixes on mandatory source outage: %+v", candidate["confirmed_ipv6_subprefixes"])
+		}
+		foreign, ok := candidate["foreign_ipv6_more_specifics"].([]string)
+		if !ok || len(foreign) != 2 {
+			t.Fatalf("foreign/guard exclusions should still be recorded: %+v", candidate["foreign_ipv6_more_specifics"])
+		}
+	})
+
+	t.Run("buildASNResearch propagates guards and populates subprefix fields", func(t *testing.T) {
+		discovery := map[string]any{
+			"candidates": []map[string]any{
+				{"asn": uint32(64522), "organization": "", "presumed_group": "", "discovery_sources": []string{}, "discovery_reasons": []string{}},
+			},
+		}
+		_ = buildASNResearch(context.Background(), discovery, makeFetch("RU", false), 1, map[uint32]bool{}, guards, researchCoverageMasks{})
+		cand := discovery["candidates"].([]map[string]any)[0]
+		if _, ok := cand["confirmed_ipv6_subprefixes"].([]ConfirmedIPv6Subprefix); !ok {
+			t.Fatalf("expected buildASNResearch to populate confirmed_ipv6_subprefixes, got %+v", cand["confirmed_ipv6_subprefixes"])
+		}
+		if foreign, ok := cand["foreign_ipv6_more_specifics"].([]string); !ok || len(foreign) != 2 {
+			t.Fatalf("expected buildASNResearch to populate foreign_ipv6_more_specifics, got %+v", cand["foreign_ipv6_more_specifics"])
+		}
+	})
+}

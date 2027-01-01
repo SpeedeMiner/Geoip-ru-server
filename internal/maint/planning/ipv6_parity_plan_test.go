@@ -1,12 +1,18 @@
 package planning
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	maintasn "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/asn"
 )
 
@@ -194,5 +200,232 @@ func TestAdmissionPlanBroadIPv6PreservesOnlyConfirmedSubprefixes(t *testing.T) {
 	preserved, _ := sub["preserved_cidrs"].([]any)
 	if len(preserved) != 1 || preserved[0] != "2001:db8:42::/48" {
 		t.Fatalf("expected only confirmed 2001:db8:42::/48 preserved, got %+v", preserved)
+	}
+}
+
+func TestEndToEndASNResearchToAdmissionPlanScopedIPv6SubprefixPreservation(t *testing.T) {
+	dataDir, companyTXT := setupIPv6ParityAdmissionFixtures(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, "v42-asn-research-state.json")
+	planPath := filepath.Join(dir, "admission-plan.json")
+
+	// Start with plain pending candidates — NO manual confirmed_ipv6_subprefixes
+	// or foreign_ipv6_more_specifics seeded in state!
+	state := map[string]any{
+		"schema":          "v42-asn-research-state-v1",
+		"state_version":   0,
+		"research_cursor": 0,
+		"candidates": map[string]any{
+			"64522": map[string]any{
+				"asn":                 64522,
+				"lifecycle_status":    "NEW",
+				"automatic_admission": false,
+			},
+			"64523": map[string]any{
+				"asn":                 64523,
+				"lifecycle_status":    "NEW",
+				"automatic_admission": false,
+			},
+		},
+		"research_cursor_meta": map[string]any{},
+		"admission_batches":    map[string]any{},
+	}
+
+	fetch := func(endpoint string) (map[string]any, error) {
+		u, err := url.Parse(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		res := u.Query().Get("resource")
+		ripe := func(data map[string]any) map[string]any {
+			data["resource"] = res
+			return map[string]any{"status": "ok", "data": data}
+		}
+		switch {
+		case strings.Contains(endpoint, "/as-overview/"):
+			if res == "AS64522" {
+				return ripe(map[string]any{"holder": "BroadBank RU", "country": "RU", "announced": true}), nil
+			}
+			return ripe(map[string]any{"holder": "VolumeBank RU", "country": "RU", "announced": true}), nil
+		case strings.Contains(endpoint, "/announced-prefixes/"):
+			if res == "AS64522" {
+				// Broad < /29 prefix triggers ipv6_prefix_too_broad_/24.
+				return ripe(map[string]any{"prefixes": []any{map[string]any{"prefix": "2001:d00::/24"}}}), nil
+			}
+			// /31 = 131072 /48 units (> 65536) triggers exceeds_single_asn_ipv6_volume.
+			return ripe(map[string]any{"prefixes": []any{map[string]any{"prefix": "2001:db8::/31"}}}), nil
+		case strings.Contains(endpoint, "/rir-stats-country/"):
+			return ripe(map[string]any{"located_resources": []any{map[string]any{"location": "RU"}}}), nil
+		case u.Host == "rdap.db.ripe.net":
+			asnNum := "64522"
+			name, orgName, handle := "BROADBANK-AS", "BroadBank LLC", "ORG-BB22-RIPE"
+			if strings.HasSuffix(u.Path, "/64523") {
+				asnNum, name, orgName, handle = "64523", "VOLUMEBANK-AS", "VolumeBank LLC", "ORG-VB23-RIPE"
+			}
+			return map[string]any{
+				"startAutnum": json.Number(asnNum),
+				"endAutnum":   json.Number(asnNum),
+				"name":        name,
+				"country":     "RU",
+				"entities": []any{
+					map[string]any{
+						"handle": handle,
+						"roles":  []any{"registrant"},
+						"vcardArray": []any{
+							"vcard",
+							[]any{
+								[]any{"fn", map[string]any{}, "text", orgName},
+							},
+						},
+					},
+				},
+			}, nil
+		case u.Host == "www.peeringdb.com":
+			if u.Query().Get("asn") == "64522" {
+				return map[string]any{"data": []any{map[string]any{
+					"asn": json.Number("64522"), "name": "BroadBank", "info_type": "Enterprise", "website": "https://broadbank.ru",
+				}}}, nil
+			}
+			return map[string]any{"data": []any{map[string]any{
+				"asn": json.Number("64523"), "name": "VolumeBank", "info_type": "Enterprise", "website": "https://volumebank.ru",
+			}}}, nil
+		case strings.Contains(endpoint, "/routing-status/"):
+			if res == "2001:d00::/24" {
+				return ripe(map[string]any{
+					"more_specifics": []any{
+						map[string]any{"prefix": "2001:db8:42::/48", "origin": json.Number("64522")},
+						map[string]any{"prefix": "2001:db8:42:ff00::/56", "origin": json.Number("64599")}, // foreign cut
+						map[string]any{"prefix": "2001:db8:43::/48", "origin": json.Number("13335")},      // Global Guard
+						map[string]any{"prefix": "2001:db8:44::/48", "origin": json.Number("64522")},      // MOAS with Global Guard
+						map[string]any{"prefix": "2001:db8:44::/48", "origin": json.Number("13335")},      // Global Guard MOAS
+					},
+				}), nil
+			}
+			if res == "2001:db8::/31" {
+				return ripe(map[string]any{
+					"more_specifics": []any{
+						map[string]any{"prefix": "2001:db8:10::/48", "origin": json.Number("64523")},
+						map[string]any{"prefix": "2001:db8:10:fe00::/56", "origin": json.Number("13335")}, // Global Guard cut
+					},
+				}), nil
+			}
+			return nil, fmt.Errorf("unexpected routing-status %s", res)
+		default:
+			return nil, fmt.Errorf("optional endpoint %s", endpoint)
+		}
+	}
+
+	empty := ipset.Space{}
+	masks := maintasn.ResearchCoverageMasks{
+		RU: &empty, Private: &empty, Effective: &empty, Mandatory: &empty, Admission: &empty,
+		DatSHA: "test-dat-sha", MaskSHA: "test-mask-sha",
+	}
+	guards := map[uint32]bool{13335: true}
+
+	if _, err := maintasn.RunPersistentASNResearchWithWorkers(context.Background(), statePath, state, fetch, 5, 1, map[uint32]bool{}, guards, masks, now); err != nil {
+		t.Fatalf("RunPersistentASNResearchWithWorkers failed: %v", err)
+	}
+
+	// Verify state persisted by asn_research automatically includes confirmed & foreign fields.
+	persisted, err := readJSONMap(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cands := persisted["candidates"].(map[string]any)
+	for _, key := range []string{"64522", "64523"} {
+		c := cands[key].(map[string]any)
+		if c["confirmed_ipv6_subprefixes"] == nil || c["foreign_ipv6_more_specifics"] == nil {
+			t.Fatalf("AS%s missing auto-populated subprefix fields in state: %+v", key, c)
+		}
+	}
+
+	// Run admission plan directly on the persisted research state.
+	if err := RunASNAdmissionPlanWithOptions(ASNAdmissionPlanOptions{
+		StatePath:      statePath,
+		DataDir:        dataDir,
+		CompanyTXTPath: companyTXT,
+		OutPath:        planPath,
+		BaseSHA:        strings.Repeat("a", 40),
+		Now:            func() time.Time { return now },
+	}); err != nil {
+		t.Fatalf("RunASNAdmissionPlanWithOptions failed: %v", err)
+	}
+
+	plan, err := readJSONMap(planPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan["has_changes"] != false {
+		t.Fatalf("broad/oversized IPv6 ASNs must not be whole-ASN admitted: %+v", plan)
+	}
+	deferred, ok := plan["deferred"].([]any)
+	if !ok || len(deferred) != 2 {
+		t.Fatalf("expected 2 deferred entries, got %+v", plan["deferred"])
+	}
+
+	byASN := map[string]map[string]any{}
+	for _, raw := range deferred {
+		item := raw.(map[string]any)
+		byASN[fmt.Sprint(item["asn"])] = item
+	}
+
+	parseSpace := func(rawCIDRs []any) ipset.Space {
+		t.Helper()
+		pfxs := make([]netip.Prefix, 0, len(rawCIDRs))
+		for _, c := range rawCIDRs {
+			pfxs = append(pfxs, netip.MustParsePrefix(fmt.Sprint(c)))
+		}
+		sp, err := ipset.FromPrefixes(pfxs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sp
+	}
+
+	// Check AS64522 (ipv6_prefix_too_broad_/24).
+	item22 := byASN["64522"]
+	if item22["reason"] != "ipv6_prefix_too_broad_/24" {
+		t.Fatalf("unexpected reason for AS64522: %+v", item22)
+	}
+	sub22, ok := item22["scoped_ipv6_subprefix_preservation"].(map[string]any)
+	if !ok || sub22["status"] != "PRESERVED_SUBPREFIXES" || sub22["parent_admitted"] != false || sub22["expanded_beyond_confirmed"] != false {
+		t.Fatalf("unexpected AS64522 subprefix preservation: %+v", sub22)
+	}
+	sp22 := parseSpace(sub22["preserved_cidrs"].([]any))
+	if !sp22.V6.ContainsAddr(netip.MustParseAddr("2001:db8:42:1::1")) {
+		t.Fatal("AS64522 confirmed allowed subrange 2001:db8:42:1::1 must be preserved")
+	}
+	for _, excluded := range []string{
+		"2001:db8:42:ff00::1", // foreign more-specific cut
+		"2001:db8:43::1",      // Global Guard subprefix
+		"2001:db8:44::1",      // MOAS with Global Guard
+		"2001:d00:99::1",      // unconfirmed sibling inside /24
+	} {
+		if sp22.V6.ContainsAddr(netip.MustParseAddr(excluded)) {
+			t.Fatalf("AS64522 leaked excluded/unconfirmed IP %s", excluded)
+		}
+	}
+
+	// Check AS64523 (exceeds_single_asn_ipv6_volume).
+	item23 := byASN["64523"]
+	if item23["reason"] != "exceeds_single_asn_ipv6_volume" {
+		t.Fatalf("unexpected reason for AS64523: %+v", item23)
+	}
+	sub23, ok := item23["scoped_ipv6_subprefix_preservation"].(map[string]any)
+	if !ok || sub23["status"] != "PRESERVED_SUBPREFIXES" || sub23["parent_admitted"] != false || sub23["expanded_beyond_confirmed"] != false {
+		t.Fatalf("unexpected AS64523 subprefix preservation: %+v", sub23)
+	}
+	sp23 := parseSpace(sub23["preserved_cidrs"].([]any))
+	if !sp23.V6.ContainsAddr(netip.MustParseAddr("2001:db8:10:1::1")) {
+		t.Fatal("AS64523 confirmed allowed subrange 2001:db8:10:1::1 must be preserved")
+	}
+	for _, excluded := range []string{
+		"2001:db8:10:fe00::1", // Global Guard cut
+		"2001:db9::1",         // unconfirmed sibling inside /31
+	} {
+		if sp23.V6.ContainsAddr(netip.MustParseAddr(excluded)) {
+			t.Fatalf("AS64523 leaked excluded/unconfirmed IP %s", excluded)
+		}
 	}
 }

@@ -529,24 +529,26 @@ func auditMetrics(rows []auditDomainRow, ipv6 bool) map[string]any {
 // MissingAAAARouteGap describes a service already covered by RU in IPv4 whose
 // AAAA route is missing from RU coverage.
 type MissingAAAARouteGap struct {
-	Domain                 string   `json:"domain"`
-	Category               string   `json:"category"`
-	IPv4InRU               []string `json:"ipv4_in_ru"`
-	MissingAAAAIP          string   `json:"missing_aaaa_ip"`
-	Prefix                 string   `json:"prefix"`
-	CoveringPrefix         string   `json:"covering_prefix,omitempty"`
-	MoreSpecificPrefix     string   `json:"more_specific_prefix,omitempty"`
-	OriginASNs             []string `json:"origin_asns"`
-	MoreSpecificOriginASNs []string `json:"more_specific_origin_asns,omitempty"`
-	MoreSpecificConflict   bool     `json:"more_specific_conflict,omitempty"`
-	OriginUnavailable      bool     `json:"origin_source_unavailable,omitempty"`
+	Domain                  string   `json:"domain"`
+	Category                string   `json:"category"`
+	IPv4InRU                []string `json:"ipv4_in_ru"`
+	MissingAAAAIP           string   `json:"missing_aaaa_ip"`
+	Prefix                  string   `json:"prefix"`
+	CoveringPrefix          string   `json:"covering_prefix,omitempty"`
+	MoreSpecificPrefix      string   `json:"more_specific_prefix,omitempty"`
+	OriginASNs              []string `json:"origin_asns"`
+	MoreSpecificOriginASNs  []string `json:"more_specific_origin_asns,omitempty"`
+	MoreSpecificConflict    bool     `json:"more_specific_conflict,omitempty"`
+	MoreSpecificGlobalGuard bool     `json:"more_specific_global_guard,omitempty"`
+	HasGlobalGuardSubprefix bool     `json:"has_global_guard_subprefix,omitempty"`
+	OriginUnavailable       bool     `json:"origin_source_unavailable,omitempty"`
 }
 
 // DiscoverMissingAAAARoutes scans DIRECT_REQUIRED domains that are already
 // covered in IPv4 and automatically discovers missing AAAA routes, checking
 // IPv6 BGP more-specifics to refine prefix and origin ASN attribution.
-func DiscoverMissingAAAARoutes(domains []controlDomain, space ipset.Space, fetch auditJSONFetcher, ecsSubnet string) []MissingAAAARouteGap {
-	report := buildDNSBGPAudit(domains, space, fetch, nil, time.Now().UTC(), ecsSubnet)
+func DiscoverMissingAAAARoutes(domains []controlDomain, space ipset.Space, fetch auditJSONFetcher, ecsSubnet string, guards ...map[uint32]bool) []MissingAAAARouteGap {
+	report := buildDNSBGPAudit(domains, space, fetch, nil, time.Now().UTC(), ecsSubnet, guards...)
 	gaps, _ := report["missing_aaaa_routes"].([]MissingAAAARouteGap)
 	if gaps == nil {
 		return []MissingAAAARouteGap{}
@@ -554,7 +556,11 @@ func DiscoverMissingAAAARoutes(domains []controlDomain, space ipset.Space, fetch
 	return gaps
 }
 
-func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSONFetcher, previous []auditDomainRow, now time.Time, ecsSubnet string) map[string]any {
+func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSONFetcher, previous []auditDomainRow, now time.Time, ecsSubnet string, guards ...map[uint32]bool) map[string]any {
+	var guardMap map[uint32]bool
+	if len(guards) > 0 {
+		guardMap = guards[0]
+	}
 	rows := []auditDomainRow{}
 	findings, deltas := []map[string]any{}, []map[string]any{}
 	missingAAAA := []MissingAAAARouteGap{}
@@ -626,6 +632,9 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 					moreSpecificPrefix := ""
 					var moreSpecificASNs []string
 					moreSpecificConflict := false
+					moreSpecificGlobalGuard := false
+					hasGlobalGuardSubprefix := false
+					var globalGuardRoutes []asn.IPv6MoreSpecificRoute
 					if item.family == "ipv6" && origin.prefix != "" && !origin.invalidPrefix {
 						if parentPfx, err := netip.ParsePrefix(origin.prefix); err == nil && parentPfx.Addr().Is6() {
 							var expectedASN uint32
@@ -634,22 +643,33 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 									expectedASN = parsed
 								}
 							}
-							msReport, cached := moreSpecificsCache[origin.prefix]
+							cacheKey := origin.prefix + "|" + strconv.FormatUint(uint64(expectedASN), 10)
+							msReport, cached := moreSpecificsCache[cacheKey]
 							if !cached {
-								msReport = asn.FetchIPv6MoreSpecifics(fetch, parentPfx, expectedASN, nil)
-								moreSpecificsCache[origin.prefix] = msReport
+								msReport = asn.FetchIPv6MoreSpecifics(fetch, parentPfx, expectedASN, guardMap)
+								moreSpecificsCache[cacheKey] = msReport
 							}
-							if msReport.SourceStatus == "AVAILABLE" && len(msReport.MoreSpecifics) > 0 {
-								if addr, aErr := netip.ParseAddr(ip); aErr == nil {
-									if msPfx, msOrigins, found := asn.FindMostSpecificIPv6Route(msReport.MoreSpecifics, addr); found {
-										coveringPrefix = origin.prefix
-										moreSpecificPrefix = msPfx.String()
-										moreSpecificASNs = asn.FormatOriginASNs(msOrigins)
-										findingPrefix = moreSpecificPrefix
-										if len(moreSpecificASNs) > 0 {
-											findingASNs = moreSpecificASNs
+							if msReport.SourceStatus == "AVAILABLE" {
+								hasGlobalGuardSubprefix = msReport.HasGlobalGuardSubprefix
+								globalGuardRoutes = msReport.GlobalGuardRoutes
+								if len(msReport.MoreSpecifics) > 0 {
+									if addr, aErr := netip.ParseAddr(ip); aErr == nil {
+										if msPfx, msOrigins, found := asn.FindMostSpecificIPv6Route(msReport.MoreSpecifics, addr); found {
+											coveringPrefix = origin.prefix
+											moreSpecificPrefix = msPfx.String()
+											moreSpecificASNs = asn.FormatOriginASNs(msOrigins)
+											findingPrefix = moreSpecificPrefix
+											if len(moreSpecificASNs) > 0 {
+												findingASNs = moreSpecificASNs
+											}
+											for _, o := range msOrigins {
+												if guardMap[o] {
+													moreSpecificGlobalGuard = true
+													break
+												}
+											}
+											moreSpecificConflict = msReport.HasOriginConflict || moreSpecificGlobalGuard
 										}
-										moreSpecificConflict = msReport.HasOriginConflict
 									}
 								}
 							}
@@ -672,22 +692,31 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 						f["more_specific_prefix"] = moreSpecificPrefix
 						f["more_specific_origin_asns"] = moreSpecificASNs
 						f["more_specific_conflict"] = moreSpecificConflict
+						if moreSpecificGlobalGuard {
+							f["more_specific_global_guard"] = true
+						}
+					}
+					if hasGlobalGuardSubprefix {
+						f["has_global_guard_subprefix"] = true
+						f["global_guard_routes"] = globalGuardRoutes
 					}
 					if ipv4CoveredIPv6Gap {
 						f["ipv4_covered_ipv6_gap"] = true
 						f["gap_kind"] = "MISSING_AAAA_FOR_IPV4_COVERED_SERVICE"
 						missingAAAA = append(missingAAAA, MissingAAAARouteGap{
-							Domain:                 row.Domain,
-							Category:               row.Category,
-							IPv4InRU:               slices.Clone(row.IPv4.InRU),
-							MissingAAAAIP:          ip,
-							Prefix:                 findingPrefix,
-							CoveringPrefix:         coveringPrefix,
-							MoreSpecificPrefix:     moreSpecificPrefix,
-							OriginASNs:             slices.Clone(findingASNs),
-							MoreSpecificOriginASNs: slices.Clone(moreSpecificASNs),
-							MoreSpecificConflict:   moreSpecificConflict,
-							OriginUnavailable:      origin.failed,
+							Domain:                  row.Domain,
+							Category:                row.Category,
+							IPv4InRU:                slices.Clone(row.IPv4.InRU),
+							MissingAAAAIP:           ip,
+							Prefix:                  findingPrefix,
+							CoveringPrefix:          coveringPrefix,
+							MoreSpecificPrefix:      moreSpecificPrefix,
+							OriginASNs:              slices.Clone(findingASNs),
+							MoreSpecificOriginASNs:  slices.Clone(moreSpecificASNs),
+							MoreSpecificConflict:    moreSpecificConflict,
+							MoreSpecificGlobalGuard: moreSpecificGlobalGuard,
+							HasGlobalGuardSubprefix: hasGlobalGuardSubprefix,
+							OriginUnavailable:       origin.failed,
 						})
 					}
 					findings = append(findings, f)
@@ -1006,7 +1035,22 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 		nowFn = func() time.Time { return time.Now().UTC() }
 	}
 	now := nowFn().UTC()
-	report := buildDNSBGPAudit(domains, space, asn.AuditFetcher(ctx, client), previous, now, opts.ECSSubnet)
+	dataDir := opts.DataDir
+	if dataDir == "" {
+		dataDir = ".github/data"
+	}
+	guardPath := filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv")
+	if _, statErr := os.Stat(guardPath); os.IsNotExist(statErr) && opts.DataDir == "" && opts.DomainsPath != "" {
+		alt := filepath.Join(filepath.Dir(opts.DomainsPath), "v41-global-infrastructure-asns.tsv")
+		if _, altErr := os.Stat(alt); altErr == nil {
+			guardPath = alt
+		}
+	}
+	guards, err := replay.LoadGlobalGuardASNs(guardPath)
+	if err != nil {
+		return err
+	}
+	report := buildDNSBGPAudit(domains, space, asn.AuditFetcher(ctx, client), previous, now, opts.ECSSubnet, guards)
 	report["release_dat_sha256"] = manifest.Assets["geoip_RU.dat"].SHA256
 	attributeDNSFindings(report["findings"].([]map[string]any), categories, dnsAuditRules(opts.ReleaseDir, manifest, opts.DataDir))
 	policies := map[string]string{}

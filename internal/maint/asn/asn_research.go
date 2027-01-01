@@ -19,11 +19,15 @@ import (
 
 // researchASN collects fresh evidence only. Discovery labels never become claims.
 // Classification revalidates claims separately from collection.
-func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher) map[string]any {
-	return researchASNWithGeofeedClient(ctx, asn, fetch, nil)
+func researchASN(ctx context.Context, asn uint32, fetch auditJSONFetcher, guards ...map[uint32]bool) map[string]any {
+	return researchASNWithGeofeedClient(ctx, asn, fetch, nil, guards...)
 }
 
-func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJSONFetcher, geofeedClient *http.Client) map[string]any {
+func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJSONFetcher, geofeedClient *http.Client, guards ...map[uint32]bool) map[string]any {
+	var guardMap map[uint32]bool
+	if len(guards) > 0 {
+		guardMap = guards[0]
+	}
 	subject := fmt.Sprintf("AS%d", asn)
 	stamp := time.Now().UTC().Format(time.RFC3339Nano)
 	sources := map[string]bool{}
@@ -360,6 +364,8 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 	// outages into mandatory errors.
 	ipv6MoreSpecifics := []IPv6MoreSpecificsReport{}
 	ipv6MoreSpecificConflicts := []IPv6MoreSpecificRoute{}
+	ipv6MoreSpecificGuardRoutes := []IPv6MoreSpecificRoute{}
+	hasGlobalGuardIPv6Subprefix := false
 	if len(v6) > 0 && ctx.Err() == nil {
 		sampledV6 := map[string]bool{}
 		v6CheckList := make([]string, 0, min(4, len(v6)))
@@ -387,7 +393,7 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 			if err != nil {
 				continue
 			}
-			ms := FetchIPv6MoreSpecifics(fetch, p, asn, nil)
+			ms := FetchIPv6MoreSpecifics(fetch, p, asn, guardMap)
 			if ms.SourceStatus == "AVAILABLE" {
 				sources["ripestat:routing-status"] = true
 				if len(ms.MoreSpecifics) > 0 {
@@ -395,6 +401,10 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 				}
 				if len(ms.ForeignOriginRoutes) > 0 {
 					ipv6MoreSpecificConflicts = append(ipv6MoreSpecificConflicts, ms.ForeignOriginRoutes...)
+				}
+				if len(ms.GlobalGuardRoutes) > 0 {
+					ipv6MoreSpecificGuardRoutes = append(ipv6MoreSpecificGuardRoutes, ms.GlobalGuardRoutes...)
+					hasGlobalGuardIPv6Subprefix = true
 				}
 			}
 		}
@@ -450,7 +460,7 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 		switch s {
 		case "peeringdb:net":
 			families["PEERINGDB"] = true
-		case "ripestat:announced-prefixes":
+		case "ripestat:announced-prefixes", "ripestat:routing-status":
 			families["BGP_ROUTING"] = true
 		case "ripestat:rpki-validation":
 			families["RPKI"] = true
@@ -474,6 +484,12 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 	}
 	if len(ipv6MoreSpecificConflicts) > 0 {
 		evidence["ipv6_more_specific_conflicts"] = ipv6MoreSpecificConflicts
+	}
+	if len(ipv6MoreSpecificGuardRoutes) > 0 {
+		evidence["ipv6_more_specific_global_guard_routes"] = ipv6MoreSpecificGuardRoutes
+	}
+	if hasGlobalGuardIPv6Subprefix {
+		evidence["has_global_guard_ipv6_subprefix"] = true
 	}
 	return evidence
 }
@@ -604,6 +620,8 @@ func applyResearchEvidence(candidate map[string]any, evidence map[string]any, kn
 	evidence["discovery_reasons"] = candidate["discovery_reasons"]
 	evidence["discovery_sources"] = candidate["discovery_sources"]
 	candidate["research_evidence"] = evidence
+	delete(candidate, "confirmed_ipv6_subprefixes")
+	delete(candidate, "foreign_ipv6_more_specifics")
 	for key, value := range evaluateResearchCandidate(evidence, known, guards) {
 		candidate[key] = value
 	}
@@ -669,7 +687,7 @@ func buildASNResearch(ctx context.Context, discovery map[string]any, fetch audit
 		if ctx.Err() != nil {
 			break
 		}
-		evidence := researchASN(ctx, candidate["asn"].(uint32), fetch)
+		evidence := researchASN(ctx, candidate["asn"].(uint32), fetch, guards)
 		if ctx.Err() != nil {
 			break
 		}
@@ -1103,7 +1121,8 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 	case "SERVICE_OVERLAY_REVIEW":
 		admissionMode = "overlay_review"
 	}
-	return map[string]any{
+	confirmedV6, foreignV6 := deriveIPv6SubprefixFields(e, asn, guards, affiliation, regional, families, list("sources"), mandatory, conflicts)
+	out := map[string]any{
 		"asn": asn, "organization": best, "org_handle": str("org_handle"),
 		"proposed_group": group, "organization_relationship": relationship,
 		"registration_country": regCountry, "regional_affiliation": affiliation,
@@ -1132,6 +1151,154 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 			"rules_version": "v42-auto-research-v3-lineage-go-advisory",
 		},
 	}
+	if len(confirmedV6) > 0 {
+		out["confirmed_ipv6_subprefixes"] = confirmedV6
+	}
+	if len(foreignV6) > 0 {
+		out["foreign_ipv6_more_specifics"] = foreignV6
+	}
+	return out
+}
+
+func decodeIPv6MoreSpecificReports(raw any) []IPv6MoreSpecificsReport {
+	if raw == nil {
+		return nil
+	}
+	if typed, ok := raw.([]IPv6MoreSpecificsReport); ok {
+		return typed
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	var out []IPv6MoreSpecificsReport
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil
+	}
+	return out
+}
+
+func decodeIPv6MoreSpecificRoutes(raw any) []IPv6MoreSpecificRoute {
+	if raw == nil {
+		return nil
+	}
+	if typed, ok := raw.([]IPv6MoreSpecificRoute); ok {
+		return typed
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	var out []IPv6MoreSpecificRoute
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil
+	}
+	return out
+}
+
+// deriveIPv6SubprefixFields bridges fresh IPv6 BGP more-specific observations
+// from asn_research into candidate state fields consumed by admission planning:
+//   - foreign_ipv6_more_specifics: canonical CIDRs from foreign-origin and Global Guard more-specifics
+//   - confirmed_ipv6_subprefixes: same-origin more-specifics corroborated by >=2 independent
+//     evidence families including a non-BGP regional family (e.g. RIR_REGISTRATION / OPERATOR_GEOFEED)
+//     and an unambiguous regional country, without fabricating claims on outage or conflict.
+func deriveIPv6SubprefixFields(
+	e map[string]any,
+	asn uint32,
+	guards map[uint32]bool,
+	affiliation string,
+	regional map[string]any,
+	families, sources, mandatory, conflicts []string,
+) ([]ConfirmedIPv6Subprefix, []string) {
+	reports := decodeIPv6MoreSpecificReports(e["ipv6_more_specifics"])
+	conflictRoutes := decodeIPv6MoreSpecificRoutes(e["ipv6_more_specific_conflicts"])
+	guardRoutes := decodeIPv6MoreSpecificRoutes(e["ipv6_more_specific_global_guard_routes"])
+
+	foreignSet := map[string]bool{}
+	addForeign := func(rawPrefix string) {
+		if p, err := canonicalIPv6Subprefix(rawPrefix); err == nil {
+			foreignSet[p.String()] = true
+		}
+	}
+	for _, rep := range reports {
+		if rep.SourceStatus != "AVAILABLE" {
+			continue
+		}
+		for _, r := range rep.ForeignOriginRoutes {
+			addForeign(r.Prefix)
+		}
+		for _, r := range rep.GlobalGuardRoutes {
+			addForeign(r.Prefix)
+		}
+		for _, r := range rep.MoreSpecifics {
+			if guards[r.OriginASN] || (asn > 0 && r.OriginASN != asn) {
+				addForeign(r.Prefix)
+			}
+		}
+	}
+	for _, r := range conflictRoutes {
+		addForeign(r.Prefix)
+	}
+	for _, r := range guardRoutes {
+		addForeign(r.Prefix)
+	}
+	foreignCIDRs := sortedKeys(foreignSet)
+
+	isRegional := affiliation == "RU" || affiliation == "BY" || affiliation == "KZ"
+	if asn == 0 || guards[asn] || !isRegional || len(mandatory) > 0 || len(conflicts) > 0 || len(families) < 2 {
+		return nil, foreignCIDRs
+	}
+	if regional["status"] == "CONFLICT" {
+		return nil, foreignCIDRs
+	}
+	rv, _ := regional["values"].([]string)
+	if len(rv) != 1 || rv[0] != affiliation {
+		return nil, foreignCIDRs
+	}
+	regFamilies, _ := regional["independent_families"].([]string)
+	hasNonBGPRegional := false
+	for _, fam := range regFamilies {
+		if fam != "" && fam != "BGP_ROUTING" {
+			hasNonBGPRegional = true
+			break
+		}
+	}
+	if !hasNonBGPRegional {
+		return nil, foreignCIDRs
+	}
+
+	sameSet := map[string]bool{}
+	for _, rep := range reports {
+		if rep.SourceStatus != "AVAILABLE" {
+			continue
+		}
+		for _, raw := range rep.SameOriginPrefixes {
+			p, err := canonicalIPv6Subprefix(raw)
+			if err != nil || p.Bits() < DefaultMinPreservedIPv6PrefixLen {
+				continue
+			}
+			// Never nominate an exact prefix that also has a foreign or Global Guard origin (MOAS).
+			if foreignSet[p.String()] {
+				continue
+			}
+			sameSet[p.String()] = true
+		}
+	}
+	if len(sameSet) == 0 {
+		return nil, foreignCIDRs
+	}
+	confirmed := make([]ConfirmedIPv6Subprefix, 0, len(sameSet))
+	for _, pfx := range sortedKeys(sameSet) {
+		confirmed = append(confirmed, ConfirmedIPv6Subprefix{
+			Prefix:              pfx,
+			OriginASN:           asn,
+			Country:             affiliation,
+			EvidenceSources:     append([]string{}, sources...),
+			IndependentFamilies: append([]string{}, families...),
+			MoreSpecificBGP:     true,
+		})
+	}
+	return confirmed, foreignCIDRs
 }
 
 func normalizeResearchGroup(org string, asn uint32) string {

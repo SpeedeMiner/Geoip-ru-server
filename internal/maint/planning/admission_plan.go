@@ -530,7 +530,20 @@ func scopedIPv6SubprefixPreservation(entry map[string]any, asn uint32, guards ma
 	}
 	var foreign []string
 	if rawForeign := entry["foreign_ipv6_more_specifics"]; rawForeign != nil {
-		foreign, _ = planningDecode[[]string](rawForeign)
+		var fErr error
+		foreign, fErr = planningDecode[[]string](rawForeign)
+		if fErr != nil {
+			return &maintasn.IPv6SubprefixPreservationResult{
+				Status:                   "INVALID_INPUT",
+				ParentCIDRs:              []string{},
+				PreservedCIDRs:           []string{},
+				RejectedSubprefixes:      []maintasn.RejectedIPv6Subprefix{},
+				PreservedV6IPs:           "0",
+				UnconfirmedExcludedV6IPs: "0",
+				DeniedExcludedV6IPs:      "0",
+				Reason:                   "invalid_foreign_ipv6_more_specifics",
+			}
+		}
 	}
 	var asnMask maintasn.ResearchCoverageMasks
 	if masks != nil {

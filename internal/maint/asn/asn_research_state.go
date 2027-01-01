@@ -727,6 +727,8 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 			attempts++
 		}
 		if !protected {
+			delete(entry, "confirmed_ipv6_subprefixes")
+			delete(entry, "foreign_ipv6_more_specifics")
 			for k, v := range row {
 				if k != "research_evidence" || len(researchStrings(entry["external_candidate_imports"])) > 0 {
 					entry[k] = v
@@ -768,7 +770,7 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 					break
 				}
 				index := (start + i) % len(queue)
-				evidence := researchASN(ctx, queue[index], fetch)
+				evidence := researchASN(ctx, queue[index], fetch, guards)
 				if ctx.Err() != nil {
 					break // An interrupted collection does not consume its queue position.
 				}
@@ -801,7 +803,7 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 							return
 						}
 						index := (start + seq) % len(queue)
-						evidence := researchASN(workerCtx, queue[index], fetch)
+						evidence := researchASN(workerCtx, queue[index], fetch, guards)
 						aborted := workerCtx.Err() != nil
 						results <- researchJobResult{seq: seq, evidence: evidence, aborted: aborted}
 						if aborted {

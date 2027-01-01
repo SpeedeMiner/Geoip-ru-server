@@ -3,6 +3,8 @@ package maint
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	maintasn "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/asn"
 	maintpr "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/pr"
 )
 
@@ -263,5 +266,114 @@ func TestPureIPv6AdmissionPRSyncWithInMemoryTransport(t *testing.T) {
 	})
 	if res.Status != "PR_CREATED" || res.Action != "created" || !res.AutoMergeEnabled || transport.CreateCalls != 1 {
 		t.Fatalf("expected pure-IPv6 PR created with auto-merge, got %+v (creates=%d)", res, transport.CreateCalls)
+	}
+}
+
+func TestDNSBGPAuditDetectsGlobalGuardIPv6Subprefix(t *testing.T) {
+	space, err := ipset.FromPrefixes([]netip.Prefix{
+		netip.MustParsePrefix("192.0.2.0/24"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	domains := []controlDomain{
+		{"guard-subprefix.example", "bank", "DIRECT_REQUIRED", ""},
+	}
+	guards := map[uint32]bool{13335: true}
+
+	fetch := func(endpoint string) (map[string]any, error) {
+		u, err := url.Parse(endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Host == "dns.google" {
+			if u.Query().Get("type") == "AAAA" {
+				return decodeStateJSON([]byte(`{"Status":0,"Answer":[{"type":28,"data":"2001:db8:142::1"}]}`))
+			}
+			return decodeStateJSON([]byte(`{"Status":0,"Answer":[{"type":1,"data":"192.0.2.50"}]}`))
+		}
+		if strings.Contains(endpoint, "/network-info/") {
+			if u.Query().Get("resource") == "2001:db8:142::1" {
+				return decodeStateJSON([]byte(`{"data":{"prefix":"2001:db8:100::/40","asns":["64500"]}}`))
+			}
+			return decodeStateJSON([]byte(`{"data":{"prefix":"192.0.2.0/24","asns":["64500"]}}`))
+		}
+		if strings.Contains(endpoint, "/routing-status/") {
+			return decodeStateJSON([]byte(`{"status":"ok","data":{"resource":"2001:db8:100::/40","more_specifics":[{"prefix":"2001:db8:142::/48","origin":13335}]}}`))
+		}
+		return nil, fmt.Errorf("unexpected endpoint %s", endpoint)
+	}
+
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	report := buildDNSBGPAudit(domains, space, fetch, nil, now, "", guards)
+	findings := report["findings"].([]map[string]any)
+	if len(findings) != 1 {
+		t.Fatalf("expected 1 finding, got %+v", findings)
+	}
+	f := findings[0]
+	if f["more_specific_conflict"] != true || f["more_specific_global_guard"] != true || f["has_global_guard_subprefix"] != true {
+		t.Fatalf("expected Global Guard subprefix flags on finding, got %+v", f)
+	}
+	guardRoutes, ok := f["global_guard_routes"].([]maintasn.IPv6MoreSpecificRoute)
+	if !ok || len(guardRoutes) != 1 || guardRoutes[0].OriginASN != 13335 || guardRoutes[0].Prefix != "2001:db8:142::/48" {
+		t.Fatalf("expected AS13335 in global_guard_routes, got %+v", f["global_guard_routes"])
+	}
+
+	gaps := DiscoverMissingAAAARoutes(domains, space, fetch, "", guards)
+	if len(gaps) != 1 || !gaps[0].MoreSpecificConflict || !gaps[0].MoreSpecificGlobalGuard || !gaps[0].HasGlobalGuardSubprefix || !slices.Equal(gaps[0].OriginASNs, []string{"AS13335"}) {
+		t.Fatalf("unexpected Global Guard MissingAAAARouteGap: %+v", gaps)
+	}
+
+	// End-to-end RunDNSBGPAuditWithOptions loads v41-global-infrastructure-asns.tsv from DataDir.
+	dataDir, releaseDir := setupQualityAuditFixtures(t)
+	guardTSV := "ASN\tPROVIDER\tPOLICY\tEVIDENCE_URL\tIPVERSE_OWNER\tIPVERSE_EVIDENCE\nAS13335\tCloudflare\tDENY_GEOIP_ONLY\thttps://rdap.org/autnum/13335\tCloudflare Inc.\thttps://example.com\n"
+	if err := os.WriteFile(filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv"), []byte(guardTSV), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	domainsPath := filepath.Join(dataDir, "v42-dns-audit-domains.tsv")
+	if err := os.WriteFile(domainsPath, []byte("domain\tcategory\texpected_policy\tnotes\nguard-subprefix.example\tbank\tDIRECT_REQUIRED\ttest\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	httpClient := &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			doc, err := fetch(req.URL.String())
+			if err != nil {
+				return nil, err
+			}
+			body, err := json.Marshal(doc)
+			if err != nil {
+				return nil, err
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(string(body))),
+				Request:    req,
+			}, nil
+		}),
+	}
+	outPath := filepath.Join(t.TempDir(), "audit.json")
+	if err := RunDNSBGPAuditWithOptions(DNSBGPAuditOptions{
+		DataDir:     dataDir,
+		ReleaseDir:  releaseDir,
+		DomainsPath: domainsPath,
+		OutPath:     outPath,
+		HTTPClient:  httpClient,
+		Now:         func() time.Time { return now },
+	}); err != nil {
+		t.Fatalf("RunDNSBGPAuditWithOptions failed: %v", err)
+	}
+	doc, err := readJSONMap(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outFindings := doc["findings"].([]any)
+	if len(outFindings) != 1 {
+		t.Fatalf("expected 1 finding in written report, got %+v", outFindings)
+	}
+	of := outFindings[0].(map[string]any)
+	if of["has_global_guard_subprefix"] != true || of["more_specific_global_guard"] != true || of["more_specific_conflict"] != true {
+		t.Fatalf("RunDNSBGPAuditWithOptions did not record Global Guard subprefix flags: %+v", of)
 	}
 }
