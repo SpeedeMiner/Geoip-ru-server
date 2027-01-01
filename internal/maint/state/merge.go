@@ -1200,7 +1200,8 @@ func MergeASNAuditPrev(remoteState, localState map[string]any) map[string]any {
 	return merged
 }
 
-// MergeDNSBGPAuditPrev keeps the strictly newer dns_bgp_audit_prev.json report.
+// MergeDNSBGPAuditPrev keeps the newer report while retaining independent
+// routing verifications written by concurrent quality-audit runs.
 func MergeDNSBGPAuditPrev(remoteState, localState map[string]any) map[string]any {
 	if len(remoteState) == 0 {
 		return cloneStateMap(localState)
@@ -1208,10 +1209,69 @@ func MergeDNSBGPAuditPrev(remoteState, localState map[string]any) map[string]any
 	if len(localState) == 0 {
 		return cloneStateMap(remoteState)
 	}
-	if compareTimestampText(stateString(localState, "generated_at"), stateString(remoteState, "generated_at")) >= 0 {
-		return cloneStateMap(localState)
+	newer, older := localState, remoteState
+	if compareTimestampText(stateString(localState, "generated_at"), stateString(remoteState, "generated_at")) < 0 {
+		newer, older = remoteState, localState
 	}
-	return cloneStateMap(remoteState)
+	merged := cloneStateMap(newer)
+	read := func(doc map[string]any) ([]map[string]any, bool) {
+		raw, exists := doc["routing_verification"]
+		if !exists {
+			return nil, true
+		}
+		data, err := json.Marshal(raw)
+		if err != nil {
+			return nil, false
+		}
+		var rows []map[string]any
+		if json.Unmarshal(data, &rows) != nil || rows == nil {
+			return nil, false
+		}
+		return rows, true
+	}
+	oldRows, oldOK := read(older)
+	newRows, newOK := read(newer)
+	if !oldOK || !newOK || (oldRows == nil && newRows == nil) {
+		return merged
+	}
+	items := map[string]map[string]any{}
+	runID := func(v any) uint64 {
+		run, _ := v.(string)
+		idx := strings.LastIndexByte(run, '/')
+		if idx < 0 {
+			return 0
+		}
+		n, _ := strconv.ParseUint(run[idx+1:], 10, 64)
+		return n
+	}
+	for _, group := range [][]map[string]any{oldRows, newRows} {
+		for _, row := range group {
+			key := strings.Join([]string{stateString(row, "domain"), stateString(row, "family"), stateString(row, "ip"), stateString(row, "outcome")}, "\x00")
+			prior := items[key]
+			if prior != nil {
+				oldRun, newRun := runID(prior["observed_run"]), runID(row["observed_run"])
+				oldAttempt, newAttempt := stateInt(prior["observed_attempt"]), stateInt(row["observed_attempt"])
+				if oldRun > newRun || (oldRun == newRun && oldAttempt > newAttempt) {
+					continue
+				}
+				if oldRun == newRun && oldAttempt == newAttempt && prior["status"] == "RESOLVED" && row["status"] != "RESOLVED" {
+					continue
+				}
+			}
+			items[key] = cloneStateMap(row)
+		}
+	}
+	keys := make([]string, 0, len(items))
+	for key := range items {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	rows := make([]any, 0, len(keys))
+	for _, key := range keys {
+		rows = append(rows, items[key])
+	}
+	merged["routing_verification"] = rows
+	return merged
 }
 
 // MergeStateFile dispatches deterministic merge for any canonical managed state file.

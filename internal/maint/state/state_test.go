@@ -277,3 +277,21 @@ func TestRetentionFailureAnchorMergeAndDiagnostics(t *testing.T) {
 		t.Fatal("merge result malformed")
 	}
 }
+
+func TestDNSVerificationConcurrentMergeRetainsObservations(t *testing.T) {
+	row := func(ip, status, run string) map[string]any {
+		return map[string]any{"domain": "example.test", "family": "ipv4", "ip": ip, "outcome": "FN", "status": status, "observed_run": "https://example.test/runs/" + run, "observed_attempt": 1}
+	}
+	older := map[string]any{"generated_at": "2026-12-01T00:00:00Z", "routing_verification": []any{row("192.0.2.1", "RESOLVED", "1"), row("192.0.2.2", "WAITING_FIX", "1")}}
+	newer := map[string]any{"generated_at": "2026-12-02T00:00:00Z", "routing_verification": []any{row("192.0.2.1", "WAITING_FIX", "1"), row("192.0.2.3", "WAITING_NEWER_RELEASE", "2")}}
+	got := MergeDNSBGPAuditPrev(older, newer)["routing_verification"].([]any)
+	if len(got) != 3 || got[0].(map[string]any)["status"] != "RESOLVED" {
+		t.Fatalf("concurrent verification lost: %#v", got)
+	}
+	reopened := row("192.0.2.1", "WAITING_NEWER_RELEASE", "3")
+	newer["routing_verification"] = []any{reopened}
+	got = MergeDNSBGPAuditPrev(older, newer)["routing_verification"].([]any)
+	if got[0].(map[string]any)["status"] != "WAITING_NEWER_RELEASE" {
+		t.Fatalf("new incident was not reopened: %#v", got)
+	}
+}
