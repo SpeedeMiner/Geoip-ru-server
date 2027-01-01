@@ -668,6 +668,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		asnAudit := fs.String("asn-audit", "", "ASN audit or due recheck report JSON")
 		fixture := fs.String("dry-run-fixture", "", "isolated planning fixture JSON; stdout only")
 		review := fs.String("review", "", "review schedule report JSON")
+		reviewDates := fs.String("review-dates", "", "optional verify-review-dates report JSON (for RKN freshness owner review)")
+		ruBlockedFP := fs.String("ru-blocked-fp", "", "optional RU-BLOCKED FP audit report JSON")
 		telegramCIDR := fs.String("telegram-cidr-audit", "", "official Telegram CIDR audit JSON")
 		dataDir := fs.String("data-dir", ".github/data", "data directory containing registries")
 		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
@@ -680,7 +682,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if *state != "" || *findingsState != "" || *researchState != "" || *releaseDir != "" || *asnAudit != "" || *review != "" || *telegramCIDR != "" || *baseSHA != "" || *asOf != "" || *dryRun || *out != "" {
+			if *state != "" || *findingsState != "" || *researchState != "" || *releaseDir != "" || *asnAudit != "" || *review != "" || *reviewDates != "" || *ruBlockedFP != "" || *telegramCIDR != "" || *baseSHA != "" || *asOf != "" || *dryRun || *out != "" {
 				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
 				return exitIOError
 			}
@@ -703,6 +705,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			ReleaseDir:        *releaseDir,
 			ASNAuditPath:      *asnAudit,
 			ReviewPath:        *review,
+			ReviewDatesPath:   *reviewDates,
+			RUBlockedFPPath:   *ruBlockedFP,
 			TelegramCIDRPath:  *telegramCIDR,
 			DataDir:           *dataDir,
 			CompanyTXTPath:    *companyTXT,

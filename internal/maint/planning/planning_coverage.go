@@ -243,7 +243,7 @@ func evaluatePlanningModel(op planningOperands, fs planningFixedSpaces, masks re
 }
 
 var planningCoverageFiles = func() map[string]bool {
-	out := map[string]bool{companyPlanFile: true, companyTXTPlanFile: true, policyPlanFile: true, overlayPlanFile: true, planningRoutingFile: true}
+	out := map[string]bool{companyPlanFile: true, companyTXTPlanFile: true, policyPlanFile: true, overlayPlanFile: true, planningRoutingFile: true, planningOperatorFile: true}
 	for _, name := range planningModeledFiles {
 		out[name] = true
 	}

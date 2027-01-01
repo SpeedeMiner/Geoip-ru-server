@@ -332,17 +332,59 @@ func dueFinding(entry map[string]any, now time.Time) bool {
 }
 
 type findingObservation struct {
-	row            asnMonitorRow
-	evidence       string
-	risk           string
-	note           string
-	guard          bool
-	moasPrefix     string
-	moasPrefixes   []string
-	moasIncomplete bool
-	moasOrigins    []uint32
-	groups         map[uint32]string
-	guards         map[uint32]bool
+	row                asnMonitorRow
+	evidence           string
+	risk               string
+	note               string
+	guard              bool
+	prevHolder         string
+	now                time.Time
+	independentRouting *IndependentRoutingStatus
+	moasPrefix         string
+	moasPrefixes       []string
+	moasIncomplete     bool
+	moasOrigins        []uint32
+	groups             map[uint32]string
+	guards             map[uint32]bool
+}
+
+func snapshotIndependentFamilies(snap *asnSnapshot) []string {
+	if snap == nil {
+		return nil
+	}
+	fams := map[string]bool{}
+	for _, src := range snap.Sources {
+		if _, _, fam, _, _ := researchSourceSpec(src); fam != "" {
+			fams[fam] = true
+		}
+	}
+	if len(fams) == 0 {
+		if strings.TrimSpace(snap.Holder) != "" {
+			fams["RIR_REGISTRATION"] = true
+		}
+		if snap.Announced || len(snap.IPv4)+len(snap.IPv6) > 0 {
+			fams["BGP_ROUTING"] = true
+		}
+	}
+	return sortedKeys(fams)
+}
+
+func findingUnannouncedDays(entry map[string]any, now time.Time) int {
+	if entry == nil {
+		return 0
+	}
+	firstSeen := researchTime(entry["first_seen"])
+	if firstSeen.IsZero() {
+		return 0
+	}
+	ref := now
+	if ref.IsZero() {
+		ref = researchTime(entry["last_seen"])
+	}
+	if ref.IsZero() || ref.Before(firstSeen) {
+		return 0
+	}
+	return int(ref.Sub(firstSeen).Hours() / 24)
 }
 
 // Reconciliation uses verified monitor evidence only. Deep investigations and
@@ -372,6 +414,16 @@ func investigateObservedFinding(kind string, obs findingObservation, entry map[s
 			result.sub = "TEMPORARILY_UNOBSERVED"
 		}
 		result.evidence["holder"] = row.Snapshot.Holder
+		result.evidence["unannounced_days"] = findingUnannouncedDays(entry, obs.now)
+		if obs.independentRouting != nil {
+			result.evidence["independent_routing"] = map[string]any{
+				"source_status":    obs.independentRouting.SourceStatus,
+				"active":           obs.independentRouting.Active,
+				"v4_prefixes":      obs.independentRouting.V4Prefixes,
+				"v6_prefixes":      obs.independentRouting.V6Prefixes,
+				"ris_peers_seeing": obs.independentRouting.RISPeersSeeing,
+			}
+		}
 	case "NEW_PREFIXES_DETECTED":
 		result.status, result.sub, result.action, result.days = "CONFIRMED", "PREFIXES_RECORDED", "REVIEW_NEW_PREFIX_COVERAGE", 14
 		if coverage, err := computeExactResearchCoverage(row.Snapshot.IPv4, row.Snapshot.IPv6, masks); err == nil {
@@ -382,6 +434,27 @@ func investigateObservedFinding(kind string, obs findingObservation, entry map[s
 		}
 	case "OWNER_CHANGED":
 		result.status, result.sub, result.severity, result.action = "CONFIRMED", "OWNERSHIP_CHANGE_OBSERVED", "HIGH", "CREATE_CORRECTIVE_PLAN_OWNERSHIP_CHANGE"
+		prevHolder := strings.TrimSpace(obs.prevHolder)
+		curHolder := strings.TrimSpace(row.Snapshot.Holder)
+		if prevHolder == "" || curHolder == "" {
+			if before, after, ok := strings.Cut(obs.evidence, " -> "); ok {
+				if prevHolder == "" {
+					prevHolder = strings.TrimSpace(before)
+				}
+				if curHolder == "" {
+					curHolder = strings.TrimSpace(after)
+				}
+			}
+		}
+		if prevHolder != "" {
+			result.evidence["prev_holder"] = prevHolder
+		}
+		if curHolder != "" {
+			result.evidence["cur_holder"] = curHolder
+		}
+		if fams := snapshotIndependentFamilies(row.Snapshot); len(fams) > 0 {
+			result.evidence["independent_families"] = fams
+		}
 	case "MOAS_OR_ORIGIN_CHANGE", "ANOMALOUS_ROUTE_SPIKE":
 		result.status, result.sub, result.action = "CONFIRMED", "ROUTING_ANOMALY_CONFIRMED", "REVIEW_ROUTING_ANOMALY"
 		if kind == "MOAS_OR_ORIGIN_CHANGE" {
@@ -402,6 +475,15 @@ func investigateObservedFinding(kind string, obs findingObservation, entry map[s
 	case "POSSIBLE_MIXED_HOSTING":
 		n, _ := researchCounter(entry["attempts"])
 		result.status, result.sub, result.action, result.days = "EVIDENCE_INSUFFICIENT", "EVIDENCE_INSUFFICIENT", "MANUAL_REVIEW_FINDING", []int{1, 7, 30, 90}[min(n, 3)]
+		if strings.TrimSpace(row.Snapshot.Holder) != "" {
+			result.evidence["holder"] = strings.TrimSpace(row.Snapshot.Holder)
+		}
+		if strings.TrimSpace(row.Group) != "" {
+			result.evidence["group_name"] = strings.TrimSpace(row.Group)
+		}
+		if fams := snapshotIndependentFamilies(row.Snapshot); len(fams) > 0 {
+			result.evidence["independent_families"] = fams
+		}
 	}
 	return result
 }
@@ -527,7 +609,11 @@ func reconcileFindings(ctx context.Context, path string, state, monitoring map[s
 				continue
 			}
 			key := findingKey(subject, kind)
-			obs := findingObservation{row: row, evidence: f["evidence"], risk: f["risk"], note: notes[row.ASN], guard: guards[row.ASN], moasPrefix: f["prefix"], groups: corporateGroups(targets), guards: guards}
+			prevHolder := ""
+			if prevSnap := previous[row.ASN]; prevSnap != nil {
+				prevHolder = prevSnap.Holder
+			}
+			obs := findingObservation{row: row, evidence: f["evidence"], risk: f["risk"], note: notes[row.ASN], guard: guards[row.ASN], prevHolder: prevHolder, now: now, moasPrefix: f["prefix"], groups: corporateGroups(targets), guards: guards}
 			if kind == "MOAS_OR_ORIGIN_CHANGE" {
 				_ = json.Unmarshal([]byte(f["observed_origins"]), &obs.moasOrigins)
 				obs.moasPrefixes = []string{obs.moasPrefix}

@@ -1116,6 +1116,52 @@ func MergeMaintenanceActionsStates(remoteState, localState map[string]any) map[s
 		merged[section] = outSec
 	}
 
+	rQueue, rHasQ := remoteState["owner_review_queue"].(map[string]any)
+	lQueue, lHasQ := localState["owner_review_queue"].(map[string]any)
+	rSync := stateString(remoteState, "owner_review_queue_synced_at")
+	lSync := stateString(localState, "owner_review_queue_synced_at")
+	if rHasQ || lHasQ {
+		switch {
+		case lHasQ && lSync != "" && compareTimestampText(lSync, rSync) > 0:
+			merged["owner_review_queue"] = cloneStateMap(lQueue)
+			merged["owner_review_queue_synced_at"] = lSync
+		case rHasQ && rSync != "" && compareTimestampText(rSync, lSync) > 0:
+			merged["owner_review_queue"] = cloneStateMap(rQueue)
+			merged["owner_review_queue_synced_at"] = rSync
+		default:
+			keySet := map[string]bool{}
+			for k := range rQueue {
+				keySet[k] = true
+			}
+			for k := range lQueue {
+				keySet[k] = true
+			}
+			outQueue := make(map[string]any, len(keySet))
+			for _, k := range sortedKeys(keySet) {
+				rv, rok := rQueue[k].(map[string]any)
+				lv, lok := lQueue[k].(map[string]any)
+				switch {
+				case !rok || rv == nil:
+					outQueue[k] = cloneStateMap(lv)
+				case !lok || lv == nil:
+					outQueue[k] = cloneStateMap(rv)
+				default:
+					rTS := stateFirstNonEmpty(rv, "collected_at", "updated_at")
+					lTS := stateFirstNonEmpty(lv, "collected_at", "updated_at")
+					if compareTimestampText(lTS, rTS) >= 0 {
+						outQueue[k] = cloneStateMap(lv)
+					} else {
+						outQueue[k] = cloneStateMap(rv)
+					}
+				}
+			}
+			merged["owner_review_queue"] = outQueue
+			if maxSync := maxTimestampText(rSync, lSync); maxSync != "" {
+				merged["owner_review_queue_synced_at"] = maxSync
+			}
+		}
+	}
+
 	assignMergedStateVersion(merged, remoteState, rVer, lVer)
 	return merged
 }

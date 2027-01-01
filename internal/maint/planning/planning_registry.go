@@ -178,6 +178,7 @@ var planningImmutableFiles = map[string]bool{
 
 const (
 	planningStaticFile    = "v41-static-overrides.tsv"
+	planningOperatorFile  = "v41-reviewed-operator-prefixes.tsv"
 	planningRetentionFile = "v41-temporary-release-retention.tsv"
 	planningBYOIPFile     = "v41-reviewed-corporate-byoip.tsv"
 	planningCDNFile       = "v41-reviewed-reachable-cdn.tsv"
@@ -286,6 +287,21 @@ func planningUnreachableProof(row map[string]string) error {
 }
 
 var planningRegistrySpecs = map[string]planningRegistrySpec{
+	planningOperatorFile: {required: []string{"country", "prefix", "origin_asn"}, operand: "operator", coverage: "prefix",
+		check: func(row map[string]string, now time.Time, strict bool) error {
+			if _, ok := planningCanonicalPrefix(row["prefix"]); !ok || !planningRegionalCtry[row["country"]] || !planningCanonicalASN(row["origin_asn"]) {
+				return fmt.Errorf("invalid reviewed operator prefix row")
+			}
+			if row["checked_on"] != "" || row["review_after"] != "" {
+				if err := planningDates(row, now, strict, "checked_on", "review_after"); err != nil {
+					return err
+				}
+			}
+			if row["evidence_url"] != "" && !planningEvidenceURL(row["evidence_url"]) {
+				return fmt.Errorf("invalid reviewed operator evidence URL")
+			}
+			return nil
+		}},
 	planningRetentionFile: {required: []string{"prefix", "previous_release", "review_on"}, operand: "hold", coverage: "prefix",
 		check: func(row map[string]string, now time.Time, strict bool) error {
 			p, ok := planningCanonicalPrefix(row["prefix"])

@@ -315,6 +315,22 @@ func runASNDueRecheck(opts ASNAuditOptions) error {
 				"type":                 ftype,
 				"sub_status":           inv.SubStatus,
 				"evidence_fingerprint": inv.EvidenceFingerprint,
+				"unannounced_days":     findingUnannouncedDays(entry, now),
+			}
+			if in.RoutingStatus != nil {
+				ev["independent_routing"] = map[string]any{
+					"source_status":    in.RoutingStatus.SourceStatus,
+					"active":           in.RoutingStatus.Active,
+					"v4_prefixes":      in.RoutingStatus.V4Prefixes,
+					"v6_prefixes":      in.RoutingStatus.V6Prefixes,
+					"ris_peers_seeing": in.RoutingStatus.RISPeersSeeing,
+				}
+			}
+			if in.PrevHolder != "" {
+				ev["prev_holder"] = in.PrevHolder
+			}
+			if in.CurHolder != "" {
+				ev["cur_holder"] = in.CurHolder
 			}
 			if len(inv.MigratedTo) > 0 {
 				ev["migrated_to"] = inv.MigratedTo
@@ -345,12 +361,18 @@ func runASNDueRecheck(opts ASNAuditOptions) error {
 				row.Status = "SOURCE_UNAVAILABLE"
 				row.Snapshot = nil
 			}
+			prevHolder := ""
+			if prevSnap := previous[asn]; prevSnap != nil {
+				prevHolder = prevSnap.Holder
+			}
 			obs := findingObservation{
-				row:      row,
-				evidence: researchText(entry["evidence"]),
-				risk:     researchText(entry["severity"]),
-				note:     target.note,
-				guard:    guards[asn],
+				row:        row,
+				evidence:   researchText(entry["evidence"]),
+				risk:       researchText(entry["severity"]),
+				note:       target.note,
+				guard:      guards[asn],
+				prevHolder: prevHolder,
+				now:        now,
 			}
 			if obs.risk == "" {
 				obs.risk = "MEDIUM"

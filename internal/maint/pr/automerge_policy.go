@@ -50,7 +50,12 @@ func IsMandatoryHardExclusionAction(action map[string]any) bool {
 	if action == nil {
 		return false
 	}
-	if base := actionTargetBase(action); base != "" && planningImmutableFiles[base] {
+	base := actionTargetBase(action)
+	kind := strings.TrimSpace(researchText(action["action_type"]))
+	if base != "" && planningImmutableFiles[base] {
+		return true
+	}
+	if base == telegramPlanFile && kind != "SYNC_TELEGRAM_OFFICIAL_CIDRS" {
 		return true
 	}
 	if action["mandatory_hard_exclusion"] == true || action["touches_mandatory_exclusions"] == true {
