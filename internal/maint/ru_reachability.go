@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,15 +19,22 @@ import (
 // DefaultRUReachabilityRunner creates a bounded public-infrastructure RU
 // reachability runner for advisory maintenance/audit contours (strictly
 // outside geoip-v41.yml production builds).
-//
-// Out-of-the-box vs pluggable adapter sources:
-//   - GlobalpingSource is enabled by default via the public Globalping v1 REST API.
-//   - VPNGateSource, ObratnoSource, PublicRUVantageSource, CheburcheckSource,
-//     and RKNTestSource do not expose direct unauthenticated public HTTP probe
-//     APIs and operate strictly as pluggable adapters configured via env vars:
-//     V42_RU_PROBE_VPNGATE_URL, V42_RU_PROBE_OBRATNO_URL,
-//     V42_RU_PROBE_PUBLIC_URL, V42_RU_AUX_CHEBURCHECK_URL, V42_RU_AUX_RKNTEST_URL.
 func DefaultRUReachabilityRunner(client *http.Client, budget int) *reachability.Runner {
+	return newRUReachabilityRunner(client, budget, "", false)
+}
+
+func nativeRUVPNEnabled(flag bool) bool {
+	return flag || strings.TrimSpace(os.Getenv("V42_RU_VPN_TUNNEL")) == "1"
+}
+
+func newRUReachabilityRunner(client *http.Client, budget int, releaseDir string, nativeEnabled bool) *reachability.Runner {
+	var native *reachability.NativeTunnel
+	if nativeRUVPNEnabled(nativeEnabled) {
+		native = &reachability.NativeTunnel{Script: os.Getenv("V42_RU_VPN_NETNS_SCRIPT")}
+		if releaseDir != "" {
+			native.HintsPath = filepath.Join(releaseDir, corporateOriginIndex)
+		}
+	}
 	if budget <= 0 {
 		budget = reachability.DefaultProbeBudget
 	}
@@ -37,14 +45,16 @@ func DefaultRUReachabilityRunner(client *http.Client, budget int) *reachability.
 			Limit:      4,
 		},
 	}
-	if vpngateURL := strings.TrimSpace(os.Getenv("V42_RU_PROBE_VPNGATE_URL")); vpngateURL != "" {
+	if vpngateURL := strings.TrimSpace(os.Getenv("V42_RU_PROBE_VPNGATE_URL")); vpngateURL != "" || native != nil {
 		sources = append(sources, &reachability.VPNGateSource{
+			Native:     native,
 			AdapterURL: vpngateURL,
 			HTTPClient: client,
 		})
 	}
-	if obratnoURL := strings.TrimSpace(os.Getenv("V42_RU_PROBE_OBRATNO_URL")); obratnoURL != "" {
+	if obratnoURL := strings.TrimSpace(os.Getenv("V42_RU_PROBE_OBRATNO_URL")); obratnoURL != "" || native != nil {
 		sources = append(sources, &reachability.ObratnoSource{
+			Native:     native,
 			BaseURL:    obratnoURL,
 			HTTPClient: client,
 		})

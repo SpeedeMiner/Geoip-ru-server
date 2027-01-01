@@ -28,6 +28,8 @@ func TestProductionBuildIsolatedFromRUReachabilityProbes(t *testing.T) {
 		"ru-reachability",
 		"ru_reachability",
 		"ru-probe-max-targets",
+		"ru-vpn-tunnel",
+		"vpn_netns_exec.sh",
 		"geoip-ctl maint ",
 	} {
 		if strings.Contains(prodWorkflow, forbidden) {

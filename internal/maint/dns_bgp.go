@@ -812,6 +812,7 @@ type DNSBGPAuditOptions struct {
 	OutPath                  string
 	SummaryPath              string
 	EnableRUReachability     bool
+	NativeTunnelEnabled      bool
 	RUProbeMaxTargets        int
 	ReachabilityRunner       *reachability.Runner
 	HTTPClient               *http.Client
@@ -1063,12 +1064,12 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 		policies[domain.domain] = domain.policy
 	}
 	report["routing_verification"] = verifyRoutingFindings(verification, report["findings"].([]map[string]any), space, manifest, policies)
-	if opts.EnableRUReachability || opts.ReachabilityRunner != nil {
+	if opts.EnableRUReachability || nativeRUVPNEnabled(opts.NativeTunnelEnabled) || opts.ReachabilityRunner != nil {
 		probeTargets := QueueRUReachabilityFromDNSBGP(report, now)
 		if len(probeTargets) > 0 {
 			runner := opts.ReachabilityRunner
 			if runner == nil {
-				runner = DefaultRUReachabilityRunner(client, opts.RUProbeMaxTargets)
+				runner = newRUReachabilityRunner(client, opts.RUProbeMaxTargets, opts.ReleaseDir, opts.NativeTunnelEnabled)
 			} else if opts.RUProbeMaxTargets > 0 && runner.Budget <= 0 {
 				runner.Budget = opts.RUProbeMaxTargets
 			}

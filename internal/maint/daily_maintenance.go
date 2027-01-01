@@ -170,6 +170,7 @@ type ReviewScheduleOptions struct {
 	DryRun                bool
 	BudgetSeconds         int
 	EnableRUReachability  bool
+	NativeTunnelEnabled   bool
 	RUProbeMaxTargets     int
 	ReachabilityRunner    *reachability.Runner
 	HTTPClient            *http.Client
@@ -563,7 +564,7 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 		}
 
 		reachabilityByKey := map[string]reachability.TargetAssessment{}
-		if opts.EnableRUReachability || opts.ReachabilityRunner != nil {
+		if opts.EnableRUReachability || nativeRUVPNEnabled(opts.NativeTunnelEnabled) || opts.ReachabilityRunner != nil {
 			var probeTargets []reachability.Target
 			for _, item := range selected {
 				entryKey := item.File + ":" + item.Entry
@@ -576,7 +577,7 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 			if len(probeTargets) > 0 {
 				runner := opts.ReachabilityRunner
 				if runner == nil {
-					runner = DefaultRUReachabilityRunner(client, opts.RUProbeMaxTargets)
+					runner = newRUReachabilityRunner(client, opts.RUProbeMaxTargets, opts.ReleaseDir, opts.NativeTunnelEnabled)
 				} else if opts.RUProbeMaxTargets > 0 && runner.Budget <= 0 {
 					runner.Budget = opts.RUProbeMaxTargets
 				}

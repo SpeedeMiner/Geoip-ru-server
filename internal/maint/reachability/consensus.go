@@ -772,7 +772,25 @@ func (r *Runner) Run(ctx context.Context, targets []Target) BatchReport {
 		return report
 	}
 
-	unknownTargets := 0
+	var ordinary []ProbeSource
+	var nativeSources []ProbeSource
+	if r != nil {
+		for _, source := range r.Sources {
+			if source == nil {
+				continue
+			}
+			if batch, ok := source.(nativeBatchSource); ok && batch.nativeTunnel() != nil {
+				nativeSources = append(nativeSources, source)
+			} else {
+				ordinary = append(ordinary, source)
+			}
+		}
+	}
+
+	var observations [][]Observation
+	var sampled []Target
+	var nativeTargets []Target
+	var nativeIndices []int
 	for _, target := range selected {
 		if ctx.Err() != nil {
 			report.Deferred = append(report.Deferred, target)
@@ -783,16 +801,28 @@ func (r *Runner) Run(ctx context.Context, targets []Target) BatchReport {
 		// Never probe an aggregated CIDR prefix that has no concrete host IP or domain
 		// (avoids probing the .0 network address and fabricating IP_LAYER_DENIED).
 		if strings.TrimSpace(target.Domain) != "" || strings.TrimSpace(target.IP) != "" {
-			if r != nil {
-				for _, src := range r.Sources {
-					if src == nil {
-						continue
-					}
-					obs = append(obs, src.Probe(ctx, target, now)...)
-				}
+			for _, src := range ordinary {
+				obs = append(obs, src.Probe(ctx, target, now)...)
+			}
+			if len(nativeSources) > 0 {
+				nativeTargets = append(nativeTargets, target)
+				nativeIndices = append(nativeIndices, len(sampled))
 			}
 		}
-		assessment := EvaluateConsensus(target, obs, now)
+		sampled = append(sampled, target)
+		observations = append(observations, obs)
+	}
+	for _, source := range nativeSources {
+		native := source.(nativeBatchSource).nativeTunnel()
+		rows := native.probeBatch(ctx, source.Name(), nativeTargets, now)
+		for i, index := range nativeIndices {
+			observations[index] = append(observations[index], rows[i]...)
+		}
+	}
+
+	unknownTargets := 0
+	for i, target := range sampled {
+		assessment := EvaluateConsensus(target, observations[i], now)
 		if assessment.Verdict == VerdictUnknown {
 			unknownTargets++
 		}

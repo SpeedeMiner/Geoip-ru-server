@@ -878,6 +878,7 @@ type VPNGateRelay struct {
 // via a configured tunnel VantageExecutor over the public relay directory CSV
 // or via an external HTTP probe adapter gateway (V42_RU_PROBE_VPNGATE_URL / AdapterURL).
 type VPNGateSource struct {
+	Native      *NativeTunnel
 	ListURL     string
 	AdapterURL  string // optional pluggable HTTP probe adapter gateway (V42_RU_PROBE_VPNGATE_URL)
 	HTTPClient  *http.Client
@@ -888,6 +889,13 @@ type VPNGateSource struct {
 
 func (s *VPNGateSource) Name() string     { return SourceVPNGate }
 func (s *VPNGateSource) Tier() SourceTier { return TierPrimary }
+
+func (s *VPNGateSource) nativeTunnel() *NativeTunnel {
+	if strings.TrimSpace(s.AdapterURL) != "" || s.Executor != nil {
+		return nil
+	}
+	return s.Native
+}
 
 // ParseVPNGateRURelays parses the public VPN Gate CSV feed and returns active RU relays sorted by score.
 func ParseVPNGateRURelays(r io.Reader) ([]VPNGateRelay, error) {
@@ -966,6 +974,9 @@ func (s *VPNGateSource) Probe(ctx context.Context, target Target, now time.Time)
 			reason = "NO_CONCRETE_HOST_FOR_PREFIX"
 		}
 		return []Observation{unknownObservation(SourceVPNGate, TierPrimary, "vpngate", now, reason)}
+	}
+	if native := s.nativeTunnel(); native != nil {
+		return native.probeBatch(ctx, s.Name(), []Target{target}, now)[0]
 	}
 	if s.Executor == nil {
 		if strings.TrimSpace(s.AdapterURL) != "" {
@@ -1076,6 +1087,7 @@ type PublicProbeEntry struct {
 // configure BaseURL via V42_RU_PROBE_OBRATNO_URL pointing to a compatible
 // PublicProbePayload adapter gateway.
 type ObratnoSource struct {
+	Native     *NativeTunnel
 	BaseURL    string
 	HTTPClient *http.Client
 }
@@ -1083,8 +1095,18 @@ type ObratnoSource struct {
 func (s *ObratnoSource) Name() string     { return SourceObratno }
 func (s *ObratnoSource) Tier() SourceTier { return TierPrimary }
 
+func (s *ObratnoSource) nativeTunnel() *NativeTunnel {
+	if strings.TrimSpace(s.BaseURL) != "" {
+		return nil
+	}
+	return s.Native
+}
+
 // Probe executes a target check via Obratno's public RU vantage points.
 func (s *ObratnoSource) Probe(ctx context.Context, target Target, now time.Time) []Observation {
+	if native := s.nativeTunnel(); native != nil {
+		return native.probeBatch(ctx, s.Name(), []Target{target}, now)[0]
+	}
 	if strings.TrimSpace(s.BaseURL) == "" {
 		return []Observation{unknownObservation(SourceObratno, TierPrimary, "obratno", now, "OBRATNO_ENDPOINT_NOT_CONFIGURED")}
 	}
@@ -1551,6 +1573,9 @@ func computeObservationEvidenceSHA(obs Observation) string {
 		"tls_sni":         obs.TLSSNI,
 		"http":            obs.HTTP,
 		"observed_at_utc": obs.ObservedAt.UTC().Format(time.RFC3339Nano),
+	}
+	if obs.ExitReceipt != nil {
+		payload["vpn_exit_receipt"] = obs.ExitReceipt
 	}
 	b, _ := json.Marshal(payload)
 	sum := sha256.Sum256(b)
