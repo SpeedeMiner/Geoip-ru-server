@@ -331,6 +331,7 @@ jobs:
           /tmp/geoip-ctl maint admission-pr reconcile-maintenance \
             "${reconcile_flags[@]}" \
             --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
+            --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
             --output "$RUNNER_TEMP/v42-maint-out/reconcile_maintenance.json"
 
           rc=0

@@ -17,6 +17,9 @@ import (
 
 // Research progress is an explicit local checkpoint, never a managed-state writer.
 // Keep the pinned state fields and preserve unrelated legacy data in isolated copies.
+// MaxTransientResearchRetries bounds consecutive transient network/API retries per candidate.
+const MaxTransientResearchRetries = 3
+
 const researchStateSchema = "v42-asn-research-state-v1"
 
 func researchProgressPath(path string, others ...string) error {
@@ -126,6 +129,9 @@ func loadResearchProgress(path string, importedOnly ...bool) (map[string]any, er
 			return nil, fmt.Errorf("invalid research candidate %q", key)
 		}
 		if _, err := researchCounter(entry["recheck_attempts"]); err != nil {
+			return nil, err
+		}
+		if _, err := researchCounter(entry["transient_retry_count"]); err != nil {
 			return nil, err
 		}
 		// Scoped research must not normalize unrelated candidate fields.
@@ -643,15 +649,35 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 		}
 		previous := researchText(entry["fingerprint"])
 		attempts, _ := researchCounter(entry["recheck_attempts"])
+		transientRetries, _ := researchCounter(entry["transient_retry_count"])
 		// A DNS-triggered investigation is advisory. Existing lifecycle and
 		// batch state must not be replaced by its ASN-level verdict.
 		protected := dnsPending && entry["lifecycle_status"] != nil && entry["lifecycle_status"] != "" && entry["lifecycle_status"] != "NEW"
 		if !protected {
 			entry["next_recheck_at"] = ""
 		}
+		isTransient := unavailableEvidence || row["lifecycle_status"] == "SOURCE_UNAVAILABLE"
+		if isTransient {
+			transientRetries++
+			entry["transient_retry_count"] = transientRetries
+			if transientRetries >= MaxTransientResearchRetries {
+				entry["retry_exhausted"] = true
+				if !protected {
+					entry["next_recheck_at"] = now.UTC().AddDate(0, 0, 7).Format(time.RFC3339Nano)
+				}
+			} else {
+				entry["retry_exhausted"] = false
+				if !protected {
+					entry["next_recheck_at"] = researchBackoff(transientRetries-1, now)
+				}
+			}
+		} else {
+			entry["transient_retry_count"] = 0
+			delete(entry, "retry_exhausted")
+		}
 		switch row["lifecycle_status"] {
 		case "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "SOURCE_UNAVAILABLE", "INACTIVE_MONITORING", "VALIDATION_FAILED":
-			if !protected {
+			if !protected && !isTransient {
 				entry["next_recheck_at"] = researchBackoff(attempts, now)
 			}
 			attempts++

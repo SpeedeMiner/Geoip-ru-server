@@ -721,6 +721,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		dataDir := fs.String("data-dir", ".github/data", "data directory containing registries")
 		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
 		state := fs.String("state", "", "managed state JSON path")
+		findingsState := fs.String("findings-state", "", "optional managed findings state JSON path for auto-closure on reconcile-maintenance")
 		plan := fs.String("plan", "", "admission or maintenance plan JSON path")
 		branch := fs.String("branch", "", "managed branch name override")
 		prsJSON := fs.String("prs-json", "", "optional local PR snapshot JSON for reconciliation")
@@ -761,9 +762,10 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		case "reconcile", "reconcile-maintenance":
 			if err := maintpr.RunAdmissionPRReconcileWithOptions(maintpr.ManagedPRReconcileOptions{
 				Mode:             op,
-				Repo:             *repo,
-				StatePath:        *state,
-				PRsJSONPath:      *prsJSON,
+				Repo:              *repo,
+				StatePath:         *state,
+				FindingsStatePath: *findingsState,
+				PRsJSONPath:       *prsJSON,
 				MainSHA:          *mainSHA,
 				DataDir:          *dataDir,
 				ManifestPath:     *manifestJSON,
