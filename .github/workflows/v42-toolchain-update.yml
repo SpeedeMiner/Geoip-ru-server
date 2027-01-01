@@ -59,7 +59,11 @@ jobs:
             esac
           }
           current_digest() {
-            awk -v tool="$1" '$1 == tool ")" { value=$5; gsub(sprintf("%c", 39), "", value); print value; exit }' "$installer"
+            awk -v tool="$1" '
+              /^v41_fetch_pinned_tool\(\) \{/ { in_pinned=1; next }
+              in_pinned && /^}/ { in_pinned=0 }
+              in_pinned && $1 == tool ")" && $2 == "v41_fetch_compiler" { value=$5; gsub(sprintf("%c", 39), "", value); print value; exit }
+            ' "$installer"
           }
           bump_allowed() {
             local tool="$1" old="$2" new="$3" old_major old_minor old_patch new_major new_minor new_patch
@@ -109,8 +113,15 @@ jobs:
             fi
             echo "$tool: verified $old -> $version ($digest)"
             awk -v tool="$tool" -v url="$url" -v digest="${digest#sha256:}" '
-              $1 == tool ")" { print "    " tool ") v41_fetch_compiler '\''" url "'\'' \"$archive\" '\''" digest "'\'' ;;"; next }
+              /^v41_fetch_pinned_tool\(\) \{/ { in_pinned=1 }
+              in_pinned && /^}/ { in_pinned=0 }
+              in_pinned && $1 == tool ")" && $2 == "v41_fetch_compiler" {
+                print "    " tool ") v41_fetch_compiler '\''" url "'\'' \"$archive\" '\''" digest "'\'' ;;"
+                replaced++
+                next
+              }
               { print }
+              END { if (replaced != 1) exit 1 }
             ' "$installer" > "$RUNNER_TEMP/install_v41_rule_compilers.sh"
             mv "$RUNNER_TEMP/install_v41_rule_compilers.sh" "$installer"
             if [[ "$tool" == mihomo ]]; then

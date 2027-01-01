@@ -142,9 +142,9 @@ v41_latest_compiler() {
     auth_header=(--header "Authorization: Bearer $GH_TOKEN")
   fi
   case "$tool" in
-    sing-box) v41_fetch_compiler 'https://github.com/SagerNet/sing-box/releases/download/v1.14.13/sing-box-1.14.13-linux-amd64.tar.gz' "$archive" '330664c1c5e10594ca2800a92365459afff3edaf1fae23d8231704f9c136bdb6' ;;
-    mihomo) v41_fetch_compiler 'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-amd64-compatible-v1.19.36.gz' "$archive" 'fd5dffb1d8b3a9428fc63b42dc31c7620165cb46a76e0fe313eb1d41ef4d0f69' ;;
-    xray) v41_fetch_compiler 'https://github.com/XTLS/Xray-core/releases/download/v26.12.31/Xray-linux-64.zip' "$archive" '0bbcb82064445b3bac014f36769a5edb0450572648663980b37348c4ecd2b6dd' ;;
+    sing-box) repo=SagerNet/sing-box ;;
+    mihomo) repo=MetaCubeX/mihomo ;;
+    xray) repo=XTLS/Xray-core ;;
     go-sdk)
       go_minor="$(awk '$1 == "go" { split($2, v, "."); print v[1] "." v[2]; exit }' go.mod)"
       [[ "$go_minor" =~ ^1\.26$ ]] || { echo "ERROR: go.mod must pin the Go 1.26 line" >&2; return 1; }
