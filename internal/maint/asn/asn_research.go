@@ -572,14 +572,23 @@ func applyResearchEvidence(candidate map[string]any, evidence map[string]any, kn
 	delete(candidate, "preserve_triage_evidence")
 	lifecycle := researchText(candidate["lifecycle_status"])
 	affiliation := researchText(candidate["regional_affiliation"])
+	netZeroAfterExclusions := coverage["coverage_status"] == "EXACT" && coverage["net_uncovered_after_exclusions_zero"] == true
+	if netZeroAfterExclusions {
+		candidate["monitoring_mode"] = "MONITORING_ONLY"
+	}
 	coveredUnknown := candidate["announcement_status"] == "ACTIVE" &&
 		(lifecycle == "EVIDENCE_INSUFFICIENT" || lifecycle == "EVIDENCE_CONFLICTING") &&
 		candidate["infrastructure_type"] == "UNKNOWN" &&
 		(affiliation == "RU" || affiliation == "BY" || affiliation == "KZ") &&
-		coverage["coverage_status"] == "EXACT" && fmt.Sprint(coverage["uncovered_v4_ips"]) == "0" && fmt.Sprint(coverage["uncovered_v6_ips"]) == "0"
-	if coverage["zero_gain_protected_shift"] == true {
+		coverage["coverage_status"] == "EXACT" &&
+		((fmt.Sprint(coverage["uncovered_v4_ips"]) == "0" && fmt.Sprint(coverage["uncovered_v6_ips"]) == "0") || netZeroAfterExclusions)
+	if coverage["zero_gain_protected_shift"] == true || netZeroAfterExclusions {
 		decision := candidate["decision_record"].(map[string]any)
-		decision["reasons"] = append(decision["reasons"].([]string), "Zero uncovered IP delta in current DAT; admission preserves future routing protection")
+		if netZeroAfterExclusions && coverage["zero_gain_protected_shift"] != true {
+			decision["reasons"] = append(decision["reasons"].([]string), "Zero net uncovered IP delta strictly after applying all exclusions; moved to monitoring-only")
+		} else {
+			decision["reasons"] = append(decision["reasons"].([]string), "Zero uncovered IP delta in current DAT; admission preserves future routing protection")
+		}
 		// Shared infrastructure and other ungrouped non-corporate candidates
 		// have no admission work to perform when they add no currently uncovered IPs.
 		// Keep protected corporate candidates available for routing protection.
@@ -873,7 +882,8 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 		}
 		return false
 	}
-	cdn := contains("cdn|content delivery|edge network|akamai|cloudflare|fastly", true)
+	sharedHosting := contains("shared hosting|web hosting|virtual hosting|reseller hosting|hosting provider|vps|vds|colocation|dedicated server", true)
+	cdn := contains("cdn|content delivery|edge network|akamai|cloudflare|fastly|qrator|stormwall|ddos-guard|ngenix|cdnvideo|edgecenter|servicepipe|variti", true)
 	isp := contains("hosting|vps|vds|colocation|datacenter|data center|dedicated|isp|telecom|telecommunication|broadband|transit|carrier|backbone|retn|retnet|retnnet|globalone|globalonebel|ddos-guard|birzha|server", true) || pdb == "Cable/DSL/ISP" || pdb == "NSP"
 	cloud := contains("cloud|cloudstack|yandex.cloud|selectel|vk cloud|o2 cloud|cognitive cloud", false)
 	corp := contains("bank|broker|capital|pension|university|polytech|institute|academy|arena|developer|consulting|technologies|media|novosti|tv|cdek|croc|aquaphor|biovitrum|philip morris|exchange|marketplace|bureau|state corporation", false) || pdb == "Enterprise" || pdb == "Educational/Research" || pdb == "Non-Profit"
@@ -881,9 +891,15 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 	for _, f := range families {
 		pdbFamily = pdbFamily || f == "PEERINGDB"
 	}
-	cloudOK := ownershipConf == "HIGH" && regionalConf == "HIGH" && (contains("yandex.cloud|selectel|vk cloud|sbercloud|cloud.ru|mcs.mail.ru", false) || ((pdb == "Enterprise" || pdb == "Content") && (str("peeringdb_name") != "" || str("peeringdb_website") != "") && pdbFamily && len(families) >= 3))
+	cloudOK := ownershipConf == "HIGH" && regionalConf == "HIGH" && (contains("yandex.cloud|selectel|vk cloud|sbercloud|cloud.ru|mcs.mail.ru|mts cloud|timeweb cloud|beget cloud|reg.ru cloud", false) || ((pdb == "Enterprise" || pdb == "Content") && (str("peeringdb_name") != "" || str("peeringdb_website") != "") && pdbFamily && len(families) >= 3))
 	infra, infraConf := "UNKNOWN", "UNKNOWN"
 	switch {
+	case sharedHosting:
+		infra = "HOSTING"
+		infraConf = "MEDIUM"
+		if pdb != "" || (org != "" && holder != "") {
+			infraConf = "HIGH"
+		}
 	case cdn && !corp:
 		infra = "CDN"
 		infraConf = "MEDIUM"
@@ -1029,6 +1045,15 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 		}
 		return v
 	}
+	admissionMode := "none"
+	switch class {
+	case "SHARED_INFRA":
+		admissionMode = "classification-only"
+	case "CORE_CORPORATE", "LOCAL_CLOUD":
+		admissionMode = "protected"
+	case "SERVICE_OVERLAY_REVIEW":
+		admissionMode = "overlay_review"
+	}
 	return map[string]any{
 		"asn": asn, "organization": best, "org_handle": str("org_handle"),
 		"proposed_group": group, "organization_relationship": relationship,
@@ -1036,7 +1061,7 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 		"ownership_confidence": ownershipConf, "regional_confidence": regionalConf,
 		"infrastructure_confidence": infraConf, "infrastructure_type": infra,
 		"false_direct_risk": risk, "evidence_status": status, "announcement_status": announcement,
-		"recommended_class": class, "lifecycle_status": lifecycle,
+		"recommended_class": class, "admission_mode": admissionMode, "lifecycle_status": lifecycle,
 		"active_ipv4_prefixes": v4, "active_ipv6_prefixes": v6, "automatic_admission": false,
 		"fingerprint": researchFingerprint(asn, best, regCountry, affiliation, class, lifecycle, v4, v6),
 		"decision_record": map[string]any{

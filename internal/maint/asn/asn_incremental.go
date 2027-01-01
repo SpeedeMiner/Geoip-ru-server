@@ -710,7 +710,7 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"coverage_status": "PARTIAL_INPUTS", "dat_sha256": masks.DatSHA, "announced_v4_cidrs": counts[4], "announced_v6_cidrs": counts[6], "fully_covered_prefixes": nil, "partially_covered_prefixes": nil, "uncovered_prefixes": nil, "zero_gain_protected_shift": nil}
+	out := map[string]any{"coverage_status": "PARTIAL_INPUTS", "dat_sha256": masks.DatSHA, "announced_v4_cidrs": counts[4], "announced_v6_cidrs": counts[6], "fully_covered_prefixes": nil, "partially_covered_prefixes": nil, "uncovered_prefixes": nil, "zero_gain_protected_shift": nil, "net_uncovered_after_exclusions_zero": nil}
 	if masks.RU != nil {
 		full, partial, uncovered := 0, 0, 0
 		for _, p := range prefixes {
@@ -765,11 +765,14 @@ func computeExactResearchCoverage(v4, v6 []string, masks researchCoverageMasks) 
 		if masks.RU != nil && masks.Private != nil && masks.Effective != nil && masks.Mandatory != nil && masks.Admission != nil {
 			useful := candidate.Subtract(masks.RU.Union(*masks.Private).Union(*masks.Effective).Union(*masks.Mandatory).Union(*masks.Admission))
 			put("potentially_admissible", &useful)
+			put("net_uncovered", &useful)
 			out["coverage_status"] = "EXACT"
 			out["masks_sha256"] = masks.MaskSHA
 			out["potentially_admissible_cidrs"] = useful.ToCIDRs()
+			out["net_uncovered_after_exclusions_zero"] = !candidate.IsEmpty() && useful.IsEmpty()
 		} else {
 			put("potentially_admissible", nil)
+			put("net_uncovered", nil)
 		}
 	}
 	return out, nil
