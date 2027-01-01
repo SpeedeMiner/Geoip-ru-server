@@ -735,10 +735,11 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 			return fmt.Errorf("invalid ECS subnet %q: expected canonical IPv4 /8../24 or IPv6 /24../56 CIDR", opts.ECSSubnet)
 		}
 	}
-	space, err := loadAuditRUSpace(opts.ReleaseDir)
+	categories, manifest, err := loadAuditDATSpaces(opts.ReleaseDir)
 	if err != nil {
 		return err
 	}
+	space := categories["RU"]
 	domainsPath := opts.DomainsPath
 	if domainsPath == "" {
 		domainsPath = ".github/data/v42-dns-audit-domains.tsv"
@@ -748,16 +749,19 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 		return err
 	}
 	var previous []auditDomainRow
+	var verification []routingVerification
 	if opts.PreviousPath != "" {
 		raw, err := os.ReadFile(opts.PreviousPath)
 		if err == nil {
 			var doc struct {
-				Domains []auditDomainRow `json:"domains"`
+				Domains      []auditDomainRow      `json:"domains"`
+				Verification []routingVerification `json:"routing_verification"`
 			}
 			if err := json.Unmarshal(raw, &doc); err != nil || doc.Domains == nil {
 				return fmt.Errorf("invalid previous DNS/BGP audit")
 			}
 			previous = doc.Domains
+			verification = doc.Verification
 		} else if !os.IsNotExist(err) {
 			return err
 		}
@@ -774,6 +778,11 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 	}
 	now := nowFn().UTC()
 	report := buildDNSBGPAudit(domains, space, asn.AuditFetcher(ctx, client), previous, now, opts.ECSSubnet)
+	policies := map[string]string{}
+	for _, domain := range domains {
+		policies[domain.domain] = domain.policy
+	}
+	report["routing_verification"] = verifyRoutingFindings(verification, report["findings"].([]map[string]any), space, manifest, policies)
 	if err := enqueueDNSBGPTargets(report, opts, now); err != nil {
 		return err
 	}
