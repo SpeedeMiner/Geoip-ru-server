@@ -1,7 +1,30 @@
 {
   "advisory_only": true,
   "baseline_status": "FOUND",
-  "deltas_vs_previous": [],
+  "deltas_vs_previous": [
+    {
+      "current": [
+        "DOMAIN_POLICY",
+        "DOMAIN_POLICY"
+      ],
+      "domain": "kcell.kz",
+      "previous": [
+        "FN",
+        "FN"
+      ]
+    },
+    {
+      "current": [
+        "DOMAIN_POLICY",
+        "DOMAIN_POLICY"
+      ],
+      "domain": "activ.kz",
+      "previous": [
+        "FN",
+        "FN"
+      ]
+    }
+  ],
   "domains": [
     {
       "asn_status": "OK",
@@ -212,10 +235,10 @@
       "ipv4": {
         "dns_status": "OK",
         "in_ru": [
-          "212.11.155.134"
+          "94.79.51.135"
         ],
         "ips": [
-          "212.11.155.134"
+          "94.79.51.135"
         ],
         "out_ru": [],
         "outcome": "TP"
@@ -1200,10 +1223,10 @@
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
-          "140.82.121.4"
+          "140.82.121.3"
         ],
         "out_ru": [
-          "140.82.121.4"
+          "140.82.121.3"
         ],
         "outcome": "TN"
       },
@@ -1406,24 +1429,24 @@
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
-          "2600:9000:20a8:1600:1c:a813:8500:93a1",
-          "2600:9000:20a8:2200:1c:a813:8500:93a1",
-          "2600:9000:20a8:3a00:1c:a813:8500:93a1",
-          "2600:9000:20a8:7000:1c:a813:8500:93a1",
-          "2600:9000:20a8:7400:1c:a813:8500:93a1",
-          "2600:9000:20a8:9a00:1c:a813:8500:93a1",
-          "2600:9000:20a8:b400:1c:a813:8500:93a1",
-          "2600:9000:20a8:c600:1c:a813:8500:93a1"
+          "2600:9000:20a8:1a00:1c:a813:8500:93a1",
+          "2600:9000:20a8:3c00:1c:a813:8500:93a1",
+          "2600:9000:20a8:5200:1c:a813:8500:93a1",
+          "2600:9000:20a8:7800:1c:a813:8500:93a1",
+          "2600:9000:20a8:a400:1c:a813:8500:93a1",
+          "2600:9000:20a8:b600:1c:a813:8500:93a1",
+          "2600:9000:20a8:ba00:1c:a813:8500:93a1",
+          "2600:9000:20a8:de00:1c:a813:8500:93a1"
         ],
         "out_ru": [
-          "2600:9000:20a8:1600:1c:a813:8500:93a1",
-          "2600:9000:20a8:2200:1c:a813:8500:93a1",
-          "2600:9000:20a8:3a00:1c:a813:8500:93a1",
-          "2600:9000:20a8:7000:1c:a813:8500:93a1",
-          "2600:9000:20a8:7400:1c:a813:8500:93a1",
-          "2600:9000:20a8:9a00:1c:a813:8500:93a1",
-          "2600:9000:20a8:b400:1c:a813:8500:93a1",
-          "2600:9000:20a8:c600:1c:a813:8500:93a1"
+          "2600:9000:20a8:1a00:1c:a813:8500:93a1",
+          "2600:9000:20a8:3c00:1c:a813:8500:93a1",
+          "2600:9000:20a8:5200:1c:a813:8500:93a1",
+          "2600:9000:20a8:7800:1c:a813:8500:93a1",
+          "2600:9000:20a8:a400:1c:a813:8500:93a1",
+          "2600:9000:20a8:b600:1c:a813:8500:93a1",
+          "2600:9000:20a8:ba00:1c:a813:8500:93a1",
+          "2600:9000:20a8:de00:1c:a813:8500:93a1"
         ],
         "outcome": "TN"
       },
@@ -1482,6 +1505,7 @@
       "domain": "telegram.org",
       "expected_policy": "DOMAIN_POLICY",
       "ipv4": {
+        "classification": "DOMAIN_SPECIFIC_POLICY_REVIEW",
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
@@ -1493,6 +1517,7 @@
         "outcome": "DOMAIN_POLICY"
       },
       "ipv6": {
+        "classification": "DOMAIN_SPECIFIC_POLICY_REVIEW",
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
@@ -1505,7 +1530,9 @@
       },
       "origin_asns": [
         "AS62041"
-      ]
+      ],
+      "policy_reason": "Excluded by Telegram project policy (not GeoIP FN)",
+      "policy_source": "control domain list"
     },
     {
       "asn_status": "OK",
@@ -1514,6 +1541,7 @@
       "domain": "web.telegram.org",
       "expected_policy": "DOMAIN_POLICY",
       "ipv4": {
+        "classification": "DOMAIN_SPECIFIC_POLICY_REVIEW",
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
@@ -1525,6 +1553,7 @@
         "outcome": "DOMAIN_POLICY"
       },
       "ipv6": {
+        "classification": "DOMAIN_SPECIFIC_POLICY_REVIEW",
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
@@ -1537,7 +1566,9 @@
       },
       "origin_asns": [
         "AS62041"
-      ]
+      ],
+      "policy_reason": "Excluded by Telegram project policy (not GeoIP FN)",
+      "policy_source": "control domain list"
     },
     {
       "asn_status": "OK",
@@ -1818,8 +1849,9 @@
       "category": "telecom",
       "cname": [],
       "domain": "kcell.kz",
-      "expected_policy": "DIRECT_REQUIRED",
+      "expected_policy": "DOMAIN_POLICY",
       "ipv4": {
+        "classification": "DOMAIN_SPECIFIC_POLICY_REVIEW",
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
@@ -1830,9 +1862,10 @@
           "104.18.22.102",
           "104.18.23.102"
         ],
-        "outcome": "FN"
+        "outcome": "DOMAIN_POLICY"
       },
       "ipv6": {
+        "classification": "DOMAIN_SPECIFIC_POLICY_REVIEW",
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
@@ -1843,11 +1876,13 @@
           "2606:4700::6812:1666",
           "2606:4700::6812:1766"
         ],
-        "outcome": "FN"
+        "outcome": "DOMAIN_POLICY"
       },
       "origin_asns": [
         "AS13335"
-      ]
+      ],
+      "policy_reason": "Kazakhstan mobile operator migrated to Cloudflare AS13335; checked 2026-12-31",
+      "policy_source": "control domain list"
     },
     {
       "asn_status": "OK",
@@ -3496,14 +3531,14 @@
         "ips": [
           "2607:f8b0:4004:c1f::64",
           "2607:f8b0:4004:c1f::65",
-          "2607:f8b0:4004:c1f::66",
-          "2607:f8b0:4004:c1f::71"
+          "2607:f8b0:4004:c1f::71",
+          "2607:f8b0:4004:c1f::8b"
         ],
         "out_ru": [
           "2607:f8b0:4004:c1f::64",
           "2607:f8b0:4004:c1f::65",
-          "2607:f8b0:4004:c1f::66",
-          "2607:f8b0:4004:c1f::71"
+          "2607:f8b0:4004:c1f::71",
+          "2607:f8b0:4004:c1f::8b"
         ],
         "outcome": "TN"
       },
@@ -3524,10 +3559,10 @@
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
-          "23.37.18.173"
+          "23.48.10.117"
         ],
         "out_ru": [
-          "23.37.18.173"
+          "23.48.10.117"
         ],
         "outcome": "TN"
       },
@@ -3535,12 +3570,12 @@
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
-          "2600:1409:9800:1a87::439b",
-          "2600:1409:9800:1a89::439b"
+          "2600:1408:ec00:1583::439b",
+          "2600:1408:ec00:158e::439b"
         ],
         "out_ru": [
-          "2600:1409:9800:1a87::439b",
-          "2600:1409:9800:1a89::439b"
+          "2600:1408:ec00:1583::439b",
+          "2600:1408:ec00:158e::439b"
         ],
         "outcome": "TN"
       },
@@ -3559,12 +3594,12 @@
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
-          "23.216.147.198",
-          "23.216.147.204"
+          "23.43.85.35",
+          "23.43.85.40"
         ],
         "out_ru": [
-          "23.216.147.198",
-          "23.216.147.204"
+          "23.43.85.35",
+          "23.43.85.40"
         ],
         "outcome": "TN"
       },
@@ -3572,12 +3607,12 @@
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
-          "2600:140a:1000:b::b81e:9649",
-          "2600:140a:1000:b::b81e:9653"
+          "2600:1408:5400:35::17ca:e6c4",
+          "2600:1408:5400:35::17ca:e6d0"
         ],
         "out_ru": [
-          "2600:140a:1000:b::b81e:9649",
-          "2600:140a:1000:b::b81e:9653"
+          "2600:1408:5400:35::17ca:e6c4",
+          "2600:1408:5400:35::17ca:e6d0"
         ],
         "outcome": "TN"
       },
@@ -3712,10 +3747,10 @@
       "ipv4": {
         "dns_status": "OK",
         "in_ru": [
-          "151.236.121.253"
+          "78.159.249.197"
         ],
         "ips": [
-          "151.236.121.253"
+          "78.159.249.197"
         ],
         "out_ru": [],
         "outcome": "TP"
@@ -3728,7 +3763,7 @@
         "outcome": "UNKNOWN"
       },
       "origin_asns": [
-        "AS204720"
+        "AS57363"
       ]
     },
     {
@@ -4477,8 +4512,9 @@
       "category": "telecom",
       "cname": [],
       "domain": "activ.kz",
-      "expected_policy": "DIRECT_REQUIRED",
+      "expected_policy": "DOMAIN_POLICY",
       "ipv4": {
+        "classification": "DOMAIN_SPECIFIC_POLICY_REVIEW",
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
@@ -4489,9 +4525,10 @@
           "104.18.22.133",
           "104.18.23.133"
         ],
-        "outcome": "FN"
+        "outcome": "DOMAIN_POLICY"
       },
       "ipv6": {
+        "classification": "DOMAIN_SPECIFIC_POLICY_REVIEW",
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
@@ -4502,11 +4539,13 @@
           "2606:4700::6812:1685",
           "2606:4700::6812:1785"
         ],
-        "outcome": "FN"
+        "outcome": "DOMAIN_POLICY"
       },
       "origin_asns": [
         "AS13335"
-      ]
+      ],
+      "policy_reason": "Kazakhstan mobile operator migrated to Cloudflare AS13335; checked 2026-12-31",
+      "policy_source": "control domain list"
     },
     {
       "asn_status": "OK",
@@ -5849,10 +5888,10 @@
         "dns_status": "OK",
         "in_ru": [],
         "ips": [
-          "104.68.112.116"
+          "2.23.136.4"
         ],
         "out_ru": [
-          "104.68.112.116"
+          "2.23.136.4"
         ],
         "outcome": "TN"
       },
@@ -6210,68 +6249,2089 @@
       "origin_asns": [
         "AS51115"
       ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "infrastructure",
+      "cname": [],
+      "domain": "cctld.by",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "93.125.25.71"
+        ],
+        "ips": [
+          "93.125.25.71"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a00:c827:a:4::2"
+        ],
+        "ips": [
+          "2a00:c827:a:4::2"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS60330"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "hoster.by",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "178.172.160.100"
+        ],
+        "ips": [
+          "178.172.160.100"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a0a:7d80:1:c::3:1"
+        ],
+        "ips": [
+          "2a0a:7d80:1:c::3:1"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS6697"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "infrastructure",
+      "cname": [],
+      "domain": "ix.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "195.208.22.33"
+        ],
+        "ips": [
+          "195.208.22.33"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2001:6d0:ffd9:337:195:208:22:33"
+        ],
+        "ips": [
+          "2001:6d0:ffd9:337:195:208:22:33"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS3316"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "telecom",
+      "cname": [],
+      "domain": "kazakhtelecom.kz",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "195.210.46.60"
+        ],
+        "ips": [
+          "195.210.46.60"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a00:5da0:1000::130"
+        ],
+        "ips": [
+          "2a00:5da0:1000::130"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS48716"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "infrastructure",
+      "cname": [],
+      "domain": "kaznic.kz",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "80.241.0.69"
+        ],
+        "ips": [
+          "80.241.0.69"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a01:7640::69"
+        ],
+        "ips": [
+          "2a01:7640::69"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS21282"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "masterhost.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "90.156.132.125"
+        ],
+        "ips": [
+          "90.156.132.125"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a00:15f8:a000:4:1:5:1:80",
+          "2a00:15f8:a000:4:1:5:2:80"
+        ],
+        "ips": [
+          "2a00:15f8:a000:4:1:5:1:80",
+          "2a00:15f8:a000:4:1:5:2:80"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS25532"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "msks.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "5.23.50.26"
+        ],
+        "ips": [
+          "5.23.50.26"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a03:6f00:6:1::517:321a"
+        ],
+        "ips": [
+          "2a03:6f00:6:1::517:321a"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS9123"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "ps.kz",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "94.247.130.235"
+        ],
+        "ips": [
+          "94.247.130.235"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a00:5da0:1:1::155",
+          "2a00:5da0:1:3::235"
+        ],
+        "ips": [
+          "2a00:5da0:1:1::155",
+          "2a00:5da0:1:3::235"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS48716"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "sprinthost.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "141.8.197.25",
+          "141.8.197.26",
+          "141.8.197.6",
+          "141.8.197.99"
+        ],
+        "ips": [
+          "141.8.197.25",
+          "141.8.197.26",
+          "141.8.197.6",
+          "141.8.197.99"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a0a:2b47:4f:36e2::"
+        ],
+        "ips": [
+          "2a0a:2b47:4f:36e2::"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS35278"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "timeweb.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "185.65.148.89"
+        ],
+        "ips": [
+          "185.65.148.89"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a03:6f00:1:2::5c35:7471"
+        ],
+        "ips": [
+          "2a03:6f00:1:2::5c35:7471"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS51115",
+        "AS9123"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "search",
+      "cname": [],
+      "domain": "ya.cc",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "213.180.193.221"
+        ],
+        "ips": [
+          "213.180.193.221"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::1:221"
+        ],
+        "ips": [
+          "2a02:6b8::1:221"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "search",
+      "cname": [],
+      "domain": "yandex.by",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "5.255.255.77",
+          "77.88.44.55",
+          "77.88.55.88"
+        ],
+        "ips": [
+          "5.255.255.77",
+          "77.88.44.55",
+          "77.88.55.88"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8:a::a"
+        ],
+        "ips": [
+          "2a02:6b8:a::a"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "cloud",
+      "cname": [],
+      "domain": "yandex.cloud",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "87.250.250.108"
+        ],
+        "ips": [
+          "87.250.250.108"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::339"
+        ],
+        "ips": [
+          "2a02:6b8::339"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "infrastructure",
+      "cname": [],
+      "domain": "yandex.net",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "213.180.204.242"
+        ],
+        "ips": [
+          "213.180.204.242"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::242"
+        ],
+        "ips": [
+          "2a02:6b8::242"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "static",
+      "cname": [],
+      "domain": "yandex.st",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "37.9.64.225"
+        ],
+        "ips": [
+          "37.9.64.225"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8:23::225"
+        ],
+        "ips": [
+          "2a02:6b8:23::225"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "wikipedia.org",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "185.15.59.224"
+        ],
+        "out_ru": [
+          "185.15.59.224"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2a02:ec80:300:ed1a::1"
+        ],
+        "out_ru": [
+          "2a02:ec80:300:ed1a::1"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS14907"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "apple.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "17.253.144.10"
+        ],
+        "out_ru": [
+          "17.253.144.10"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2620:149:af0::10"
+        ],
+        "out_ru": [
+          "2620:149:af0::10"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS714"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "apnic.net",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "202.12.29.1"
+        ],
+        "out_ru": [
+          "202.12.29.1"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2001:dd8:f::1"
+        ],
+        "out_ru": [
+          "2001:dd8:f::1"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS4608"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "ripe.net",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "193.0.11.51"
+        ],
+        "out_ru": [
+          "193.0.11.51"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2001:67c:2e8:25::c100:b33"
+        ],
+        "out_ru": [
+          "2001:67c:2e8:25::c100:b33"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS3333"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "kernel.org",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "172.105.4.254"
+        ],
+        "out_ru": [
+          "172.105.4.254"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2600:3c04:e001:324:0:1991:8:25"
+        ],
+        "out_ru": [
+          "2600:3c04:e001:324:0:1991:8:25"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS63949"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "ubuntu.com",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "185.125.190.20",
+          "185.125.190.21",
+          "185.125.190.29"
+        ],
+        "out_ru": [
+          "185.125.190.20",
+          "185.125.190.21",
+          "185.125.190.29"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2620:2d:4000:1::26",
+          "2620:2d:4000:1::27",
+          "2620:2d:4000:1::28"
+        ],
+        "out_ru": [
+          "2620:2d:4000:1::26",
+          "2620:2d:4000:1::27",
+          "2620:2d:4000:1::28"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS41231"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "mozilla.org",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "35.190.14.201"
+        ],
+        "out_ru": [
+          "35.190.14.201"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2600:1901:0:c197::"
+        ],
+        "out_ru": [
+          "2600:1901:0:c197::"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS396982"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "foreign_control",
+      "cname": [],
+      "domain": "python.org",
+      "expected_policy": "PROXY_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "151.101.0.223",
+          "151.101.128.223",
+          "151.101.192.223",
+          "151.101.64.223"
+        ],
+        "out_ru": [
+          "151.101.0.223",
+          "151.101.128.223",
+          "151.101.192.223",
+          "151.101.64.223"
+        ],
+        "outcome": "TN"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [],
+        "ips": [
+          "2a04:4e42:200::223",
+          "2a04:4e42:400::223",
+          "2a04:4e42:600::223",
+          "2a04:4e42::223"
+        ],
+        "out_ru": [
+          "2a04:4e42:200::223",
+          "2a04:4e42:400::223",
+          "2a04:4e42:600::223",
+          "2a04:4e42::223"
+        ],
+        "outcome": "TN"
+      },
+      "origin_asns": [
+        "AS54113"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "services",
+      "cname": [],
+      "domain": "basealt.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "194.107.17.249"
+        ],
+        "ips": [
+          "194.107.17.249"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a0c:88c0:0:400::249"
+        ],
+        "ips": [
+          "2a0c:88c0:0:400::249"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS202344",
+        "AS43307"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "telecom",
+      "cname": [],
+      "domain": "byfly.by",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "93.85.84.146"
+        ],
+        "ips": [
+          "93.85.84.146"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:2208:1:3::46"
+        ],
+        "ips": [
+          "2a02:2208:1:3::46"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS6697"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "infrastructure",
+      "cname": [],
+      "domain": "cctld.kz",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "195.210.46.158"
+        ],
+        "ips": [
+          "195.210.46.158"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a00:5da0:1:1::158"
+        ],
+        "ips": [
+          "2a00:5da0:1:1::158"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS48716"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "cloud",
+      "cname": [],
+      "domain": "datahata.by",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "31.130.204.198"
+        ],
+        "ips": [
+          "31.130.204.198"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2001:67c:2268:1287:30d6:6cff:fef0:d0d1"
+        ],
+        "ips": [
+          "2001:67c:2268:1287:30d6:6cff:fef0:d0d1"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS56740"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "cloud",
+      "cname": [],
+      "domain": "dtln.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "212.193.158.133"
+        ],
+        "ips": [
+          "212.193.158.133"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a01:ba80:3::101"
+        ],
+        "ips": [
+          "2a01:ba80:3::101"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS49063"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "infrastructure",
+      "cname": [],
+      "domain": "kazrena.kz",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "89.250.80.11"
+        ],
+        "ips": [
+          "89.250.80.11"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:7300::1:11"
+        ],
+        "ips": [
+          "2a02:7300::1:11"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS41419"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "cloud",
+      "cname": [],
+      "domain": "pscloud.io",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "195.210.46.131"
+        ],
+        "ips": [
+          "195.210.46.131"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a00:5da0:1:1::131"
+        ],
+        "ips": [
+          "2a00:5da0:1:1::131"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS48716"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "regery.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "31.31.198.58"
+        ],
+        "ips": [
+          "31.31.198.58"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a00:f940:2:2:1:1:0:251"
+        ],
+        "ips": [
+          "2a00:f940:2:2:1:1:0:251"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS197695"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "regtime.net",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "195.161.113.204"
+        ],
+        "ips": [
+          "195.161.113.204"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2001:1bb0:e000:15::204"
+        ],
+        "ips": [
+          "2001:1bb0:e000:15::204"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS8342"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "hosting",
+      "cname": [],
+      "domain": "webnames.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "195.161.113.203"
+        ],
+        "ips": [
+          "195.161.113.203"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2001:1bb0:e000:15::203"
+        ],
+        "ips": [
+          "2001:1bb0:e000:15::203"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS8342"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "cloud",
+      "cname": [],
+      "domain": "stack.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "92.53.96.143"
+        ],
+        "ips": [
+          "92.53.96.143"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a03:6f00:1::5c35:608f"
+        ],
+        "ips": [
+          "2a03:6f00:1::5c35:608f"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS9123"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "cloud",
+      "cname": [],
+      "domain": "disk.yandex.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "87.250.250.50"
+        ],
+        "ips": [
+          "87.250.250.50"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::2:50"
+        ],
+        "ips": [
+          "2a02:6b8::2:50"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "services",
+      "cname": [],
+      "domain": "metrika.yandex.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "87.250.251.77"
+        ],
+        "ips": [
+          "87.250.251.77"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::2b1"
+        ],
+        "ips": [
+          "2a02:6b8::2b1"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "services",
+      "cname": [],
+      "domain": "eda.yandex.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "87.250.251.213"
+        ],
+        "ips": [
+          "87.250.251.213"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::15a"
+        ],
+        "ips": [
+          "2a02:6b8::15a"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
+    },
+    {
+      "asn_status": "OK",
+      "category": "services",
+      "cname": [],
+      "domain": "translate.yandex.ru",
+      "expected_policy": "DIRECT_REQUIRED",
+      "ipv4": {
+        "dns_status": "OK",
+        "in_ru": [
+          "213.180.204.193"
+        ],
+        "ips": [
+          "213.180.204.193"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "ipv6": {
+        "dns_status": "OK",
+        "in_ru": [
+          "2a02:6b8::193"
+        ],
+        "ips": [
+          "2a02:6b8::193"
+        ],
+        "out_ru": [],
+        "outcome": "TP"
+      },
+      "origin_asns": [
+        "AS13238",
+        "AS208398"
+      ]
     }
   ],
   "ecs_subnet": "77.88.8.0/24",
   "enqueued_fn_asns": [],
-  "findings": [
-    {
-      "advisory_only": true,
-      "domain": "kcell.kz",
-      "family": "ipv4",
-      "outcome": "FN"
-    },
-    {
-      "advisory_only": true,
-      "domain": "kcell.kz",
-      "family": "ipv6",
-      "outcome": "FN"
-    },
-    {
-      "advisory_only": true,
-      "domain": "activ.kz",
-      "family": "ipv4",
-      "outcome": "FN"
-    },
-    {
-      "advisory_only": true,
-      "domain": "activ.kz",
-      "family": "ipv6",
-      "outcome": "FN"
-    }
-  ],
-  "generated_at": "2026-12-31T15:40:19.391247102Z",
+  "enqueued_fp_asns": [],
+  "findings": [],
+  "generated_at": "2027-01-01T13:42:01.753433928Z",
   "metrics": {
     "ipv4": {
-      "FN": 2,
+      "FN": 0,
       "FP": 0,
-      "TN": 31,
-      "TP": 165,
+      "TN": 39,
+      "TP": 195,
       "UNKNOWN": 0,
       "fpr": 0,
       "precision": 1,
-      "recall": 0.988,
-      "resolved_domains": 200,
+      "recall": 1,
+      "resolved_domains": 238,
       "resolved_share": 1,
       "specificity": 1,
-      "total_domains": 200
+      "total_domains": 238
     },
     "ipv6": {
-      "FN": 2,
+      "FN": 0,
       "FP": 0,
-      "TN": 21,
-      "TP": 22,
+      "TN": 29,
+      "TP": 52,
       "UNKNOWN": 153,
       "fpr": 0,
       "precision": 1,
-      "recall": 0.9167,
-      "resolved_domains": 47,
-      "resolved_share": 0.235,
+      "recall": 1,
+      "resolved_domains": 85,
+      "resolved_share": 0.3571,
       "specificity": 1,
-      "total_domains": 200
+      "total_domains": 238
     }
   },
   "note": "Control-domain sample only; not a global GeoIP accuracy claim. DOMAIN_POLICY and NO_AAAA are not counted as GeoIP FN.",
+  "release_dat_sha256": "fc3f96326dca8f416ffeb0ce2fba454904f4cf49365bdaedbea7ce639a01de54",
+  "routing_verification": [],
+  "ru_reachability": {
+    "advisory_only": true,
+    "assessments": [
+      {
+        "advisory_only": true,
+        "auxiliary": {
+          "blocked_signals": 0,
+          "cannot_decide_alone": true,
+          "reachable_signals": 0,
+          "total_observations": 0,
+          "unknown_signals": 0
+        },
+        "evaluated_at": "2027-01-01T13:42:01Z",
+        "exact_endpoint_confirmed": true,
+        "exclude_allowed": false,
+        "hold_active": false,
+        "hold_expired": false,
+        "include_allowed": true,
+        "independent_ip_layer_block_confirmed": false,
+        "independent_ru_asn_count": 4,
+        "independent_ru_asns": [
+          9123,
+          50867,
+          198610,
+          200350
+        ],
+        "manual_review": false,
+        "note": "Reachability confirmed across 4 independent Russian ASNs ([9123 50867 198610 200350])",
+        "observations": [
+          {
+            "collector": "globalping:moscow:AS9123:0",
+            "control_ok": true,
+            "dns": {
+              "a": [
+                "8.47.69.7",
+                "8.6.112.7"
+              ],
+              "aaaa": [
+                "2a06:98c1:3122:8000::5",
+                "2a06:98c1:3123:8000::5"
+              ],
+              "performed": true,
+              "status_a": "OK",
+              "status_aaaa": "OK"
+            },
+            "egress_country": "RU",
+            "egress_verified": false,
+            "evidence_sha256": "8bb2aaa109344f9d3bea77c36d23522132f3e22bdcac965ad461a48fc9ae1689",
+            "evidence_url": "https://api.globalping.io/v1/measurements/2VDqBAI7WCRUnom1I00021nDO?asn=9123&probe=0",
+            "http": {
+              "performed": true,
+              "reachable": true,
+              "status_code": 403,
+              "url": "https://activ.kz/"
+            },
+            "observed_at": "2027-01-01T13:42:01.753433928Z",
+            "operator_name": "Timeweb",
+            "ru_asn": 9123,
+            "source": "globalping",
+            "status": "REACHABLE",
+            "tcp443": {
+              "connected": true,
+              "error_kind": "OK",
+              "latency_ms": 39,
+              "performed": true,
+              "port": 443
+            },
+            "tier": "PRIMARY_RU",
+            "tls_sni": {
+              "cert_valid": true,
+              "cipher_suite": "TLS_AES_256_GCM_SHA384",
+              "error_kind": "OK",
+              "handshake_ok": true,
+              "performed": true,
+              "sni": "activ.kz",
+              "tls_version": "TLSv1.3"
+            }
+          },
+          {
+            "collector": "globalping:moscow:AS200350:1",
+            "control_ok": true,
+            "dns": {
+              "a": [
+                "8.47.69.5",
+                "8.6.112.5"
+              ],
+              "aaaa": [
+                "2a06:98c1:3122:8000::8",
+                "2a06:98c1:3123:8000::8"
+              ],
+              "performed": true,
+              "status_a": "OK",
+              "status_aaaa": "OK"
+            },
+            "egress_country": "RU",
+            "egress_verified": false,
+            "evidence_sha256": "476ad6ebf6e5e714e91747a27036d5727ec70ac382c31581895334ad389aab02",
+            "evidence_url": "https://api.globalping.io/v1/measurements/2VDqBAI7WCRUnom1I00021nDO?asn=200350&probe=1",
+            "http": {
+              "performed": true,
+              "reachable": true,
+              "status_code": 403,
+              "url": "https://activ.kz/"
+            },
+            "observed_at": "2027-01-01T13:42:01.753433928Z",
+            "operator_name": "Yandex.Cloud",
+            "ru_asn": 200350,
+            "source": "globalping",
+            "status": "REACHABLE",
+            "tcp443": {
+              "connected": true,
+              "error_kind": "OK",
+              "latency_ms": 23,
+              "performed": true,
+              "port": 443
+            },
+            "tier": "PRIMARY_RU",
+            "tls_sni": {
+              "cert_valid": true,
+              "cipher_suite": "TLS_AES_256_GCM_SHA384",
+              "error_kind": "OK",
+              "handshake_ok": true,
+              "performed": true,
+              "sni": "activ.kz",
+              "tls_version": "TLSv1.3"
+            }
+          },
+          {
+            "collector": "globalping:saint petersburg:AS198610:2",
+            "control_ok": true,
+            "dns": {
+              "a": [
+                "8.47.69.5",
+                "8.6.112.5"
+              ],
+              "aaaa": [
+                "2a06:98c1:3122:8000::5",
+                "2a06:98c1:3123:8000::5"
+              ],
+              "performed": true,
+              "status_a": "OK",
+              "status_aaaa": "OK"
+            },
+            "egress_country": "RU",
+            "egress_verified": false,
+            "evidence_sha256": "337eac76a30229f3e371f7c80fc9b6b6b471e1c8ea5f39a691acd046d8351277",
+            "evidence_url": "https://api.globalping.io/v1/measurements/2VDqBAI7WCRUnom1I00021nDO?asn=198610&probe=2",
+            "http": {
+              "performed": true,
+              "reachable": true,
+              "status_code": 403,
+              "url": "https://activ.kz/"
+            },
+            "observed_at": "2027-01-01T13:42:01.753433928Z",
+            "operator_name": "Beget",
+            "ru_asn": 198610,
+            "source": "globalping",
+            "status": "REACHABLE",
+            "tcp443": {
+              "connected": true,
+              "error_kind": "OK",
+              "latency_ms": 120,
+              "performed": true,
+              "port": 443
+            },
+            "tier": "PRIMARY_RU",
+            "tls_sni": {
+              "cert_valid": true,
+              "cipher_suite": "TLS_AES_256_GCM_SHA384",
+              "error_kind": "OK",
+              "handshake_ok": true,
+              "performed": true,
+              "sni": "activ.kz",
+              "tls_version": "TLSv1.3"
+            }
+          },
+          {
+            "collector": "globalping:moscow:AS50867:3",
+            "control_ok": true,
+            "dns": {
+              "a": [
+                "104.18.22.133",
+                "104.18.23.133"
+              ],
+              "aaaa": [
+                "2606:4700::6812:1685",
+                "2606:4700::6812:1785"
+              ],
+              "performed": true,
+              "status_a": "OK",
+              "status_aaaa": "OK"
+            },
+            "egress_country": "RU",
+            "egress_verified": false,
+            "evidence_sha256": "4274c791fce071dab3bd4c5be1c4a8e8c303e6472c9d1107f21cb61746635ca9",
+            "evidence_url": "https://api.globalping.io/v1/measurements/2VDqBAI7WCRUnom1I00021nDO?asn=50867&probe=3",
+            "http": {
+              "performed": true,
+              "reachable": true,
+              "status_code": 403,
+              "url": "https://activ.kz/"
+            },
+            "observed_at": "2027-01-01T13:42:01.753433928Z",
+            "operator_name": "IT BASIS",
+            "ru_asn": 50867,
+            "source": "globalping",
+            "status": "REACHABLE",
+            "tcp443": {
+              "connected": true,
+              "error_kind": "OK",
+              "latency_ms": 33,
+              "performed": true,
+              "port": 443
+            },
+            "tier": "PRIMARY_RU",
+            "tls_sni": {
+              "cert_valid": true,
+              "cipher_suite": "TLS_AES_256_GCM_SHA384",
+              "error_kind": "OK",
+              "handshake_ok": true,
+              "performed": true,
+              "sni": "activ.kz",
+              "tls_version": "TLSv1.3"
+            }
+          }
+        ],
+        "operator_divergence": {
+          "detected": true,
+          "diagnostic_statement": "Russian operator DNS divergence across ASNs: map[9123:[8.47.69.7 8.6.112.7 2a06:98c1:3122:8000::5 2a06:98c1:3123:8000::5] 50867:[104.18.22.133 104.18.23.133 2606:4700::6812:1685 2606:4700::6812:1785] 198610:[8.47.69.5 8.6.112.5 2a06:98c1:3122:8000::5 2a06:98c1:3123:8000::5] 200350:[8.47.69.5 8.6.112.5 2a06:98c1:3122:8000::8 2a06:98c1:3123:8000::8]]",
+          "disagreeing_asns": [
+            9123,
+            50867,
+            198610,
+            200350
+          ],
+          "dns_answers_by_asn": {
+            "198610": [
+              "8.47.69.5",
+              "8.6.112.5",
+              "2a06:98c1:3122:8000::5",
+              "2a06:98c1:3123:8000::5"
+            ],
+            "200350": [
+              "8.47.69.5",
+              "8.6.112.5",
+              "2a06:98c1:3122:8000::8",
+              "2a06:98c1:3123:8000::8"
+            ],
+            "50867": [
+              "104.18.22.133",
+              "104.18.23.133",
+              "2606:4700::6812:1685",
+              "2606:4700::6812:1785"
+            ],
+            "9123": [
+              "8.47.69.7",
+              "8.6.112.7",
+              "2a06:98c1:3122:8000::5",
+              "2a06:98c1:3123:8000::5"
+            ]
+          },
+          "kind": "DNS_DIVERGENCE",
+          "per_operator_summary": [
+            {
+              "collectors": [
+                "globalping:moscow:AS9123:0"
+              ],
+              "dns_a": [
+                "8.47.69.7",
+                "8.6.112.7"
+              ],
+              "dns_aaaa": [
+                "2a06:98c1:3122:8000::5",
+                "2a06:98c1:3123:8000::5"
+              ],
+              "http_reachable": true,
+              "http_status_code": 403,
+              "operator_name": "Timeweb",
+              "ru_asn": 9123,
+              "sources": [
+                "globalping"
+              ],
+              "status": "REACHABLE",
+              "tcp443_connected": true,
+              "tls_sni_ok": true
+            },
+            {
+              "collectors": [
+                "globalping:moscow:AS50867:3"
+              ],
+              "dns_a": [
+                "104.18.22.133",
+                "104.18.23.133"
+              ],
+              "dns_aaaa": [
+                "2606:4700::6812:1685",
+                "2606:4700::6812:1785"
+              ],
+              "http_reachable": true,
+              "http_status_code": 403,
+              "operator_name": "IT BASIS",
+              "ru_asn": 50867,
+              "sources": [
+                "globalping"
+              ],
+              "status": "REACHABLE",
+              "tcp443_connected": true,
+              "tls_sni_ok": true
+            },
+            {
+              "collectors": [
+                "globalping:saint petersburg:AS198610:2"
+              ],
+              "dns_a": [
+                "8.47.69.5",
+                "8.6.112.5"
+              ],
+              "dns_aaaa": [
+                "2a06:98c1:3122:8000::5",
+                "2a06:98c1:3123:8000::5"
+              ],
+              "http_reachable": true,
+              "http_status_code": 403,
+              "operator_name": "Beget",
+              "ru_asn": 198610,
+              "sources": [
+                "globalping"
+              ],
+              "status": "REACHABLE",
+              "tcp443_connected": true,
+              "tls_sni_ok": true
+            },
+            {
+              "collectors": [
+                "globalping:moscow:AS200350:1"
+              ],
+              "dns_a": [
+                "8.47.69.5",
+                "8.6.112.5"
+              ],
+              "dns_aaaa": [
+                "2a06:98c1:3122:8000::8",
+                "2a06:98c1:3123:8000::8"
+              ],
+              "http_reachable": true,
+              "http_status_code": 403,
+              "operator_name": "Yandex.Cloud",
+              "ru_asn": 200350,
+              "sources": [
+                "globalping"
+              ],
+              "status": "REACHABLE",
+              "tcp443_connected": true,
+              "tls_sni_ok": true
+            }
+          ],
+          "reachable_asns": [
+            9123,
+            50867,
+            198610,
+            200350
+          ]
+        },
+        "rules_version": "v42-ru-reachability-rules-v1",
+        "safe_action": "RETAIN_AND_RENEW",
+        "target": {
+          "domain": "activ.kz",
+          "enqueued_at": "2027-01-01T13:42:01.753433928Z",
+          "expected_policy": "DOMAIN_POLICY",
+          "id": "dns-bgp-delta:activ.kz",
+          "ip": "104.18.22.133",
+          "port": 443,
+          "reason": "REGRESSION",
+          "reason_detail": "control-domain outcome delta vs previous baseline",
+          "sni": "activ.kz"
+        },
+        "unknown_observations": 0,
+        "valid_primary_observations": 4,
+        "verdict": "REACHABLE_CONFIRMED"
+      },
+      {
+        "advisory_only": true,
+        "auxiliary": {
+          "blocked_signals": 0,
+          "cannot_decide_alone": true,
+          "reachable_signals": 0,
+          "total_observations": 0,
+          "unknown_signals": 0
+        },
+        "evaluated_at": "2027-01-01T13:42:01Z",
+        "exact_endpoint_confirmed": true,
+        "exclude_allowed": false,
+        "hold_active": false,
+        "hold_expired": false,
+        "include_allowed": true,
+        "independent_ip_layer_block_confirmed": false,
+        "independent_ru_asn_count": 4,
+        "independent_ru_asns": [
+          9123,
+          48282,
+          198610,
+          200350
+        ],
+        "manual_review": false,
+        "note": "Reachability confirmed across 4 independent Russian ASNs ([9123 48282 198610 200350])",
+        "observations": [
+          {
+            "collector": "globalping:moscow:AS9123:0",
+            "control_ok": true,
+            "dns": {
+              "a": [
+                "8.47.69.7",
+                "8.6.112.7"
+              ],
+              "aaaa": [
+                "2a06:98c1:3122:8000::7",
+                "2a06:98c1:3123:8000::7"
+              ],
+              "performed": true,
+              "status_a": "OK",
+              "status_aaaa": "OK"
+            },
+            "egress_country": "RU",
+            "egress_verified": false,
+            "evidence_sha256": "9b1aea8e3c5cfb44d34245b5b2aad5a527df24757be51ac73bd08b8d60fe8990",
+            "evidence_url": "https://api.globalping.io/v1/measurements/28ZKGdA6Ay7HI15rv00021nDO?asn=9123&probe=0",
+            "http": {
+              "performed": true,
+              "reachable": true,
+              "status_code": 403,
+              "url": "https://kcell.kz/"
+            },
+            "observed_at": "2027-01-01T13:42:01.753433928Z",
+            "operator_name": "Timeweb",
+            "ru_asn": 9123,
+            "source": "globalping",
+            "status": "REACHABLE",
+            "tcp443": {
+              "connected": true,
+              "error_kind": "OK",
+              "latency_ms": 37,
+              "performed": true,
+              "port": 443
+            },
+            "tier": "PRIMARY_RU",
+            "tls_sni": {
+              "cert_valid": true,
+              "cipher_suite": "TLS_AES_256_GCM_SHA384",
+              "error_kind": "OK",
+              "handshake_ok": true,
+              "performed": true,
+              "sni": "kcell.kz",
+              "tls_version": "TLSv1.3"
+            }
+          },
+          {
+            "collector": "globalping:moscow:AS200350:1",
+            "control_ok": true,
+            "dns": {
+              "a": [
+                "8.47.69.8",
+                "8.6.112.8"
+              ],
+              "aaaa": [
+                "2a06:98c1:3122:8000::5",
+                "2a06:98c1:3123:8000::5"
+              ],
+              "performed": true,
+              "status_a": "OK",
+              "status_aaaa": "OK"
+            },
+            "egress_country": "RU",
+            "egress_verified": false,
+            "evidence_sha256": "02ac9dadf9612d18f29a4c2ed3bdfa1e53f6896f54d4dde3fee4b5fae21c195f",
+            "evidence_url": "https://api.globalping.io/v1/measurements/28ZKGdA6Ay7HI15rv00021nDO?asn=200350&probe=1",
+            "http": {
+              "performed": true,
+              "reachable": true,
+              "status_code": 403,
+              "url": "https://kcell.kz/"
+            },
+            "observed_at": "2027-01-01T13:42:01.753433928Z",
+            "operator_name": "Yandex.Cloud",
+            "ru_asn": 200350,
+            "source": "globalping",
+            "status": "REACHABLE",
+            "tcp443": {
+              "connected": true,
+              "error_kind": "OK",
+              "latency_ms": 39,
+              "performed": true,
+              "port": 443
+            },
+            "tier": "PRIMARY_RU",
+            "tls_sni": {
+              "cert_valid": true,
+              "cipher_suite": "TLS_AES_256_GCM_SHA384",
+              "error_kind": "OK",
+              "handshake_ok": true,
+              "performed": true,
+              "sni": "kcell.kz",
+              "tls_version": "TLSv1.3"
+            }
+          },
+          {
+            "collector": "globalping:saint petersburg:AS198610:2",
+            "control_ok": true,
+            "dns": {
+              "a": [
+                "8.47.69.5",
+                "8.6.112.5"
+              ],
+              "aaaa": [
+                "2a06:98c1:3122:8000::5",
+                "2a06:98c1:3123:8000::5"
+              ],
+              "performed": true,
+              "status_a": "OK",
+              "status_aaaa": "OK"
+            },
+            "egress_country": "RU",
+            "egress_verified": false,
+            "evidence_sha256": "f673b4b62572a7530fed1f569afdb58e5dcf1331dcfeae0e501b7138e774fd94",
+            "evidence_url": "https://api.globalping.io/v1/measurements/28ZKGdA6Ay7HI15rv00021nDO?asn=198610&probe=2",
+            "http": {
+              "performed": true,
+              "reachable": true,
+              "status_code": 403,
+              "url": "https://kcell.kz/"
+            },
+            "observed_at": "2027-01-01T13:42:01.753433928Z",
+            "operator_name": "Beget",
+            "ru_asn": 198610,
+            "source": "globalping",
+            "status": "REACHABLE",
+            "tcp443": {
+              "connected": true,
+              "error_kind": "OK",
+              "latency_ms": 1121,
+              "performed": true,
+              "port": 443
+            },
+            "tier": "PRIMARY_RU",
+            "tls_sni": {
+              "cert_valid": true,
+              "cipher_suite": "TLS_AES_256_GCM_SHA384",
+              "error_kind": "OK",
+              "handshake_ok": true,
+              "performed": true,
+              "sni": "kcell.kz",
+              "tls_version": "TLSv1.3"
+            }
+          },
+          {
+            "collector": "globalping:moscow:AS48282:3",
+            "control_ok": true,
+            "dns": {
+              "a": [
+                "104.18.22.102",
+                "104.18.23.102"
+              ],
+              "aaaa": [
+                "2a06:98c1:3122:8000::7",
+                "2a06:98c1:3123:8000::7"
+              ],
+              "performed": true,
+              "status_a": "OK",
+              "status_aaaa": "OK"
+            },
+            "egress_country": "RU",
+            "egress_verified": false,
+            "evidence_sha256": "fce3c498e4ebad657e1873ac25f9ed2d027ab0f2488ddeb7dda2a6457905bea5",
+            "evidence_url": "https://api.globalping.io/v1/measurements/28ZKGdA6Ay7HI15rv00021nDO?asn=48282&probe=3",
+            "http": {
+              "performed": true,
+              "reachable": true,
+              "status_code": 403,
+              "url": "https://kcell.kz/"
+            },
+            "observed_at": "2027-01-01T13:42:01.753433928Z",
+            "operator_name": "Hosting technology",
+            "ru_asn": 48282,
+            "source": "globalping",
+            "status": "REACHABLE",
+            "tcp443": {
+              "connected": true,
+              "error_kind": "OK",
+              "latency_ms": 45,
+              "performed": true,
+              "port": 443
+            },
+            "tier": "PRIMARY_RU",
+            "tls_sni": {
+              "cert_valid": true,
+              "cipher_suite": "TLS_AES_256_GCM_SHA384",
+              "error_kind": "OK",
+              "handshake_ok": true,
+              "performed": true,
+              "sni": "kcell.kz",
+              "tls_version": "TLSv1.3"
+            }
+          }
+        ],
+        "operator_divergence": {
+          "detected": true,
+          "diagnostic_statement": "Russian operator DNS divergence across ASNs: map[9123:[8.47.69.7 8.6.112.7 2a06:98c1:3122:8000::7 2a06:98c1:3123:8000::7] 48282:[104.18.22.102 104.18.23.102 2a06:98c1:3122:8000::7 2a06:98c1:3123:8000::7] 198610:[8.47.69.5 8.6.112.5 2a06:98c1:3122:8000::5 2a06:98c1:3123:8000::5] 200350:[8.47.69.8 8.6.112.8 2a06:98c1:3122:8000::5 2a06:98c1:3123:8000::5]]",
+          "disagreeing_asns": [
+            9123,
+            48282,
+            198610,
+            200350
+          ],
+          "dns_answers_by_asn": {
+            "198610": [
+              "8.47.69.5",
+              "8.6.112.5",
+              "2a06:98c1:3122:8000::5",
+              "2a06:98c1:3123:8000::5"
+            ],
+            "200350": [
+              "8.47.69.8",
+              "8.6.112.8",
+              "2a06:98c1:3122:8000::5",
+              "2a06:98c1:3123:8000::5"
+            ],
+            "48282": [
+              "104.18.22.102",
+              "104.18.23.102",
+              "2a06:98c1:3122:8000::7",
+              "2a06:98c1:3123:8000::7"
+            ],
+            "9123": [
+              "8.47.69.7",
+              "8.6.112.7",
+              "2a06:98c1:3122:8000::7",
+              "2a06:98c1:3123:8000::7"
+            ]
+          },
+          "kind": "DNS_DIVERGENCE",
+          "per_operator_summary": [
+            {
+              "collectors": [
+                "globalping:moscow:AS9123:0"
+              ],
+              "dns_a": [
+                "8.47.69.7",
+                "8.6.112.7"
+              ],
+              "dns_aaaa": [
+                "2a06:98c1:3122:8000::7",
+                "2a06:98c1:3123:8000::7"
+              ],
+              "http_reachable": true,
+              "http_status_code": 403,
+              "operator_name": "Timeweb",
+              "ru_asn": 9123,
+              "sources": [
+                "globalping"
+              ],
+              "status": "REACHABLE",
+              "tcp443_connected": true,
+              "tls_sni_ok": true
+            },
+            {
+              "collectors": [
+                "globalping:moscow:AS48282:3"
+              ],
+              "dns_a": [
+                "104.18.22.102",
+                "104.18.23.102"
+              ],
+              "dns_aaaa": [
+                "2a06:98c1:3122:8000::7",
+                "2a06:98c1:3123:8000::7"
+              ],
+              "http_reachable": true,
+              "http_status_code": 403,
+              "operator_name": "Hosting technology",
+              "ru_asn": 48282,
+              "sources": [
+                "globalping"
+              ],
+              "status": "REACHABLE",
+              "tcp443_connected": true,
+              "tls_sni_ok": true
+            },
+            {
+              "collectors": [
+                "globalping:saint petersburg:AS198610:2"
+              ],
+              "dns_a": [
+                "8.47.69.5",
+                "8.6.112.5"
+              ],
+              "dns_aaaa": [
+                "2a06:98c1:3122:8000::5",
+                "2a06:98c1:3123:8000::5"
+              ],
+              "http_reachable": true,
+              "http_status_code": 403,
+              "operator_name": "Beget",
+              "ru_asn": 198610,
+              "sources": [
+                "globalping"
+              ],
+              "status": "REACHABLE",
+              "tcp443_connected": true,
+              "tls_sni_ok": true
+            },
+            {
+              "collectors": [
+                "globalping:moscow:AS200350:1"
+              ],
+              "dns_a": [
+                "8.47.69.8",
+                "8.6.112.8"
+              ],
+              "dns_aaaa": [
+                "2a06:98c1:3122:8000::5",
+                "2a06:98c1:3123:8000::5"
+              ],
+              "http_reachable": true,
+              "http_status_code": 403,
+              "operator_name": "Yandex.Cloud",
+              "ru_asn": 200350,
+              "sources": [
+                "globalping"
+              ],
+              "status": "REACHABLE",
+              "tcp443_connected": true,
+              "tls_sni_ok": true
+            }
+          ],
+          "reachable_asns": [
+            9123,
+            48282,
+            198610,
+            200350
+          ]
+        },
+        "rules_version": "v42-ru-reachability-rules-v1",
+        "safe_action": "RETAIN_AND_RENEW",
+        "target": {
+          "domain": "kcell.kz",
+          "enqueued_at": "2027-01-01T13:42:01.753433928Z",
+          "expected_policy": "DOMAIN_POLICY",
+          "id": "dns-bgp-delta:kcell.kz",
+          "ip": "104.18.22.102",
+          "port": 443,
+          "reason": "REGRESSION",
+          "reason_detail": "control-domain outcome delta vs previous baseline",
+          "sni": "kcell.kz"
+        },
+        "unknown_observations": 0,
+        "valid_primary_observations": 4,
+        "verdict": "REACHABLE_CONFIRMED"
+      }
+    ],
+    "budget": 10,
+    "generated_at": "2027-01-01T13:42:01Z",
+    "metrics": {
+      "FN": 0,
+      "FP": 0,
+      "TN": 0,
+      "TP": 0,
+      "UNKNOWN": 0,
+      "domain_policy_count": 2,
+      "evaluated_count": 0,
+      "hold_pending_count": 0,
+      "operator_divergence_count": 0,
+      "precision": null,
+      "recall": null,
+      "sample_size": 2,
+      "unknown_vantage_observations": 0
+    },
+    "note": "Public RU reachability probe report (advisory only; isolated from production build). UNKNOWN observations never improve Precision or Recall.",
+    "probed_count": 2,
+    "queued_count": 2,
+    "rules_version": "v42-ru-reachability-rules-v1",
+    "schema": "v42-ru-reachability-v1",
+    "status": "COMPLETE"
+  },
   "schema": "v42-dns-bgp-audit-v1",
-  "status": "REVIEW_REQUIRED"
+  "status": "PASS"
 }
