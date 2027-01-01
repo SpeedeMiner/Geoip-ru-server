@@ -58,6 +58,10 @@ func confirmRoutingObservations(asn uint32, entry, result map[string]any, masks 
 	if asn == 0 || requested.IsZero() || masks.RU == nil || masks.DatSHA == "" || len(masks.Errors) != 0 || result["evidence_status"] != "SUFFICIENT" || result["announcement_status"] != "ACTIVE" {
 		return out
 	}
+	switch researchText(result["lifecycle_status"]) {
+	case "SOURCE_UNAVAILABLE", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "NEEDS_INVESTIGATION":
+		return out
+	}
 	coverage, _ := result["coverage"].(map[string]any)
 	decision, _ := result["decision_record"].(map[string]any)
 	if coverage["coverage_status"] != "EXACT" || coverage["dat_sha256"] != masks.DatSHA || len(researchStrings(decision["mandatory_source_errors"])) != 0 || len(researchStrings(decision["conflicts"])) != 0 {

@@ -66,6 +66,11 @@ func TestRoutingResearchActionsRequireConfirmedBoundEvidence(t *testing.T) {
 					}
 				}
 				result["evidence_status"] = "SUFFICIENT"
+				result["lifecycle_status"] = "SOURCE_UNAVAILABLE"
+				if len(routingResearchActions(state, map[uint32]bool{64512: true}, nil, now.Add(time.Hour))) != 0 {
+					t.Fatal("accepted unavailable lifecycle")
+				}
+				delete(result, "lifecycle_status")
 				conf := result["routing_confirmations"].([]map[string]any)[0]
 				conf["evidence_fingerprint"] = "0123456789abcdef"
 				if len(routingResearchActions(state, map[uint32]bool{64512: true}, nil, now.Add(time.Hour))) != 0 {

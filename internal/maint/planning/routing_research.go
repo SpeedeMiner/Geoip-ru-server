@@ -53,6 +53,10 @@ func routingResearchActions(state map[string]any, known, guards map[uint32]bool,
 			if !ok || result["evidence_status"] != "SUFFICIENT" || result["announcement_status"] != "ACTIVE" {
 				continue
 			}
+			switch researchText(result["lifecycle_status"]) {
+			case "SOURCE_UNAVAILABLE", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "NEEDS_INVESTIGATION":
+				continue
+			}
 			resultASN, ok := planningASN(result["asn"])
 			if !ok || resultASN != asn {
 				continue

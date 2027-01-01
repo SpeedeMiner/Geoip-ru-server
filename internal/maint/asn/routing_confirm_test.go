@@ -35,7 +35,7 @@ func TestConfirmRoutingObservationsFailsClosed(t *testing.T) {
 	for _, tc := range []struct {
 		field string
 		value any
-	}{{"evidence_status", "SOURCE_UNAVAILABLE"}, {"announcement_status", "UNKNOWN"}, {"active_ipv4_prefixes", []string{"203.0.113.0/24"}}} {
+	}{{"evidence_status", "SOURCE_UNAVAILABLE"}, {"lifecycle_status", "SOURCE_UNAVAILABLE"}, {"announcement_status", "UNKNOWN"}, {"active_ipv4_prefixes", []string{"203.0.113.0/24"}}} {
 		old := result[tc.field]
 		result[tc.field] = tc.value
 		if got := confirmRoutingObservations(64512, entry, result, masks, now); len(got) != 0 {
