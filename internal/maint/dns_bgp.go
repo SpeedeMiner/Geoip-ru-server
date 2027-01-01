@@ -794,7 +794,7 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 	}
 	now := nowFn().UTC()
 	report := buildDNSBGPAudit(domains, space, asn.AuditFetcher(ctx, client), previous, now, opts.ECSSubnet)
-	attributeDNSFindings(report["findings"].([]map[string]any), categories, dnsAuditRules(opts.ReleaseDir, manifest))
+	attributeDNSFindings(report["findings"].([]map[string]any), categories, dnsAuditRules(opts.ReleaseDir, manifest, opts.DataDir))
 	policies := map[string]string{}
 	for _, domain := range domains {
 		policies[domain.domain] = domain.policy
