@@ -27,7 +27,7 @@ import (
 )
 
 type controlDomain struct {
-	domain, category, policy string
+	domain, category, policy, notes string
 }
 
 func readControlDomains(path string) ([]controlDomain, error) {
@@ -56,7 +56,7 @@ func readControlDomains(path string) ([]controlDomain, error) {
 		if err != nil {
 			return nil, err
 		}
-		d := controlDomain{strings.ToLower(strings.TrimSpace(row[0])), strings.TrimSpace(row[1]), strings.TrimSpace(row[2])}
+		d := controlDomain{strings.ToLower(strings.TrimSpace(row[0])), strings.TrimSpace(row[1]), strings.TrimSpace(row[2]), strings.TrimSpace(row[3])}
 		if d.domain == "" || d.category == "" || seen[d.domain] {
 			return nil, fmt.Errorf("invalid or duplicate control domain")
 		}
@@ -381,11 +381,12 @@ func resolveAuditOrigin(fetch auditJSONFetcher, ip string) auditOrigin {
 }
 
 type auditFamily struct {
-	IPs       []string `json:"ips"`
-	InRU      []string `json:"in_ru"`
-	OutRU     []string `json:"out_ru"`
-	DNSStatus string   `json:"dns_status"`
-	Outcome   string   `json:"outcome"`
+	IPs            []string `json:"ips"`
+	InRU           []string `json:"in_ru"`
+	OutRU          []string `json:"out_ru"`
+	DNSStatus      string   `json:"dns_status"`
+	Outcome        string   `json:"outcome"`
+	Classification string   `json:"classification,omitempty"`
 }
 
 func evaluateAuditFamily(policy string, ips []string, space ipset.Space, status string) auditFamily {
@@ -404,6 +405,7 @@ func evaluateAuditFamily(policy string, ips []string, space ipset.Space, status 
 	switch {
 	case policy == "DOMAIN_POLICY":
 		f.Outcome = "DOMAIN_POLICY"
+		f.Classification = "DOMAIN_SPECIFIC_POLICY_REVIEW"
 	case policy == "UNKNOWN":
 		f.Outcome = "UNKNOWN_POLICY"
 	case len(ips) == 0:
@@ -420,14 +422,16 @@ func evaluateAuditFamily(policy string, ips []string, space ipset.Space, status 
 }
 
 type auditDomainRow struct {
-	Domain   string      `json:"domain"`
-	Category string      `json:"category"`
-	Policy   string      `json:"expected_policy"`
-	CNAME    []string    `json:"cname"`
-	ASNs     []string    `json:"origin_asns"`
-	ASNState string      `json:"asn_status"`
-	IPv4     auditFamily `json:"ipv4"`
-	IPv6     auditFamily `json:"ipv6"`
+	Domain       string      `json:"domain"`
+	Category     string      `json:"category"`
+	Policy       string      `json:"expected_policy"`
+	PolicyReason string      `json:"policy_reason,omitempty"`
+	PolicySource string      `json:"policy_source,omitempty"`
+	CNAME        []string    `json:"cname"`
+	ASNs         []string    `json:"origin_asns"`
+	ASNState     string      `json:"asn_status"`
+	IPv4         auditFamily `json:"ipv4"`
+	IPv6         auditFamily `json:"ipv6"`
 }
 
 func auditRate(num, den int) any {
@@ -504,6 +508,10 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 			CNAME: dns.cname, ASNs: sortedKeys(asns), ASNState: asnState,
 			IPv4: evaluateAuditFamily(domain.policy, dns.a, space, dns.status4),
 			IPv6: evaluateAuditFamily(domain.policy, dns.aaaa, space, dns.status6),
+		}
+		if domain.policy == "DOMAIN_POLICY" {
+			row.PolicyReason = domain.notes
+			row.PolicySource = "control domain list"
 		}
 		rows = append(rows, row)
 		for _, item := range []struct {

@@ -103,9 +103,9 @@ func TestDNSBGPAuditControlSample(t *testing.T) {
 		t.Fatal(err)
 	}
 	domains := []controlDomain{
-		{"direct.example", "fixture", "DIRECT_REQUIRED"},
-		{"proxy.example", "fixture", "PROXY_REQUIRED"},
-		{"domain.example", "fixture", "DOMAIN_POLICY"},
+		{"direct.example", "fixture", "DIRECT_REQUIRED", ""},
+		{"proxy.example", "fixture", "PROXY_REQUIRED", ""},
+		{"domain.example", "fixture", "DOMAIN_POLICY", ""},
 	}
 	for _, tc := range []struct {
 		name   string
@@ -179,7 +179,7 @@ func TestDNSBGPFindingBindsOnlyProblemIPToOrigin(t *testing.T) {
 			return decodeStateJSON([]byte(`{"data":{"prefix":"2001:db9::/32","asns":["64514"]}}`))
 		}
 	}
-	report := buildDNSBGPAudit([]controlDomain{{"example.org", "fixture", "DIRECT_REQUIRED"}}, space, fetch, nil, time.Now(), "")
+	report := buildDNSBGPAudit([]controlDomain{{"example.org", "fixture", "DIRECT_REQUIRED", ""}}, space, fetch, nil, time.Now(), "")
 	findings := report["findings"].([]map[string]any)
 	if len(findings) != 2 {
 		t.Fatalf("findings: %#v", findings)
@@ -198,6 +198,34 @@ func TestDNSBGPOriginRejectsUnrelatedPrefix(t *testing.T) {
 	}, "198.51.100.1")
 	if origin.prefix != "" || len(origin.asns) != 0 || !origin.invalidPrefix {
 		t.Fatalf("unexpected origin: %+v", origin)
+	}
+}
+
+func TestKazakhstanSharedCDNDomainsUseDomainPolicy(t *testing.T) {
+	domains, err := readControlDomains("../../.github/data/v42-dns-audit-domains.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"kcell.kz": false, "activ.kz": false}
+	for _, d := range domains {
+		if _, ok := want[d.domain]; !ok {
+			continue
+		}
+		if d.policy != "DOMAIN_POLICY" || !strings.Contains(d.notes, "AS13335") {
+			t.Fatalf("missing reviewed classification: %+v", d)
+		}
+		for _, ip := range []string{"104.18.22.102", "2606:4700::6812:1666"} {
+			family := evaluateAuditFamily(d.policy, []string{ip}, ipset.Space{}, "OK")
+			if family.Outcome != "DOMAIN_POLICY" || family.Classification != "DOMAIN_SPECIFIC_POLICY_REVIEW" {
+				t.Fatalf("IP membership treated as FN for %s: %+v", d.domain, family)
+			}
+		}
+		want[d.domain] = true
+	}
+	for domain, found := range want {
+		if !found {
+			t.Fatalf("missing %s", domain)
+		}
 	}
 }
 
@@ -221,7 +249,7 @@ func TestDNSBGPAuditECS(t *testing.T) {
 				}
 				return decodeStateJSON([]byte(`{"Status":0,"Answer":[]}`))
 			}
-			report := buildDNSBGPAudit([]controlDomain{{"example.org", "fixture", "DIRECT_REQUIRED"}}, ipset.Space{}, fetch, nil, time.Now(), subnet)
+			report := buildDNSBGPAudit([]controlDomain{{"example.org", "fixture", "DIRECT_REQUIRED", ""}}, ipset.Space{}, fetch, nil, time.Now(), subnet)
 			value, present := report["ecs_subnet"]
 			if calls != 2 || present != (subnet != "") || (present && value != subnet) {
 				t.Fatalf("calls=%d, report=%v", calls, report)
