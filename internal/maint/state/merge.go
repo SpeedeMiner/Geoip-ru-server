@@ -528,12 +528,19 @@ func MergeResearchStates(remoteState, localState map[string]any, admittedRegistr
 			}
 			if stamp := stateString(winner, "dns_research_requested_at"); stamp != "" {
 				var bound string
+				conflict := false
 				for _, source := range []map[string]any{re, le} {
-					if stateString(source, "dns_research_requested_at") == stamp && stateString(source, "dns_research_requested_dat_sha256") > bound {
-						bound = stateString(source, "dns_research_requested_dat_sha256")
+					if stateString(source, "dns_research_requested_at") == stamp {
+						candidate := stateString(source, "dns_research_requested_dat_sha256")
+						if candidate != "" && bound != "" && candidate != bound {
+							conflict = true
+						}
+						if candidate != "" {
+							bound = candidate
+						}
 					}
 				}
-				if bound != "" {
+				if bound != "" && !conflict {
 					winner["dns_research_requested_dat_sha256"] = bound
 				} else {
 					delete(winner, "dns_research_requested_dat_sha256")

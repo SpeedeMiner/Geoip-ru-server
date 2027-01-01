@@ -45,6 +45,11 @@ func TestMergeResearchRoutingReleaseFollowsLatestRequest(t *testing.T) {
 			t.Fatalf("research request bound to wrong release: %#v", entry)
 		}
 	}
+	conflicting := makeState("2026-12-02T00:00:00Z", "different")
+	entry := MergeResearchStates(newer, conflicting, nil)["candidates"].(map[string]any)["64512"].(map[string]any)
+	if entry["dns_research_requested_dat_sha256"] != nil {
+		t.Fatalf("conflicting release binding was trusted: %#v", entry)
+	}
 }
 
 func TestMergeResearchRoutingHistoryTieIsDeterministic(t *testing.T) {
