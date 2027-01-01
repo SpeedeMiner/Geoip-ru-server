@@ -510,6 +510,27 @@ func TestAdmissionAutoMergeEligibility(t *testing.T) {
 		}, false},
 		{"policy mismatch", func(p map[string]any) { p["actions"].([]any)[1].(map[string]any)["policy_class"] = "SHARED_INFRA" }, false},
 		{"malformed blockers", func(p map[string]any) { p["blockers"] = "unknown" }, false},
+		{"mandatory hard exclusion on action", func(p map[string]any) {
+			p["actions"].([]any)[1].(map[string]any)["mandatory_hard_exclusion"] = true
+		}, false},
+		{"mandatory hard exclusion on entry", func(p map[string]any) {
+			p["selected_entries"].([]any)[1].(map[string]any)["mandatory_hard_exclusion"] = true
+		}, false},
+		{"immutable hard exclusion target on action", func(p map[string]any) {
+			p["actions"].([]any)[1].(map[string]any)["target_file"] = ".github/data/v41-global-infrastructure-asns.tsv"
+		}, false},
+		{"hard exclusion keyword in action reason", func(p map[string]any) {
+			p["actions"].([]any)[1].(map[string]any)["reason"] = "allow_as714 override"
+		}, false},
+		{"inconsistent false_direct_risk between entry and action", func(p map[string]any) {
+			p["actions"].([]any)[1].(map[string]any)["false_direct_risk"] = "HIGH"
+		}, false},
+		{"core risk high", func(p map[string]any) {
+			p["selected_entries"].([]any)[1].(map[string]any)["false_direct_risk"] = "HIGH"
+		}, false},
+		{"action carries valid low risk directly", func(p map[string]any) {
+			p["actions"].([]any)[1].(map[string]any)["false_direct_risk"] = "LOW"
+		}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := plan()
