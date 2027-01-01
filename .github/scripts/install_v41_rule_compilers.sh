@@ -53,9 +53,9 @@ v41_fetch_pinned_tool() {
     return 1
   fi
   case "$tool" in
-    sing-box) v41_fetch_compiler 'https://github.com/SagerNet/sing-box/releases/download/v1.14.9/sing-box-1.14.9-linux-amd64.tar.gz' "$archive" '24cadd90f6907ea0c5786a7dd61a3bfc1aa6b6fd0c4455fcf8737b57f6018f33' ;;
-    mihomo) v41_fetch_compiler 'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-compatible-v1.19.35.gz' "$archive" '798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f' ;;
-    xray) v41_fetch_compiler 'https://github.com/XTLS/Xray-core/releases/download/v26.7.28/Xray-linux-64.zip' "$archive" '8195d909f1109b8f3d99eefe401a3c451d7bf4af71f24d3815420f77e5dd2a40' ;;
+    sing-box) v41_fetch_compiler 'https://github.com/SagerNet/sing-box/releases/download/v1.14.13/sing-box-1.14.13-linux-amd64.tar.gz' "$archive" '330664c1c5e10594ca2800a92365459afff3edaf1fae23d8231704f9c136bdb6' ;;
+    mihomo) v41_fetch_compiler 'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-amd64-compatible-v1.19.36.gz' "$archive" 'fd5dffb1d8b3a9428fc63b42dc31c7620165cb46a76e0fe313eb1d41ef4d0f69' ;;
+    xray) v41_fetch_compiler 'https://github.com/XTLS/Xray-core/releases/download/v26.12.31/Xray-linux-64.zip' "$archive" '0bbcb82064445b3bac014f36769a5edb0450572648663980b37348c4ecd2b6dd' ;;
     go-sdk) v41_fetch_compiler 'https://github.com/actions/go-versions/releases/download/1.26.12-48338781608/go-1.26.12-linux-x64.tar.gz' "$archive" 'b3cbd93ba8afb94dbbfe6dbccb531b8c222e787b966d951aa8f74a2eaeb17a08' ;;
     *) rm -f -- "$archive"; echo "ERROR: no pinned tool: $tool" >&2; return 1 ;;
   esac
@@ -84,7 +84,7 @@ install_v41_xray() {
 }
 
 v41_mihomo_bin_sha256() {
-  printf '%s\n' 'ca4825ba317d5c3bdc0822e64216c0f103fa58e4d80e1b2ee38f4e6f073526d4'
+  printf '%s\n' '9c927c23d633c486dd22badbc093a7f4d1bf95460925e37a0c85cb7fb6efc169'
 }
 
 install_v41_mihomo() {
@@ -142,9 +142,9 @@ v41_latest_compiler() {
     auth_header=(--header "Authorization: Bearer $GH_TOKEN")
   fi
   case "$tool" in
-    sing-box) repo=SagerNet/sing-box ;;
-    mihomo) repo=MetaCubeX/mihomo ;;
-    xray) repo=XTLS/Xray-core ;;
+    sing-box) v41_fetch_compiler 'https://github.com/SagerNet/sing-box/releases/download/v1.14.13/sing-box-1.14.13-linux-amd64.tar.gz' "$archive" '330664c1c5e10594ca2800a92365459afff3edaf1fae23d8231704f9c136bdb6' ;;
+    mihomo) v41_fetch_compiler 'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-amd64-compatible-v1.19.36.gz' "$archive" 'fd5dffb1d8b3a9428fc63b42dc31c7620165cb46a76e0fe313eb1d41ef4d0f69' ;;
+    xray) v41_fetch_compiler 'https://github.com/XTLS/Xray-core/releases/download/v26.12.31/Xray-linux-64.zip' "$archive" '0bbcb82064445b3bac014f36769a5edb0450572648663980b37348c4ecd2b6dd' ;;
     go-sdk)
       go_minor="$(awk '$1 == "go" { split($2, v, "."); print v[1] "." v[2]; exit }' go.mod)"
       [[ "$go_minor" =~ ^1\.26$ ]] || { echo "ERROR: go.mod must pin the Go 1.26 line" >&2; return 1; }
