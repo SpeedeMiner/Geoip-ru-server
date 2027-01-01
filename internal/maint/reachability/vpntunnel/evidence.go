@@ -67,12 +67,13 @@ func verifyExit(ctx context.Context, fetch catalogFetch) (ExitIdentity, error) {
 		}
 		var country string
 		for _, value := range []string{data.CountryCode, data.CountryISO, data.CC, data.Country} {
-			if len(value) == 2 {
-				country = strings.ToUpper(value)
+			code := strings.ToUpper(value)
+			if len(code) == 2 && code[0] >= 'A' && code[0] <= 'Z' && code[1] >= 'A' && code[1] <= 'Z' {
+				country = code
 				break
 			}
 		}
-		if len(country) != 2 {
+		if country == "" {
 			continue
 		}
 		if country != "RU" || (exit.IP != "" && exit.IP != data.IP) {
@@ -94,6 +95,9 @@ func verifyExit(ctx context.Context, fetch catalogFetch) (ExitIdentity, error) {
 			candidateASN = uint32(asn)
 		}
 		exit.MetadataURLs = append(exit.MetadataURLs, endpoint)
+		if len(exit.MetadataURLs) == 2 {
+			break
+		}
 	}
 	if len(exit.MetadataURLs) < 2 {
 		return ExitIdentity{}, errors.New("insufficient independent exit metadata")
@@ -158,7 +162,11 @@ type Measurement struct {
 func Measure(ctx context.Context, source, hintsPath string, probe func(context.Context, Network, ExitIdentity, string, string) func(*ExitReceipt)) []Measurement {
 	catalogTransport := &http.Transport{}
 	defer catalogTransport.CloseIdleConnections()
-	catalogClient := &http.Client{Transport: catalogTransport, Timeout: 4 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	requestTimeout := 4 * time.Second
+	if source == "vpngate" {
+		requestTimeout = 12 * time.Second
+	}
+	catalogClient := &http.Client{Transport: catalogTransport, Timeout: requestTimeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 3 || !sameHTTPSOrigin(via[0].URL, req.URL) {
 			return http.ErrUseLastResponse
 		}

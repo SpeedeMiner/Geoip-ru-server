@@ -26,19 +26,32 @@ func Available() bool {
 	return runtimeAvailable(func() bool {
 		tun, err := os.Stat("/dev/net/tun")
 		return err == nil && tun.Mode()&os.ModeCharDevice != 0
-	}, exec.LookPath)
+	}, exec.LookPath, "/usr/sbin", "/sbin", "/usr/bin")
 }
 
-func runtimeAvailable(hasTun func() bool, lookup func(string) (string, error)) bool {
+func runtimeAvailable(hasTun func() bool, lookup func(string) (string, error), fallbackDirs ...string) bool {
 	if !hasTun() {
 		return false
 	}
 	for _, name := range []string{"openvpn", "ip", "iptables-save", "iptables-restore", "ip6tables-save", "ip6tables-restore"} {
-		if _, err := lookup(name); err != nil {
+		if !runtimeBinaryAvailable(name, lookup, fallbackDirs) {
 			return false
 		}
 	}
 	return true
+}
+
+func runtimeBinaryAvailable(name string, lookup func(string) (string, error), fallbackDirs []string) bool {
+	if _, err := lookup(name); err == nil {
+		return true
+	}
+	for _, dir := range fallbackDirs {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // InNamespace checks the named namespace identity before any firewall operation.

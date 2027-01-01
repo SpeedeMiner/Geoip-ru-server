@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -130,29 +131,125 @@ func TestRuntimeUnavailable(t *testing.T) {
 	}
 }
 
+func TestRuntimeBinaryFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode os.FileMode
+		want bool
+	}{
+		{name: "executable", mode: 0700, want: true},
+		{name: "non-executable", mode: 0600},
+		{name: "directory", mode: os.ModeDir | 0700},
+		{name: "missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "openvpn")
+			switch {
+			case tc.mode.IsDir():
+				if err := os.Mkdir(path, tc.mode.Perm()); err != nil {
+					t.Fatal(err)
+				}
+			case tc.mode != 0:
+				if err := os.WriteFile(path, nil, tc.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lookup := func(name string) (string, error) {
+				if name == "openvpn" {
+					return "", os.ErrNotExist
+				}
+				return name, nil
+			}
+			if got := runtimeAvailable(func() bool { return true }, lookup, t.TempDir(), dir); got != tc.want {
+				t.Errorf("runtimeAvailable = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestVerifyExitRequiresTwoAgreeingRUChecksAndBGP(t *testing.T) {
 	const ip = "77.88.8.8"
-	makeFetch := func(otherCountry, origin string) catalogFetch {
-		return func(_ context.Context, url string, _ int64) ([]byte, error) {
-			switch url {
-			case metadataURLs[0]:
-				return []byte(`{"ip":"` + ip + `","country":"RU","org":"AS13238 Yandex"}`), nil
-			case metadataURLs[1]:
-				return []byte(`{"ip":"` + ip + `","cc":"` + otherCountry + `","asn":"AS13238"}`), nil
-			case "https://stat.ripe.net/data/network-info/data.json?resource=" + ip:
-				return []byte(`{"data":{"asns":["` + origin + `"]}}`), nil
+	const bgpURL = "https://stat.ripe.net/data/network-info/data.json?resource=" + ip
+	const first = `{"ip":"77.88.8.8","country":"RU","org":"AS13238 Yandex"}`
+	const second = `{"ip":"77.88.8.8","cc":"RU","asn":"AS13238"}`
+	const third = `{"ip":"77.88.8.8","country_code":"RU","asn":13238}`
+	const bgp = `{"data":{"asns":["13238"]}}`
+	for _, tc := range []struct {
+		name      string
+		responses []string
+		requests  []string
+		accepted  []string
+		wantErr   string
+	}{
+		{
+			name:      "stops after two",
+			responses: []string{first, second, "", bgp},
+			requests:  []string{metadataURLs[0], metadataURLs[1], bgpURL},
+			accepted:  metadataURLs[:2],
+		},
+		{
+			name:      "fallback on fetch error",
+			responses: []string{"", second, third, bgp},
+			requests:  append(slices.Clone(metadataURLs), bgpURL),
+			accepted:  metadataURLs[1:],
+		},
+		{
+			name:      "fallback on invalid metadata",
+			responses: []string{first, `{"ip":"77.88.8.8","cc":"??"}`, third, bgp},
+			requests:  append(slices.Clone(metadataURLs), bgpURL),
+			accepted:  []string{metadataURLs[0], metadataURLs[2]},
+		},
+		{
+			name:      "country conflict",
+			responses: []string{first, `{"ip":"77.88.8.8","cc":"FI"}`, third, bgp},
+			requests:  metadataURLs[:2],
+			wantErr:   "exit identity conflict",
+		},
+		{
+			name:      "IP conflict",
+			responses: []string{first, `{"ip":"77.88.8.1","cc":"RU"}`, third, bgp},
+			requests:  metadataURLs[:2],
+			wantErr:   "exit identity conflict",
+		},
+		{
+			name:      "metadata ASN conflict",
+			responses: []string{first, `{"ip":"77.88.8.8","cc":"RU","asn":1234}`, third, bgp},
+			requests:  metadataURLs[:2],
+			wantErr:   "exit ASN conflict",
+		},
+		{
+			name:      "BGP ASN conflict",
+			responses: []string{first, second, third, `{"data":{"asns":["1234"]}}`},
+			requests:  []string{metadataURLs[0], metadataURLs[1], bgpURL},
+			wantErr:   "exit BGP origin conflict",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests []string
+			urls := append(slices.Clone(metadataURLs), bgpURL)
+			fetch := func(_ context.Context, url string, _ int64) ([]byte, error) {
+				requests = append(requests, url)
+				i := slices.Index(urls, url)
+				if i >= 0 && tc.responses[i] != "" {
+					return []byte(tc.responses[i]), nil
+				}
+				return nil, errors.New("endpoint unavailable")
 			}
-			return nil, errors.New("endpoint unavailable")
-		}
-	}
-	exit, err := verifyExit(context.Background(), makeFetch("RU", "13238"))
-	if err != nil || exit.IP != ip || exit.ASN != 13238 || len(exit.MetadataURLs) != 2 {
-		t.Fatalf("unexpected exit: %+v, %v", exit, err)
-	}
-	if _, err := verifyExit(context.Background(), makeFetch("FI", "13238")); err == nil {
-		t.Fatal("non-RU exit metadata accepted")
-	}
-	if _, err := verifyExit(context.Background(), makeFetch("RU", "1234")); err == nil {
-		t.Fatal("conflicting BGP ASN accepted")
+			exit, err := verifyExit(context.Background(), fetch)
+			if !slices.Equal(requests, tc.requests) {
+				t.Errorf("fetched %v, want %v", requests, tc.requests)
+			}
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("verifyExit error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || exit.IP != ip || exit.Country != "RU" || exit.ASN != 13238 ||
+				exit.BGPURL != bgpURL || !slices.Equal(exit.MetadataURLs, tc.accepted) {
+				t.Fatalf("unexpected exit: %+v, %v", exit, err)
+			}
+		})
 	}
 }
