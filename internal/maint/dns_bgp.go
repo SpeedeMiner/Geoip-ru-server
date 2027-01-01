@@ -333,6 +333,7 @@ func resolveAuditDNS(fetch auditJSONFetcher, domain, ecsSubnet string) auditDNS 
 
 type auditOrigin struct {
 	asns   []string
+	prefix string
 	failed bool
 }
 
@@ -361,7 +362,15 @@ func resolveAuditOrigin(fetch auditJSONFetcher, ip string) auditOrigin {
 			set[fmt.Sprintf("AS%d", n)] = true
 		}
 	}
-	return auditOrigin{asns: sortedKeys(set)}
+	prefix := ""
+	if raw, ok := data["prefix"].(string); ok {
+		p, err := netip.ParsePrefix(raw)
+		addr, addrErr := netip.ParseAddr(ip)
+		if err == nil && addrErr == nil && p == p.Masked() && p.Contains(addr) {
+			prefix = p.String()
+		}
+	}
+	return auditOrigin{asns: sortedKeys(set), prefix: prefix}
 }
 
 type auditFamily struct {
@@ -495,7 +504,18 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 			value  auditFamily
 		}{{"ipv4", row.IPv4}, {"ipv6", row.IPv6}} {
 			if item.value.Outcome == "FP" || item.value.Outcome == "FN" {
-				findings = append(findings, map[string]any{"domain": row.Domain, "family": item.family, "outcome": item.value.Outcome, "advisory_only": true})
+				problemIPs := item.value.OutRU
+				if item.value.Outcome == "FP" {
+					problemIPs = item.value.InRU
+				}
+				for _, ip := range problemIPs {
+					origin, ok := origins[ip]
+					if !ok {
+						origin = resolveAuditOrigin(fetch, ip)
+						origins[ip] = origin
+					}
+					findings = append(findings, map[string]any{"domain": row.Domain, "family": item.family, "outcome": item.value.Outcome, "ip": ip, "prefix": origin.prefix, "origin_asns": origin.asns, "origin_source_unavailable": origin.failed, "decision_reason": "UNKNOWN", "advisory_only": true})
+				}
 			}
 		}
 		current := [2]string{row.IPv4.Outcome, row.IPv6.Outcome}

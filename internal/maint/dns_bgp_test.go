@@ -162,6 +162,53 @@ func TestDNSBGPAuditControlSample(t *testing.T) {
 	}
 }
 
+func TestDNSBGPFindingBindsOnlyProblemIPToOrigin(t *testing.T) {
+	space, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetch := func(endpoint string) (map[string]any, error) {
+		u, err := url.Parse(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		if u.Host == "dns.google" {
+			if u.Query().Get("type") == "AAAA" {
+				return decodeStateJSON([]byte(`{"Status":0,"Answer":[{"type":28,"data":"2001:db9::1"}]}`))
+			}
+			return decodeStateJSON([]byte(`{"Status":0,"Answer":[{"type":1,"data":"192.0.2.1"},{"type":1,"data":"198.51.100.1"}]}`))
+		}
+		switch u.Query().Get("resource") {
+		case "192.0.2.1":
+			return decodeStateJSON([]byte(`{"data":{"prefix":"192.0.2.0/24","asns":["64512"]}}`))
+		case "198.51.100.1":
+			return decodeStateJSON([]byte(`{"data":{"prefix":"198.51.100.0/24","asns":["64513"]}}`))
+		default:
+			return decodeStateJSON([]byte(`{"data":{"prefix":"2001:db9::/32","asns":["64514"]}}`))
+		}
+	}
+	report := buildDNSBGPAudit([]controlDomain{{"example.org", "fixture", "DIRECT_REQUIRED"}}, space, fetch, nil, time.Now(), "")
+	findings := report["findings"].([]map[string]any)
+	if len(findings) != 2 {
+		t.Fatalf("findings: %#v", findings)
+	}
+	for i, want := range []struct{ family, ip, prefix, asn string }{{"ipv4", "198.51.100.1", "198.51.100.0/24", "AS64513"}, {"ipv6", "2001:db9::1", "2001:db9::/32", "AS64514"}} {
+		f := findings[i]
+		if f["family"] != want.family || f["ip"] != want.ip || f["prefix"] != want.prefix || !slices.Equal(f["origin_asns"].([]string), []string{want.asn}) || f["decision_reason"] != "UNKNOWN" {
+			t.Fatalf("finding %d: %#v", i, f)
+		}
+	}
+}
+
+func TestDNSBGPOriginRejectsUnrelatedPrefix(t *testing.T) {
+	origin := resolveAuditOrigin(func(string) (map[string]any, error) {
+		return decodeStateJSON([]byte(`{"data":{"prefix":"192.0.2.0/24","asns":["64512"]}}`))
+	}, "198.51.100.1")
+	if origin.prefix != "" || !slices.Equal(origin.asns, []string{"AS64512"}) {
+		t.Fatalf("unexpected origin: %+v", origin)
+	}
+}
+
 func TestDNSBGPAuditECS(t *testing.T) {
 	for _, subnet := range []string{"", "77.88.8.0/24"} {
 		t.Run("subnet="+subnet, func(t *testing.T) {
