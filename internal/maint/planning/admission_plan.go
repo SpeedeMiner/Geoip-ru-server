@@ -16,6 +16,7 @@ import (
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	maintasn "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/asn"
 	maintstate "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/state"
 )
 
@@ -241,7 +242,8 @@ func planAdmissionReview(state map[string]any, known, guards map[uint32]bool, ma
 	selected := []uint32{}
 	entries, deferred := []map[string]any{}, []map[string]any{}
 	evidenceEntries := []map[string]any{}
-	var batchV4, batchProtected, batchUnits uint64
+	var batchV4, batchProtected, batchUnits, batchProtectedV6Units uint64
+	batchV6 := new(big.Int)
 	batchV6Prefixes := 0
 	var proposed ipset.Space
 	for _, asn := range asns {
@@ -251,7 +253,8 @@ func planAdmissionReview(state map[string]any, known, guards map[uint32]bool, ma
 		}
 		row, prefixes, reason := admissionReviewEvidence(entry, asn, known, guards, masks, now)
 		var space ipset.Space
-		var v4, protected, units uint64
+		var v4, protected, units, protectedV6Units uint64
+		var v6Uncov *big.Int
 		var v6Count int
 		if reason == "" {
 			var err error
@@ -264,13 +267,19 @@ func planAdmissionReview(state map[string]any, known, guards map[uint32]bool, ma
 			if err != nil {
 				return nil, err
 			}
+			var okV6 bool
+			v6Uncov, okV6 = parseCoverageBigInt(coverage["uncovered_v6_ips"])
+			if !okV6 {
+				return nil, fmt.Errorf("invalid uncovered_v6_ips for AS%d", asn)
+			}
+			units, v6Count = planningSlash48Units(space), len(row["active_ipv6_prefixes"].([]string))
 			if row["recommended_class"] != "SHARED_INFRA" {
 				protected, err = strconv.ParseUint(space.V4.Count(), 10, 64)
 				if err != nil {
 					return nil, err
 				}
+				protectedV6Units = units
 			}
-			units, v6Count = planningSlash48Units(space), len(row["active_ipv6_prefixes"].([]string))
 			switch {
 			case v4 > 1_000_000:
 				reason = "exceeds_single_asn_ipv4_budget"
@@ -293,15 +302,21 @@ func planAdmissionReview(state map[string]any, known, guards map[uint32]bool, ma
 			}
 		}
 		if reason != "" {
-			deferred = append(deferred, map[string]any{"asn": asn, "reason": reason})
+			item := map[string]any{"asn": asn, "reason": reason}
+			if sub := scopedIPv6SubprefixPreservation(entry, asn, guards, &masks, reason); sub != nil {
+				item["scoped_ipv6_subprefix_preservation"] = sub
+			}
+			deferred = append(deferred, item)
 			continue
 		}
 		selected = append(selected, asn)
 		entries = append(entries, row)
 		evidenceEntries = append(evidenceEntries, entry)
 		batchV4 += v4
+		batchV6.Add(batchV6, v6Uncov)
 		batchProtected += protected
 		batchUnits += units
+		batchProtectedV6Units += protectedV6Units
 		batchV6Prefixes += v6Count
 		// SHARED_INFRA is classification-only, not a DIRECT proposal.
 		if row["recommended_class"] != "SHARED_INFRA" {
@@ -315,8 +330,10 @@ func planAdmissionReview(state map[string]any, known, guards map[uint32]bool, ma
 	return map[string]any{
 		"has_changes": false, "automatic_admission": false, "decision": "MANUAL_REVIEW", "mode": "isolated-dry-run",
 		"selected_asns": selected, "selected_entries": entries, "deferred": deferred, "blockers": blockers,
-		"review_fingerprint": fp, "batch_uncovered_v4_ips": batchV4, "batch_protected_v4_ips": batchProtected,
+		"review_fingerprint": fp, "batch_uncovered_v4_ips": batchV4, "batch_uncovered_v6_ips": batchV6.String(),
+		"batch_protected_v4_ips": batchProtected, "batch_protected_v6_slash48_units": batchProtectedV6Units,
 		"batch_v6_prefixes": batchV6Prefixes, "batch_v6_slash48_units": batchUnits,
+		"ipv6_only_batch":         batchV4 == 0 && batchV6.Sign() > 0,
 		"potential_direct_v4_ips": json.Number(proposed.V4.Count()), "potential_direct_v6_ips": proposed.V6.Count(),
 	}, nil
 }
@@ -458,6 +475,76 @@ func parseCoverageUint64(v any) (uint64, bool) {
 	default:
 		return 0, false
 	}
+}
+
+func parseCoverageBigInt(v any) (*big.Int, bool) {
+	if v == nil {
+		return nil, false
+	}
+	raw := strings.TrimSpace(fmt.Sprint(v))
+	if raw == "" {
+		return nil, false
+	}
+	n, ok := new(big.Int).SetString(raw, 10)
+	if !ok || n.Sign() < 0 {
+		return nil, false
+	}
+	return n, true
+}
+
+func hasUncoveredIPv6InCoverage(coverage map[string]any) bool {
+	if coverage == nil {
+		return false
+	}
+	if coverage["potentially_admissible_v6_ips"] != nil {
+		if n, ok := parseCoverageBigInt(coverage["potentially_admissible_v6_ips"]); ok {
+			return n.Sign() > 0
+		}
+		return false
+	}
+	if n, ok := parseCoverageBigInt(coverage["uncovered_v6_ips"]); ok {
+		return n.Sign() > 0
+	}
+	return false
+}
+
+// scopedIPv6SubprefixPreservation computes a fail-closed confirmed subprefix
+// preservation proposal when whole-ASN admission is blocked because an ASN
+// announces a broad IPv6 prefix (< /29) or exceeds the single-ASN IPv6 volume
+// cap. It never opens unconfirmed sibling space inside the broad parent.
+func scopedIPv6SubprefixPreservation(entry map[string]any, asn uint32, guards map[uint32]bool, masks *researchCoverageMasks, reason string) *maintasn.IPv6SubprefixPreservationResult {
+	if !strings.HasPrefix(reason, "ipv6_prefix_too_broad_") && reason != "exceeds_single_asn_ipv6_volume" {
+		return nil
+	}
+	rawConfirmed := entry["confirmed_ipv6_subprefixes"]
+	if rawConfirmed == nil {
+		return nil
+	}
+	confirmed, err := planningDecode[[]maintasn.ConfirmedIPv6Subprefix](rawConfirmed)
+	if err != nil || len(confirmed) == 0 {
+		return nil
+	}
+	v6, err := planningDecode[[]string](entry["active_ipv6_prefixes"])
+	if err != nil || len(v6) == 0 {
+		return nil
+	}
+	var foreign []string
+	if rawForeign := entry["foreign_ipv6_more_specifics"]; rawForeign != nil {
+		foreign, _ = planningDecode[[]string](rawForeign)
+	}
+	var asnMask maintasn.ResearchCoverageMasks
+	if masks != nil {
+		asnMask = asnMasks(*masks)
+	}
+	res := maintasn.PreserveConfirmedIPv6Subprefixes(maintasn.IPv6SubprefixPreservationInput{
+		ParentPrefixes:              v6,
+		Confirmed:                   confirmed,
+		ExpectedASN:                 asn,
+		Guards:                      guards,
+		ForeignOrGuardMoreSpecifics: foreign,
+		Masks:                       asnMask,
+	})
+	return &res
 }
 
 func hasUncoveredCoverage(coverage map[string]any) bool {
@@ -625,15 +712,16 @@ func validateAdmissionCandidate(
 	if imported && !hasUncoveredCoverage(coverage) {
 		return nil, nil, 0, 0, "external_inventory_requires_separate_manual_admission"
 	}
-	uncovKey := "uncovered_v4_ips"
+	uncovKey4, uncovKey6 := "uncovered_v4_ips", "uncovered_v6_ips"
 	if masks != nil && masks.ru != nil && masks.private != nil && masks.effective != nil && masks.mandatory != nil && masks.admission != nil {
 		if coverage["net_uncovered_after_exclusions_zero"] == true {
 			return nil, nil, 0, 0, "fully_covered_monitoring_only"
 		}
-		uncovKey = "potentially_admissible_v4_ips"
+		uncovKey4, uncovKey6 = "potentially_admissible_v4_ips", "potentially_admissible_v6_ips"
 	}
-	uncovV4, okV4 := parseCoverageUint64(coverage[uncovKey])
-	if !okV4 {
+	uncovV4, okV4 := parseCoverageUint64(coverage[uncovKey4])
+	uncovV6, okV6 := parseCoverageBigInt(coverage[uncovKey6])
+	if !okV4 || !okV6 {
 		return nil, nil, 0, 0, "missing_or_incomplete_coverage_data"
 	}
 	announcedCovV4, _ := parseCoverageUint64(coverage["announced_v4_ips"])
@@ -660,6 +748,7 @@ func validateAdmissionCandidate(
 		"manual_review_blockers": entry["manual_review_blockers"],
 		"blockers":               entry["blockers"],
 		"coverage":               coverage,
+		"effective_uncovered_v6": uncovV6.String(),
 		"source_independence":    ind,
 		"decision_record":        dec,
 		"active_ipv4_prefixes":   v4,
@@ -671,8 +760,17 @@ func validateAdmissionCandidate(
 
 // sharedInfraBatchDeferred tracks the first validated observation of each
 // classification-only candidate. Changed inputs restart its waiting period.
+// A batch with positive uncovered IPv6 space (even when uncovered IPv4 is 0)
+// provides net-new coverage value and is NOT deferred as a pure zero-gain batch.
 func sharedInfraBatchDeferred(selected []map[string]any, candidates map[string]any, batchV4 uint64, now time.Time, dryRun bool) bool {
-	pureShared := len(selected) > 0 && batchV4 == 0
+	hasUncoveredV6 := false
+	for _, row := range selected {
+		if cov, ok := row["coverage"].(map[string]any); ok && hasUncoveredIPv6InCoverage(cov) {
+			hasUncoveredV6 = true
+			break
+		}
+	}
+	pureShared := len(selected) > 0 && batchV4 == 0 && !hasUncoveredV6
 	for _, row := range selected {
 		pureShared = pureShared && row["recommended_class"] == "SHARED_INFRA"
 	}
@@ -882,7 +980,8 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 	evidenceEntries := []map[string]any{}
 	deferred := []map[string]any{}
 	admissionClasses := map[string]string{}
-	var batchV4, batchProtected, batchUnits uint64
+	var batchV4, batchProtected, batchUnits, batchProtectedV6Units uint64
+	batchV6 := new(big.Int)
 	batchV6Prefixes := 0
 
 	for _, asn := range asns {
@@ -892,13 +991,22 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 			continue
 		}
 		row, prefixes, v4, announcedCovV4, reason := validateAdmissionCandidate(entry, asn, known, guards, masksPtr, now)
-		var protected, units uint64
+		var v6Uncov *big.Int
+		if row != nil {
+			v6Uncov, _ = parseCoverageBigInt(row["effective_uncovered_v6"])
+		}
+		if v6Uncov == nil {
+			v6Uncov = new(big.Int)
+		}
+		var protected, units, protectedV6Units uint64
 		var v6Count int
 		if reason == "" {
 			space, sErr := ipset.FromPrefixes(prefixes)
 			if sErr != nil {
 				return sErr
 			}
+			units = planningSlash48Units(space)
+			v6Count = len(row["active_ipv6_prefixes"].([]string))
 			if row["recommended_class"] != "SHARED_INFRA" {
 				spaceV4, pErr := strconv.ParseUint(space.V4.Count(), 10, 64)
 				if pErr != nil {
@@ -908,9 +1016,8 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 				if announcedCovV4 > protected {
 					protected = announcedCovV4
 				}
+				protectedV6Units = units
 			}
-			units = planningSlash48Units(space)
-			v6Count = len(row["active_ipv6_prefixes"].([]string))
 			switch {
 			case v4 > defaultMaxASNIPv4IPs:
 				reason = "exceeds_single_asn_ipv4_budget"
@@ -933,7 +1040,11 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 			}
 		}
 		if reason != "" {
-			deferred = append(deferred, map[string]any{"asn": asn, "reason": reason})
+			item := map[string]any{"asn": asn, "reason": reason}
+			if sub := scopedIPv6SubprefixPreservation(entry, asn, guards, masksPtr, reason); sub != nil {
+				item["scoped_ipv6_subprefix_preservation"] = sub
+			}
+			deferred = append(deferred, item)
 			continue
 		}
 		selectedASNs = append(selectedASNs, asn)
@@ -941,8 +1052,10 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 		evidenceEntries = append(evidenceEntries, entry)
 		admissionClasses[strconv.FormatUint(uint64(asn), 10)] = researchText(row["recommended_class"])
 		batchV4 += v4
+		batchV6.Add(batchV6, v6Uncov)
 		batchProtected += protected
 		batchUnits += units
+		batchProtectedV6Units += protectedV6Units
 		batchV6Prefixes += v6Count
 	}
 
@@ -1050,7 +1163,7 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 		}
 		for _, item := range deferred {
 			reason := researchText(item["reason"])
-			if strings.HasPrefix(reason, "exceeds_single_asn_ipv4_budget") {
+			if strings.HasPrefix(reason, "exceeds_single_asn_ipv4_budget") || reason == "exceeds_single_asn_ipv6_volume" {
 				if asn, ok := planningASN(item["asn"]); ok {
 					if cand, ok := candidates[strconv.FormatUint(uint64(asn), 10)].(map[string]any); ok {
 						cand["lifecycle_status"] = "VALIDATION_FAILED"
@@ -1067,29 +1180,32 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 	}
 
 	plan := map[string]any{
-		"schema":                 "v42-admission-plan-v1",
-		"generated_at":           now.UTC().Format(time.RFC3339),
-		"created_at":             now.UTC().Format(time.RFC3339),
-		"dry_run":                opts.DryRun,
-		"state_path":             opts.StatePath,
-		"audit_path":             opts.AuditPath,
-		"has_changes":            hasChanges,
-		"batch_id":               batchID,
-		"evidence_fingerprint":   fingerprint,
-		"base_sha":               opts.BaseSHA,
-		"branch":                 branch,
-		"selected_asns":          selectedASNs,
-		"admission_classes":      admissionClasses,
-		"selected_entries":       selectedEntries,
-		"actions":                actions,
-		"deferred":               deferred,
-		"blockers":               blockers,
-		"batch_uncovered_v4_ips": batchV4,
-		"batch_protected_v4_ips": batchProtected,
-		"batch_v6_prefixes":      batchV6Prefixes,
-		"batch_v6_slash48_units": batchUnits,
-		"touched_files":          touchedFiles,
-		"updated_contents":       updatedContents,
+		"schema":                           "v42-admission-plan-v1",
+		"generated_at":                     now.UTC().Format(time.RFC3339),
+		"created_at":                       now.UTC().Format(time.RFC3339),
+		"dry_run":                          opts.DryRun,
+		"state_path":                       opts.StatePath,
+		"audit_path":                       opts.AuditPath,
+		"has_changes":                      hasChanges,
+		"batch_id":                         batchID,
+		"evidence_fingerprint":             fingerprint,
+		"base_sha":                         opts.BaseSHA,
+		"branch":                           branch,
+		"selected_asns":                    selectedASNs,
+		"admission_classes":                admissionClasses,
+		"selected_entries":                 selectedEntries,
+		"actions":                          actions,
+		"deferred":                         deferred,
+		"blockers":                         blockers,
+		"batch_uncovered_v4_ips":           batchV4,
+		"batch_uncovered_v6_ips":           batchV6.String(),
+		"batch_protected_v4_ips":           batchProtected,
+		"batch_protected_v6_slash48_units": batchProtectedV6Units,
+		"batch_v6_prefixes":                batchV6Prefixes,
+		"batch_v6_slash48_units":           batchUnits,
+		"ipv6_only_batch":                  batchV4 == 0 && batchV6.Sign() > 0,
+		"touched_files":                    touchedFiles,
+		"updated_contents":                 updatedContents,
 	}
 	if deferShared {
 		plan["reason"] = "deferred_shared_infra_batch"

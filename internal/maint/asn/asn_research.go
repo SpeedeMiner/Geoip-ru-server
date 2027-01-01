@@ -354,6 +354,51 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 		}
 		rpkiByAF[family.name] = map[string]any{"sampled": len(sample), "checked": checked, "statuses": sortedKeys(statuses)}
 	}
+	// Advisory IPv6 BGP more-specifics check: sample IPv6 prefixes broader than
+	// /48 (where global BGP more-specifics can exist) to detect foreign/guard
+	// subprefixes or confirmed same-origin more-specifics without turning
+	// outages into mandatory errors.
+	ipv6MoreSpecifics := []IPv6MoreSpecificsReport{}
+	ipv6MoreSpecificConflicts := []IPv6MoreSpecificRoute{}
+	if len(v6) > 0 && ctx.Err() == nil {
+		sampledV6 := map[string]bool{}
+		v6CheckList := make([]string, 0, min(4, len(v6)))
+		for _, raw := range v6 {
+			if p, err := netip.ParsePrefix(raw); err == nil && p.Addr().Is6() && p.Bits() < 32 {
+				if !sampledV6[raw] && len(v6CheckList) < 4 {
+					sampledV6[raw] = true
+					v6CheckList = append(v6CheckList, raw)
+				}
+			}
+		}
+		for _, raw := range v6 {
+			if p, err := netip.ParsePrefix(raw); err == nil && p.Addr().Is6() && p.Bits() < 48 {
+				if !sampledV6[raw] && len(v6CheckList) < 4 {
+					sampledV6[raw] = true
+					v6CheckList = append(v6CheckList, raw)
+				}
+			}
+		}
+		for _, raw := range v6CheckList {
+			if ctx.Err() != nil {
+				break
+			}
+			p, err := netip.ParsePrefix(raw)
+			if err != nil {
+				continue
+			}
+			ms := FetchIPv6MoreSpecifics(fetch, p, asn, nil)
+			if ms.SourceStatus == "AVAILABLE" {
+				sources["ripestat:routing-status"] = true
+				if len(ms.MoreSpecifics) > 0 {
+					ipv6MoreSpecifics = append(ipv6MoreSpecifics, ms)
+				}
+				if len(ms.ForeignOriginRoutes) > 0 {
+					ipv6MoreSpecificConflicts = append(ipv6MoreSpecificConflicts, ms.ForeignOriginRoutes...)
+				}
+			}
+		}
+	}
 	// Geofeed is advisory. Only a complete, unambiguous result agreeing with
 	// the RIR registration can contribute an independent country signal.
 	geofeedCountries, geofeedForeign := []string{}, []geofeedForeignPrefix{}
@@ -424,6 +469,12 @@ func researchASNWithGeofeedClient(ctx context.Context, asn uint32, fetch auditJS
 	evidence["geofeed_countries"] = geofeedCountries
 	evidence["geofeed_foreign_prefixes"] = geofeedForeign
 	evidence["geofeed_complete"] = geofeedComplete
+	if len(ipv6MoreSpecifics) > 0 {
+		evidence["ipv6_more_specifics"] = ipv6MoreSpecifics
+	}
+	if len(ipv6MoreSpecificConflicts) > 0 {
+		evidence["ipv6_more_specific_conflicts"] = ipv6MoreSpecificConflicts
+	}
 	return evidence
 }
 

@@ -103,9 +103,11 @@ func fetchIndependentRoutingStatus(fetch auditJSONFetcher, asn uint32) *Independ
 		}
 	}
 	if vis, ok := data["visibility"].(map[string]any); ok {
-		if v4, ok := vis["v4"].(map[string]any); ok {
-			if n, ok := auditInt(v4["ris_peers_seeing"]); ok {
-				out.RISPeersSeeing = int(n)
+		for _, af := range []string{"v4", "v6"} {
+			if fam, ok := vis[af].(map[string]any); ok {
+				if n, ok := auditInt(fam["ris_peers_seeing"]); ok && int(n) > out.RISPeersSeeing {
+					out.RISPeersSeeing = int(n)
+				}
 			}
 		}
 	}
@@ -333,14 +335,30 @@ func gatherReviewProbe(ctx context.Context, client *http.Client, item reviewItem
 		if req.Probe.RoutingFixtureMatchesDAT == nil {
 			req.Probe.SourceStatus = "SOURCE_UNAVAILABLE"
 		}
-	case "v41-static-overrides.tsv", "v41-reviewed-corporate-byoip.tsv", "v41-regional-admission-exclusions.tsv", "v41-reviewed-ipv6-admission-exclusions.tsv":
+	case "v41-static-overrides.tsv", "v41-reviewed-corporate-byoip.tsv", "v41-regional-admission-exclusions.tsv", "v41-reviewed-ipv6-admission-exclusions.tsv", "v41-reviewed-operator-prefixes.tsv":
 		if req.Prefix != "" && fetch != nil {
 			obs := fetchPrefixOriginObservation(fetch, req.Prefix)
 			req.Probe.SourceStatus = obs.SourceStatus
 			req.Probe.ObservedOrigins = obs.Origins
-			if len(obs.Origins) > 0 {
+			if obs.SourceStatus == "AVAILABLE" && len(obs.Origins) == 0 {
+				if p, err := netip.ParsePrefix(req.Prefix); err == nil && p.Addr().Is6() && !p.Addr().Is4In6() {
+					ms := maintasn.FetchIPv6MoreSpecifics(fetch, p, req.ExpectedASN, guards)
+					if ms.SourceStatus == "AVAILABLE" && len(ms.MoreSpecifics) > 0 {
+						originSet := map[uint32]bool{}
+						for _, route := range ms.MoreSpecifics {
+							originSet[route.OriginASN] = true
+						}
+						origins := make([]uint32, 0, len(originSet))
+						for asn := range originSet {
+							origins = append(origins, asn)
+						}
+						req.Probe.ObservedOrigins = normalizeSortedOrigins(origins)
+					}
+				}
+			}
+			if len(req.Probe.ObservedOrigins) > 0 {
 				req.Probe.BGPState = "ANNOUNCED"
-				for _, o := range obs.Origins {
+				for _, o := range req.Probe.ObservedOrigins {
 					if guards[o] {
 						req.Probe.GlobalGuardOverlap = true
 					}

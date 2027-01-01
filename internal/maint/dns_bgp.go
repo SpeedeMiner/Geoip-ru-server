@@ -59,9 +59,23 @@ func readControlDomains(path string) ([]controlDomain, error) {
 		if err != nil {
 			return nil, err
 		}
-		d := controlDomain{strings.ToLower(strings.TrimSpace(row[0])), strings.TrimSpace(row[1]), strings.TrimSpace(row[2]), strings.TrimSpace(row[3])}
+		if len(row) != 4 {
+			return nil, fmt.Errorf("invalid control domain column count")
+		}
+		rawDomain := row[0]
+		trimmed := strings.TrimSpace(rawDomain)
+		if trimmed == "" || trimmed != rawDomain {
+			return nil, fmt.Errorf("invalid or padded control domain %q", rawDomain)
+		}
+		if trimmed != strings.ToLower(trimmed) {
+			return nil, fmt.Errorf("uppercase control domain not allowed: %q", rawDomain)
+		}
+		if strings.HasSuffix(trimmed, ".") || !ruBlockedHost(trimmed) {
+			return nil, fmt.Errorf("invalid control domain hostname: %q", rawDomain)
+		}
+		d := controlDomain{trimmed, strings.TrimSpace(row[1]), strings.TrimSpace(row[2]), strings.TrimSpace(row[3])}
 		if d.domain == "" || d.category == "" || seen[d.domain] {
-			return nil, fmt.Errorf("invalid or duplicate control domain")
+			return nil, fmt.Errorf("invalid or duplicate control domain: %q", rawDomain)
 		}
 		switch d.policy {
 		case "DIRECT_REQUIRED", "PROXY_REQUIRED", "DOMAIN_POLICY", "UNKNOWN":
@@ -75,6 +89,26 @@ func readControlDomains(path string) ([]controlDomain, error) {
 		return nil, fmt.Errorf("empty control domain list")
 	}
 	return rows, nil
+}
+
+// ValidateControlDomainsFile validates a control domains TSV for strict
+// lowercase hostnames, zero duplicates, valid policies, and LF/no-BOM encoding.
+func ValidateControlDomainsFile(path string) (int, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	if len(raw) >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF {
+		return 0, fmt.Errorf("UTF-8 BOM not allowed in control domains file")
+	}
+	if strings.ContainsRune(string(raw), '\r') {
+		return 0, fmt.Errorf("CRLF not allowed in control domains file")
+	}
+	rows, err := readControlDomains(path)
+	if err != nil {
+		return 0, err
+	}
+	return len(rows), nil
 }
 
 type auditSourcePolicy struct {
@@ -411,6 +445,12 @@ func evaluateAuditFamily(policy string, ips []string, space ipset.Space, status 
 		f.Classification = "DOMAIN_SPECIFIC_POLICY_REVIEW"
 	case policy == "UNKNOWN":
 		f.Outcome = "UNKNOWN_POLICY"
+	case len(ips) == 0 && status == "NO_AAAA":
+		// Legitimate absence of an AAAA record (RCODE=NOERROR, empty answer)
+		// is tracked separately from measurement unavailability (UNKNOWN) so it
+		// neither inflates UNKNOWN nor distorts Precision/Recall.
+		f.Outcome = "NO_AAAA"
+		f.Classification = "NO_AAAA_RECORD"
 	case len(ips) == 0:
 	case policy == "DIRECT_REQUIRED" && len(f.OutRU) == 0:
 		f.Outcome = "TP"
@@ -445,7 +485,7 @@ func auditRate(num, den int) any {
 }
 
 func auditMetrics(rows []auditDomainRow, ipv6 bool) map[string]any {
-	counts := map[string]int{"TP": 0, "TN": 0, "FP": 0, "FN": 0, "UNKNOWN": 0}
+	counts := map[string]int{"TP": 0, "TN": 0, "FP": 0, "FN": 0, "NO_AAAA": 0, "DOMAIN_POLICY": 0, "UNKNOWN": 0}
 	resolved := 0
 	for _, row := range rows {
 		f := row.IPv4
@@ -455,26 +495,71 @@ func auditMetrics(rows []auditDomainRow, ipv6 bool) map[string]any {
 		if len(f.IPs) > 0 {
 			resolved++
 		}
-		if f.Outcome == "UNKNOWN_POLICY" {
+		switch f.Outcome {
+		case "UNKNOWN_POLICY":
 			counts["UNKNOWN"]++
-		} else if _, ok := counts[f.Outcome]; ok {
-			counts[f.Outcome]++
+		case "NO_AAAA":
+			counts["NO_AAAA"]++
+		case "DOMAIN_POLICY":
+			counts["DOMAIN_POLICY"]++
+		default:
+			if _, ok := counts[f.Outcome]; ok {
+				counts[f.Outcome]++
+			}
 		}
 	}
-	m := map[string]any{"total_domains": len(rows), "resolved_domains": resolved, "resolved_share": auditRate(resolved, len(rows))}
+	tp, tn, fp, fn := counts["TP"], counts["TN"], counts["FP"], counts["FN"]
+	evaluated := tp + tn + fp + fn
+	m := map[string]any{
+		"total_domains":     len(rows),
+		"evaluated_domains": evaluated,
+		"resolved_domains":  resolved,
+		"resolved_share":    auditRate(resolved, len(rows)),
+		"unknown_share":     auditRate(counts["UNKNOWN"], len(rows)),
+		"no_aaaa_share":     auditRate(counts["NO_AAAA"], len(rows)),
+	}
 	for k, n := range counts {
 		m[k] = n
 	}
-	tp, tn, fp, fn := counts["TP"], counts["TN"], counts["FP"], counts["FN"]
 	m["recall"], m["precision"] = auditRate(tp, tp+fn), auditRate(tp, tp+fp)
 	m["specificity"], m["fpr"] = auditRate(tn, tn+fp), auditRate(fp, fp+tn)
 	return m
 }
 
+// MissingAAAARouteGap describes a service already covered by RU in IPv4 whose
+// AAAA route is missing from RU coverage.
+type MissingAAAARouteGap struct {
+	Domain                 string   `json:"domain"`
+	Category               string   `json:"category"`
+	IPv4InRU               []string `json:"ipv4_in_ru"`
+	MissingAAAAIP          string   `json:"missing_aaaa_ip"`
+	Prefix                 string   `json:"prefix"`
+	CoveringPrefix         string   `json:"covering_prefix,omitempty"`
+	MoreSpecificPrefix     string   `json:"more_specific_prefix,omitempty"`
+	OriginASNs             []string `json:"origin_asns"`
+	MoreSpecificOriginASNs []string `json:"more_specific_origin_asns,omitempty"`
+	MoreSpecificConflict   bool     `json:"more_specific_conflict,omitempty"`
+	OriginUnavailable      bool     `json:"origin_source_unavailable,omitempty"`
+}
+
+// DiscoverMissingAAAARoutes scans DIRECT_REQUIRED domains that are already
+// covered in IPv4 and automatically discovers missing AAAA routes, checking
+// IPv6 BGP more-specifics to refine prefix and origin ASN attribution.
+func DiscoverMissingAAAARoutes(domains []controlDomain, space ipset.Space, fetch auditJSONFetcher, ecsSubnet string) []MissingAAAARouteGap {
+	report := buildDNSBGPAudit(domains, space, fetch, nil, time.Now().UTC(), ecsSubnet)
+	gaps, _ := report["missing_aaaa_routes"].([]MissingAAAARouteGap)
+	if gaps == nil {
+		return []MissingAAAARouteGap{}
+	}
+	return gaps
+}
+
 func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSONFetcher, previous []auditDomainRow, now time.Time, ecsSubnet string) map[string]any {
 	rows := []auditDomainRow{}
 	findings, deltas := []map[string]any{}, []map[string]any{}
+	missingAAAA := []MissingAAAARouteGap{}
 	origins := map[string]auditOrigin{}
+	moreSpecificsCache := map[string]asn.IPv6MoreSpecificsReport{}
 	errors := 0
 	prior := map[string][2]string{}
 	for _, row := range previous {
@@ -495,8 +580,8 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 				origins[ip] = origin
 			}
 			unavailable = unavailable || origin.failed
-			for _, asn := range origin.asns {
-				asns[asn] = true
+			for _, a := range origin.asns {
+				asns[a] = true
 			}
 		}
 		asnState := "ASN_UNKNOWN"
@@ -528,13 +613,84 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 				if item.value.Outcome == "FP" {
 					problemIPs = item.value.InRU
 				}
+				ipv4CoveredIPv6Gap := item.family == "ipv6" && item.value.Outcome == "FN" && row.IPv4.Outcome == "TP" && len(row.IPv4.InRU) > 0
 				for _, ip := range problemIPs {
 					origin, ok := origins[ip]
 					if !ok {
 						origin = resolveAuditOrigin(fetch, ip)
 						origins[ip] = origin
 					}
-					findings = append(findings, map[string]any{"domain": row.Domain, "family": item.family, "outcome": item.value.Outcome, "ip": ip, "prefix": origin.prefix, "origin_asns": origin.asns, "origin_source_unavailable": origin.failed, "origin_invalid_prefix": origin.invalidPrefix, "decision_reason": "NEEDS_INVESTIGATION", "advisory_only": true})
+					findingPrefix := origin.prefix
+					findingASNs := origin.asns
+					coveringPrefix := ""
+					moreSpecificPrefix := ""
+					var moreSpecificASNs []string
+					moreSpecificConflict := false
+					if item.family == "ipv6" && origin.prefix != "" && !origin.invalidPrefix {
+						if parentPfx, err := netip.ParsePrefix(origin.prefix); err == nil && parentPfx.Addr().Is6() {
+							var expectedASN uint32
+							if len(origin.asns) == 1 {
+								if parsed, pErr := bgpindex.ParseASNToken(origin.asns[0]); pErr == nil {
+									expectedASN = parsed
+								}
+							}
+							msReport, cached := moreSpecificsCache[origin.prefix]
+							if !cached {
+								msReport = asn.FetchIPv6MoreSpecifics(fetch, parentPfx, expectedASN, nil)
+								moreSpecificsCache[origin.prefix] = msReport
+							}
+							if msReport.SourceStatus == "AVAILABLE" && len(msReport.MoreSpecifics) > 0 {
+								if addr, aErr := netip.ParseAddr(ip); aErr == nil {
+									if msPfx, msOrigins, found := asn.FindMostSpecificIPv6Route(msReport.MoreSpecifics, addr); found {
+										coveringPrefix = origin.prefix
+										moreSpecificPrefix = msPfx.String()
+										moreSpecificASNs = asn.FormatOriginASNs(msOrigins)
+										findingPrefix = moreSpecificPrefix
+										if len(moreSpecificASNs) > 0 {
+											findingASNs = moreSpecificASNs
+										}
+										moreSpecificConflict = msReport.HasOriginConflict
+									}
+								}
+							}
+						}
+					}
+					f := map[string]any{
+						"domain":                    row.Domain,
+						"family":                    item.family,
+						"outcome":                   item.value.Outcome,
+						"ip":                        ip,
+						"prefix":                    findingPrefix,
+						"origin_asns":               findingASNs,
+						"origin_source_unavailable": origin.failed,
+						"origin_invalid_prefix":     origin.invalidPrefix,
+						"decision_reason":           "NEEDS_INVESTIGATION",
+						"advisory_only":             true,
+					}
+					if coveringPrefix != "" {
+						f["covering_prefix"] = coveringPrefix
+						f["more_specific_prefix"] = moreSpecificPrefix
+						f["more_specific_origin_asns"] = moreSpecificASNs
+						f["more_specific_conflict"] = moreSpecificConflict
+					}
+					if ipv4CoveredIPv6Gap {
+						f["ipv4_covered_ipv6_gap"] = true
+						f["gap_kind"] = "MISSING_AAAA_FOR_IPV4_COVERED_SERVICE"
+						missingAAAA = append(missingAAAA, MissingAAAARouteGap{
+							Domain:                 row.Domain,
+							Category:               row.Category,
+							IPv4InRU:               slices.Clone(row.IPv4.InRU),
+							MissingAAAAIP:          ip,
+							Prefix:                 findingPrefix,
+							CoveringPrefix:         coveringPrefix,
+							MoreSpecificPrefix:     moreSpecificPrefix,
+							OriginASNs:             slices.Clone(findingASNs),
+							MoreSpecificOriginASNs: slices.Clone(moreSpecificASNs),
+							MoreSpecificConflict:   moreSpecificConflict,
+							OriginUnavailable:      origin.failed,
+						})
+					}
+					findings = append(findings, f)
 				}
 			}
 		}
@@ -557,11 +713,22 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 	if previous != nil {
 		baseline = "FOUND"
 	}
+	sort.Slice(missingAAAA, func(i, j int) bool {
+		if missingAAAA[i].Domain != missingAAAA[j].Domain {
+			return missingAAAA[i].Domain < missingAAAA[j].Domain
+		}
+		return missingAAAA[i].MissingAAAAIP < missingAAAA[j].MissingAAAAIP
+	})
 	report := map[string]any{
 		"schema": "v42-dns-bgp-audit-v1", "generated_at": now.UTC().Format(time.RFC3339Nano), "baseline_status": baseline,
-		"note":   "Control-domain sample only; not a global GeoIP accuracy claim. DOMAIN_POLICY and NO_AAAA are not counted as GeoIP FN.",
-		"status": status, "metrics": map[string]any{"ipv4": v4, "ipv6": v6},
-		"deltas_vs_previous": deltas, "domains": rows, "findings": findings, "advisory_only": true,
+		"note":                "Control-domain sample only; not a global GeoIP accuracy claim. DOMAIN_POLICY and NO_AAAA are tracked separately from UNKNOWN and are not counted as GeoIP FN.",
+		"status":              status,
+		"metrics":             map[string]any{"ipv4": v4, "ipv6": v6},
+		"deltas_vs_previous":  deltas,
+		"domains":             rows,
+		"findings":            findings,
+		"missing_aaaa_routes": missingAAAA,
+		"advisory_only":       true,
 	}
 	if ecsSubnet != "" {
 		report["ecs_subnet"] = ecsSubnet
@@ -701,7 +868,12 @@ func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now ti
 					observation[field] = value
 				}
 			}
-			rows = append(rows, map[string]any{"asn": asn, "organization": "", "presumed_group": "dns-bgp-audit", "discovery_sources": []string{"dns-bgp-audit:" + strings.ToLower(outcome)}, "discovery_reasons": []string{reason}, "outcome": outcome, "routing_observation": observation})
+			sources := []string{"dns-bgp-audit:" + strings.ToLower(outcome)}
+			if finding["ipv4_covered_ipv6_gap"] == true {
+				sources = append(sources, "dns-bgp-audit:missing-aaaa")
+				reason += " gap=MISSING_AAAA_FOR_IPV4_COVERED_SERVICE"
+			}
+			rows = append(rows, map[string]any{"asn": asn, "organization": "", "presumed_group": "dns-bgp-audit", "discovery_sources": sources, "discovery_reasons": []string{reason}, "outcome": outcome, "routing_observation": observation})
 		}
 	}
 	if len(rows) == 0 {

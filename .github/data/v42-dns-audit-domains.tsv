@@ -237,3 +237,48 @@ disk.yandex.ru	cloud	DIRECT_REQUIRED	Yandex cloud storage; checked 2026-12-31
 metrika.yandex.ru	services	DIRECT_REQUIRED	Yandex analytics; checked 2026-12-31
 eda.yandex.ru	services	DIRECT_REQUIRED	Yandex food delivery; checked 2026-12-31
 translate.yandex.ru	services	DIRECT_REQUIRED	Yandex translation; checked 2026-12-31
+afisha.yandex.ru	services	DIRECT_REQUIRED	Yandex Afisha IPv6 control; verified 2027-01-01
+afrinic.net	foreign_control	PROXY_REQUIRED	AFRINIC regional registry IPv6 control; verified 2027-01-01
+an.yandex.ru	static	DIRECT_REQUIRED	Yandex ad/static network IPv6 control; verified 2027-01-01
+apache.org	foreign_control	PROXY_REQUIRED	Apache Software Foundation IPv6 control; verified 2027-01-01
+archlinux.org	foreign_control	PROXY_REQUIRED	Arch Linux IPv6 control; verified 2027-01-01
+arin.net	foreign_control	PROXY_REQUIRED	ARIN regional registry IPv6 control; verified 2027-01-01
+auto.yandex.ru	services	DIRECT_REQUIRED	Yandex Auto IPv6 control; verified 2027-01-01
+avatars.yandex.net	static	DIRECT_REQUIRED	Yandex avatars IPv6 control; verified 2027-01-01
+browser.yandex.ru	services	DIRECT_REQUIRED	Yandex Browser IPv6 control; verified 2027-01-01
+cloudflare-dns.com	global_cdn_cloud	PROXY_REQUIRED	Cloudflare DNS IPv6 control; verified 2027-01-01
+console.yandex.cloud	cloud	DIRECT_REQUIRED	Yandex Cloud Console IPv6 control; verified 2027-01-01
+debian.org	foreign_control	PROXY_REQUIRED	Debian project IPv6 control; verified 2027-01-01
+dns.google	foreign_control	PROXY_REQUIRED	Google Public DNS IPv6 control; verified 2027-01-01
+dns.yandex.ru	infrastructure	DIRECT_REQUIRED	Yandex DNS IPv6 control; verified 2027-01-01
+facebook.com	foreign_control	PROXY_REQUIRED	Meta Facebook IPv6 control; verified 2027-01-01
+fedoraproject.org	foreign_control	PROXY_REQUIRED	Fedora project IPv6 control; verified 2027-01-01
+freebsd.org	foreign_control	PROXY_REQUIRED	FreeBSD project IPv6 control; verified 2027-01-01
+gentoo.org	foreign_control	PROXY_REQUIRED	Gentoo Linux IPv6 control; verified 2027-01-01
+gnu.org	foreign_control	PROXY_REQUIRED	GNU project IPv6 control; verified 2027-01-01
+iana.org	foreign_control	PROXY_REQUIRED	IANA IPv6 control; verified 2027-01-01
+icann.org	foreign_control	PROXY_REQUIRED	ICANN IPv6 control; verified 2027-01-01
+id.yandex.ru	auth	DIRECT_REQUIRED	Yandex ID auth IPv6 control; verified 2027-01-01
+ietf.org	foreign_control	PROXY_REQUIRED	IETF IPv6 control; verified 2027-01-01
+lacnic.net	foreign_control	PROXY_REQUIRED	LACNIC regional registry IPv6 control; verified 2027-01-01
+lavka.yandex.ru	retail	DIRECT_REQUIRED	Yandex Lavka IPv6 control; verified 2027-01-01
+mail.yandex.ru	mail	DIRECT_REQUIRED	Yandex Mail IPv6 control; verified 2027-01-01
+mc.yandex.ru	services	DIRECT_REQUIRED	Yandex Metrika counter IPv6 control; verified 2027-01-01
+msk-ix.ru	infrastructure	DIRECT_REQUIRED	Moscow Internet Exchange IPv6 control; verified 2027-01-01
+news.yandex.ru	media	DIRECT_REQUIRED	Yandex News IPv6 control; verified 2027-01-01
+one.one.one.one	global_cdn_cloud	PROXY_REQUIRED	Cloudflare 1.1.1.1 IPv6 control; verified 2027-01-01
+pay.yandex.ru	fintech	DIRECT_REQUIRED	Yandex Pay IPv6 control; verified 2027-01-01
+plus.yandex.ru	services	DIRECT_REQUIRED	Yandex Plus IPv6 control; verified 2027-01-01
+practicum.yandex.ru	services	DIRECT_REQUIRED	Yandex Practicum IPv6 control; verified 2027-01-01
+quad9.net	foreign_control	PROXY_REQUIRED	Quad9 DNS IPv6 control; verified 2027-01-01
+realty.yandex.ru	services	DIRECT_REQUIRED	Yandex Realty IPv6 control; verified 2027-01-01
+spb-ix.ru	infrastructure	DIRECT_REQUIRED	Saint Petersburg Internet Exchange IPv6 control; verified 2027-01-01
+storage.yandexcloud.net	cloud	DIRECT_REQUIRED	Yandex Object Storage IPv6 control; verified 2027-01-01
+sweb.ru	hosting	DIRECT_REQUIRED	SpaceWeb Russian hosting IPv6 control; verified 2027-01-01
+travel.yandex.ru	transport	DIRECT_REQUIRED	Yandex Travel IPv6 control; verified 2027-01-01
+w3.org	foreign_control	PROXY_REQUIRED	W3C IPv6 control; verified 2027-01-01
+weather.yandex.ru	services	DIRECT_REQUIRED	Yandex Weather IPv6 control; verified 2027-01-01
+webmaster.yandex.ru	services	DIRECT_REQUIRED	Yandex Webmaster IPv6 control; verified 2027-01-01
+whatsapp.com	foreign_control	PROXY_REQUIRED	WhatsApp IPv6 control; verified 2027-01-01
+wordstat.yandex.ru	services	DIRECT_REQUIRED	Yandex Wordstat IPv6 control; verified 2027-01-01
+zen.yandex.ru	media	DIRECT_REQUIRED	Yandex Zen IPv6 control; verified 2027-01-01

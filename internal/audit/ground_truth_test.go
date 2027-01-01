@@ -130,4 +130,58 @@ func TestGroundTruthValidateRepoPanel(t *testing.T) {
 	if rep.PanelEntries == 0 {
 		t.Fatal("expected non-empty repo panel")
 	}
+	entries, err := ReadGroundTruthPanel(panelPath)
+	if err != nil {
+		t.Fatalf("ReadGroundTruthPanel failed: %v", err)
+	}
+	v6Count := 0
+	for _, e := range entries {
+		if e.EntryID != strings.ToLower(e.EntryID) {
+			t.Fatalf("uppercase entry_id in repo panel: %s", e.EntryID)
+		}
+		if e.TargetCIDR != strings.ToLower(e.TargetCIDR) || e.TargetCIDR != e.Prefix.String() {
+			t.Fatalf("non-canonical or uppercase target_cidr in repo panel: %s", e.TargetCIDR)
+		}
+		if e.AF == "ipv6" {
+			v6Count++
+		}
+	}
+	if v6Count < 45 {
+		t.Fatalf("expected expanded IPv6 ground-truth panel (>=45 entries), got %d", v6Count)
+	}
+}
+
+func TestGroundTruthRejectsUppercaseAndDuplicateEntries(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name string
+		rows []string
+	}{
+		{
+			"uppercase entry_id",
+			[]string{"CoreV6\t2001:db8::/48\tipv6\tRU_CORE_SERVICES\tDIRECT\tPREFIX\tCore\tmanual\t2027-01-01T00:00:00Z\tupper\t0"},
+		},
+		{
+			"uppercase IPv6 CIDR",
+			[]string{"core-v6\t2001:DB8::/48\tipv6\tRU_CORE_SERVICES\tDIRECT\tPREFIX\tCore\tmanual\t2027-01-01T00:00:00Z\tupper\t0"},
+		},
+		{
+			"non-canonical IPv6 CIDR",
+			[]string{"core-v6\t2001:0db8::/48\tipv6\tRU_CORE_SERVICES\tDIRECT\tPREFIX\tCore\tmanual\t2027-01-01T00:00:00Z\tnoncanon\t0"},
+		},
+		{
+			"duplicate CIDR",
+			[]string{
+				"core-v6-a\t2001:db8::/48\tipv6\tRU_CORE_SERVICES\tDIRECT\tPREFIX\tCore\tmanual\t2027-01-01T00:00:00Z\tone\t0",
+				"core-v6-b\t2001:db8::/48\tipv6\tRU_CORE_SERVICES\tDIRECT\tPREFIX\tCore\tmanual\t2027-01-01T00:00:00Z\ttwo\t0",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			panelPath := writeGTPanel(t, dir, tc.rows)
+			if _, err := ReadGroundTruthPanel(panelPath); err == nil {
+				t.Fatalf("expected validation error for %s", tc.name)
+			}
+		})
+	}
 }

@@ -284,10 +284,11 @@ func runASNDueRecheck(opts ASNAuditOptions) error {
 				if len(snap.IPv4) == 0 && len(snap.IPv6) == 0 {
 					in.RoutingStatus = fetchIndependentRoutingStatus(fetch, asn)
 					if prev != nil {
-						prevPrefixes := append(append([]string{}, prev.IPv4...), prev.IPv6...)
-						if len(prevPrefixes) > 3 {
-							prevPrefixes = prevPrefixes[:3]
-						}
+						// Sample disappeared prefixes across both IPv4 and IPv6 so
+						// IPv4 prefixes do not starve IPv6 origin-migration checks.
+						prevV4 := prev.IPv4[:min(len(prev.IPv4), 2)]
+						prevV6 := prev.IPv6[:min(len(prev.IPv6), 2)]
+						prevPrefixes := append(append([]string{}, prevV4...), prevV6...)
 						if len(prevPrefixes) > 0 {
 							in.PrefixOrigins = map[string]PrefixOriginObservation{}
 							for _, p := range prevPrefixes {
