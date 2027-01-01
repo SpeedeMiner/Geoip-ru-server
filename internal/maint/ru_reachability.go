@@ -18,6 +18,14 @@ import (
 // DefaultRUReachabilityRunner creates a bounded public-infrastructure RU
 // reachability runner for advisory maintenance/audit contours (strictly
 // outside geoip-v41.yml production builds).
+//
+// Out-of-the-box vs pluggable adapter sources:
+//   - GlobalpingSource is enabled by default via the public Globalping v1 REST API.
+//   - VPNGateSource, ObratnoSource, PublicRUVantageSource, CheburcheckSource,
+//     and RKNTestSource do not expose direct unauthenticated public HTTP probe
+//     APIs and operate strictly as pluggable adapters configured via env vars:
+//     V42_RU_PROBE_VPNGATE_URL, V42_RU_PROBE_OBRATNO_URL,
+//     V42_RU_PROBE_PUBLIC_URL, V42_RU_AUX_CHEBURCHECK_URL, V42_RU_AUX_RKNTEST_URL.
 func DefaultRUReachabilityRunner(client *http.Client, budget int) *reachability.Runner {
 	if budget <= 0 {
 		budget = reachability.DefaultProbeBudget
@@ -27,6 +35,12 @@ func DefaultRUReachabilityRunner(client *http.Client, budget int) *reachability.
 			HTTPClient: client,
 			Limit:      4,
 		},
+	}
+	if vpngateURL := strings.TrimSpace(os.Getenv("V42_RU_PROBE_VPNGATE_URL")); vpngateURL != "" {
+		sources = append(sources, &reachability.VPNGateSource{
+			AdapterURL: vpngateURL,
+			HTTPClient: client,
+		})
 	}
 	if obratnoURL := strings.TrimSpace(os.Getenv("V42_RU_PROBE_OBRATNO_URL")); obratnoURL != "" {
 		sources = append(sources, &reachability.ObratnoSource{
@@ -56,6 +70,42 @@ func DefaultRUReachabilityRunner(client *http.Client, budget int) *reachability.
 		Sources: sources,
 		Budget:  budget,
 	}
+}
+
+// hostIPForPrefix returns a concrete host IP only for single-host prefixes
+// (/32 for IPv4 or /128 for IPv6). Aggregated CIDR blocks (e.g. /24, /48) have
+// no concrete host target and MUST NOT substitute the network address (.0 / ::).
+func hostIPForPrefix(p netip.Prefix) string {
+	p = p.Masked()
+	addr := p.Addr().Unmap()
+	if p.Bits() == addr.BitLen() {
+		return addr.String()
+	}
+	return ""
+}
+
+func selectPrefixAndHostIP(prefixes []string) (string, string) {
+	firstPrefix := ""
+	for _, raw := range prefixes {
+		p, err := netip.ParsePrefix(strings.TrimSpace(raw))
+		if err != nil {
+			continue
+		}
+		masked := p.Masked()
+		if firstPrefix == "" {
+			firstPrefix = masked.String()
+		}
+		if hostIP := hostIPForPrefix(masked); hostIP != "" {
+			return masked.String(), hostIP
+		}
+	}
+	if firstPrefix != "" {
+		return firstPrefix, ""
+	}
+	if len(prefixes) > 0 {
+		return strings.TrimSpace(prefixes[0]), ""
+	}
+	return "", ""
 }
 
 // QueueRUReachabilityFromDNSBGP extracts prioritized RU reachability probe
@@ -180,22 +230,18 @@ func QueueRUReachabilityFromMaintenanceState(findingsState, researchState map[st
 					continue
 				}
 				asnVal, _ := planningASN(entry["asn"])
+				domain := researchText(entry["domain"])
 				prefixes := researchStrings(entry["prefixes"])
-				prefix := ""
-				ip := ""
-				if len(prefixes) > 0 {
-					prefix = prefixes[0]
-					if p, err := netip.ParsePrefix(prefix); err == nil {
-						ip = p.Masked().Addr().String()
-					}
-				}
-				if prefix == "" && asnVal == 0 {
+				prefix, ip := selectPrefixAndHostIP(prefixes)
+				if prefix == "" && domain == "" && asnVal == 0 {
 					continue
 				}
 				targets = append(targets, reachability.Target{
 					ID:           "finding:" + k,
+					Domain:       domain,
 					IP:           ip,
 					Prefix:       prefix,
+					SNI:          domain,
 					Port:         443,
 					OriginASN:    asnVal,
 					Reason:       reachability.ReasonBGPChange,
@@ -223,25 +269,21 @@ func QueueRUReachabilityFromMaintenanceState(findingsState, researchState map[st
 					continue
 				}
 				asnVal, _ := strconv.ParseUint(k, 10, 32)
+				domain := researchText(entry["domain"])
 				prefixes := researchStrings(entry["active_ipv4_prefixes"])
 				if len(prefixes) == 0 {
 					prefixes = researchStrings(entry["active_ipv6_prefixes"])
 				}
-				prefix := ""
-				ip := ""
-				if len(prefixes) > 0 {
-					prefix = prefixes[0]
-					if p, err := netip.ParsePrefix(prefix); err == nil {
-						ip = p.Masked().Addr().String()
-					}
-				}
-				if prefix == "" {
+				prefix, ip := selectPrefixAndHostIP(prefixes)
+				if prefix == "" && domain == "" {
 					continue
 				}
 				targets = append(targets, reachability.Target{
-					ID:           fmt.Sprintf("candidate:AS%d:%s", asnVal, prefix),
+					ID:           fmt.Sprintf("candidate:AS%d:%s", asnVal, firstNonEmpty(prefix, domain)),
+					Domain:       domain,
 					IP:           ip,
 					Prefix:       prefix,
+					SNI:          domain,
 					Port:         443,
 					OriginASN:    uint32(asnVal),
 					Reason:       reachability.ReasonNewCandidate,
@@ -274,7 +316,7 @@ func buildReviewReachabilityTarget(item reviewItem, prev map[string]any, now tim
 		}
 		if p, err := netip.ParsePrefix(addr); err == nil {
 			target.Prefix = p.Masked().String()
-			target.IP = p.Masked().Addr().String()
+			target.IP = hostIPForPrefix(p)
 		} else if ip, err := netip.ParseAddr(addr); err == nil {
 			target.IP = ip.Unmap().String()
 			target.Prefix = netip.PrefixFrom(ip.Unmap(), ip.Unmap().BitLen()).String()
@@ -301,7 +343,10 @@ func buildReviewReachabilityTarget(item reviewItem, prev map[string]any, now tim
 		}
 		if p, err := netip.ParsePrefix(cidr); err == nil {
 			target.Prefix = p.Masked().String()
-			target.IP = p.Masked().Addr().String()
+			target.IP = hostIPForPrefix(p)
+		} else if ip, err := netip.ParseAddr(cidr); err == nil {
+			target.IP = ip.Unmap().String()
+			target.Prefix = netip.PrefixFrom(ip.Unmap(), ip.Unmap().BitLen()).String()
 		}
 		return target, true
 

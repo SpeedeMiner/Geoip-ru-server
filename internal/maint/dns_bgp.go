@@ -848,11 +848,13 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 			runner := opts.ReachabilityRunner
 			if runner == nil {
 				runner = DefaultRUReachabilityRunner(client, opts.RUProbeMaxTargets)
+			} else if opts.RUProbeMaxTargets > 0 && runner.Budget <= 0 {
+				runner.Budget = opts.RUProbeMaxTargets
 			}
 			if runner.Now == nil {
 				runner.Now = func() time.Time { return now }
 			}
-			reachReport := runner.Run(ctx, probeTargets)
+			reachReport := EvaluateDisputedRoutesReachability(ctx, runner, probeTargets)
 			report["ru_reachability"] = reachReport
 			byDomainIP := map[string]reachability.TargetAssessment{}
 			for _, a := range reachReport.Assessments {

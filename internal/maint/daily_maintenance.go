@@ -151,6 +151,7 @@ type ReviewScheduleOptions struct {
 	FixedInputDAT         string
 	DataDir               string
 	StatePath             string
+	FindingsStatePath     string
 	ResearchStatePath     string
 	ReleaseDir            string
 	OutPath               string
@@ -346,6 +347,7 @@ func gatherReviewProbe(ctx context.Context, client *http.Client, item reviewItem
 			}
 		}
 	case "v41-reviewed-reachable-cdn.tsv", "v41-reviewed-unreachable.tsv":
+		req.Probe.PreviousHoldState = prev
 		if req.Prefix != "" && fetch != nil {
 			obs := fetchPrefixOriginObservation(fetch, req.Prefix)
 			req.Probe.SourceStatus = obs.SourceStatus
@@ -480,6 +482,14 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 		}
 		stateEntries := reviewState["entries"].(map[string]any)
 
+		var findingsState map[string]any
+		if opts.FindingsStatePath != "" {
+			findingsState, err = loadFindingsProgress(opts.FindingsStatePath)
+			if err != nil {
+				return err
+			}
+		}
+
 		var research map[string]any
 		var researchBefore []byte
 		if opts.ResearchStatePath != "" {
@@ -541,15 +551,18 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 					probeTargets = append(probeTargets, target)
 				}
 			}
+			probeTargets = append(probeTargets, QueueRUReachabilityFromMaintenanceState(findingsState, research, now)...)
 			if len(probeTargets) > 0 {
 				runner := opts.ReachabilityRunner
 				if runner == nil {
 					runner = DefaultRUReachabilityRunner(client, opts.RUProbeMaxTargets)
+				} else if opts.RUProbeMaxTargets > 0 && runner.Budget <= 0 {
+					runner.Budget = opts.RUProbeMaxTargets
 				}
 				if runner.Now == nil {
 					runner.Now = func() time.Time { return now }
 				}
-				reachReport := runner.Run(ctx, probeTargets)
+				reachReport := EvaluateDisputedRoutesReachability(ctx, runner, probeTargets)
 				rep["ru_reachability"] = reachReport
 				for _, a := range reachReport.Assessments {
 					reachabilityByKey[a.Target.ID] = a

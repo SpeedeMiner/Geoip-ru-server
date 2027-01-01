@@ -298,6 +298,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("maint review-schedule", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		state := fs.String("state", "", "managed review state JSON (v42-review-state.json)")
+		findingsState := fs.String("findings-state", "", "optional managed findings state JSON (v42-findings-state.json)")
 		researchState := fs.String("research-state", "", "optional managed ASN research state JSON")
 		relDir := fs.String("release-dir", "", "optional release directory containing geoip_RU.dat")
 		dataDir := fs.String("data-dir", ".github/data", "data directory containing dated registries")
@@ -319,7 +320,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if *state != "" || *researchState != "" || *relDir != "" || *asOf != "" || *investigate || *dueOnly || *dryRun || *actionsOut != "" || *out != "" || *sum != "" || *evidence != "" || *evidenceSHA != "" || *evidenceDAT != "" {
+			if *state != "" || *findingsState != "" || *researchState != "" || *relDir != "" || *asOf != "" || *investigate || *dueOnly || *dryRun || *actionsOut != "" || *out != "" || *sum != "" || *evidence != "" || *evidenceSHA != "" || *evidenceDAT != "" {
 				fmt.Fprintln(stderr, "ERROR: review-schedule --dry-run-fixture is stdout-only and cannot be combined with state, output, or investigation flags")
 				return exitIOError
 			}
@@ -341,6 +342,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			FixedInputDAT:         *evidenceDAT,
 			DataDir:               *dataDir,
 			StatePath:             *state,
+			FindingsStatePath:     *findingsState,
 			ResearchStatePath:     *researchState,
 			ReleaseDir:            *relDir,
 			OutPath:               *out,

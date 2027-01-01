@@ -79,6 +79,15 @@ func canonicalTargetKey(t Target) string {
 	return strings.Join([]string{d, ip, p}, "|")
 }
 
+// isGlobalpingProbeWithoutEgressIP identifies real Globalping v1 API probes,
+// which omit probe.ipAddress for probe privacy while certifying probe.country,
+// probe.asn, and a deterministic collector identity (globalping:<city>:AS<asn>:<idx>).
+func isGlobalpingProbeWithoutEgressIP(obs Observation) bool {
+	return obs.Source == SourceGlobalping &&
+		strings.TrimSpace(obs.EgressIP) == "" &&
+		strings.HasPrefix(strings.TrimSpace(obs.Collector), "globalping:")
+}
+
 // ValidatePrimaryObservation verifies whether an observation satisfies the
 // strict primary Russian vantage point evidence contract (matching
 // internal/policy/policy_review.go). Invalid or unavailable observations are
@@ -102,18 +111,20 @@ func ValidatePrimaryObservation(obs Observation, now time.Time) (bool, string) {
 	if !strings.EqualFold(strings.TrimSpace(obs.EgressCountry), "RU") {
 		return false, "NON_RU_EGRESS"
 	}
-	if !obs.EgressVerified {
-		return false, "UNVERIFIED_RU_EGRESS"
+	if strings.TrimSpace(obs.Collector) == "" {
+		return false, "MISSING_COLLECTOR"
 	}
-	addr, err := netip.ParseAddr(strings.TrimSpace(obs.EgressIP))
-	if err != nil || !isPublicGlobalAddr(addr.Unmap()) {
-		return false, "INVALID_OR_NON_GLOBAL_EGRESS_IP"
+	if !isGlobalpingProbeWithoutEgressIP(obs) {
+		if !obs.EgressVerified {
+			return false, "UNVERIFIED_RU_EGRESS"
+		}
+		addr, err := netip.ParseAddr(strings.TrimSpace(obs.EgressIP))
+		if err != nil || !isPublicGlobalAddr(addr.Unmap()) {
+			return false, "INVALID_OR_NON_GLOBAL_EGRESS_IP"
+		}
 	}
 	if obs.RUASN == 0 {
 		return false, "MISSING_RU_ASN"
-	}
-	if strings.TrimSpace(obs.Collector) == "" {
-		return false, "MISSING_COLLECTOR"
 	}
 	if obs.ObservedAt.IsZero() {
 		return false, "MISSING_OBSERVED_AT"
@@ -129,16 +140,27 @@ func ValidatePrimaryObservation(obs Observation, now time.Time) (bool, string) {
 }
 
 // independentPrimaryPair checks whether two valid primary RU observations are
-// genuinely independent (distinct RU ASN, distinct egress IP, distinct collector,
-// and distinct evidence digest).
+// genuinely independent (distinct RU ASN, distinct collector, distinct egress IP
+// when exposed, and distinct evidence digest). For Globalping probes where the
+// v1 API omits probe.ipAddress, independence relies on distinct RU ASN, distinct
+// globalping:<city>:AS<asn>:<idx> collector, and distinct evidence digest without
+// weakening egress IP validation for any other source.
 func independentPrimaryPair(a, b Observation) bool {
 	if a.RUASN == 0 || b.RUASN == 0 || a.RUASN == b.RUASN {
 		return false
 	}
-	if a.EgressIP == "" || b.EgressIP == "" || a.EgressIP == b.EgressIP {
+	ca, cb := strings.TrimSpace(a.Collector), strings.TrimSpace(b.Collector)
+	if ca == "" || cb == "" || strings.EqualFold(ca, cb) {
 		return false
 	}
-	if strings.EqualFold(strings.TrimSpace(a.Collector), strings.TrimSpace(b.Collector)) {
+	ea, eb := strings.TrimSpace(a.EgressIP), strings.TrimSpace(b.EgressIP)
+	if !isGlobalpingProbeWithoutEgressIP(a) && ea == "" {
+		return false
+	}
+	if !isGlobalpingProbeWithoutEgressIP(b) && eb == "" {
+		return false
+	}
+	if ea != "" && eb != "" && ea == eb {
 		return false
 	}
 	if a.EvidenceSHA256 != "" && b.EvidenceSHA256 != "" && a.EvidenceSHA256 == b.EvidenceSHA256 {
@@ -176,6 +198,52 @@ func independentRUASNs(obs []Observation) ([]uint32, bool) {
 		}
 	}
 	return asns, false
+}
+
+// preservePreviousHoldDiagnostics carries over an existing HOLD anchor
+// (first_failed_at / hold_failure_state / hold_diagnostics) without renewing
+// or clearing the 48-hour HOLD window when a run yields UNKNOWN or
+// OPERATOR_DIVERGENCE.
+func preservePreviousHoldDiagnostics(prev map[string]any) (map[string]any, bool, bool) {
+	if len(prev) == 0 {
+		return nil, false, false
+	}
+	var srcDiag map[string]any
+	if raw, ok := prev["hold_diagnostics"].(map[string]any); ok && len(raw) > 0 {
+		srcDiag = raw
+	}
+	firstFailed, _ := prev["first_failed_at"].(string)
+	if strings.TrimSpace(firstFailed) == "" && srcDiag != nil {
+		firstFailed, _ = srcDiag["first_failed_at"].(string)
+	}
+	if strings.TrimSpace(firstFailed) == "" {
+		return nil, false, false
+	}
+	diag := map[string]any{}
+	for k, v := range srcDiag {
+		diag[k] = v
+	}
+	diag["first_failed_at"] = firstFailed
+	for _, k := range []string{"hold_failure_state", "hold_deadline", "hold_recovery", "effective_as_of", "hold_age_hours", "hold_remaining_hours"} {
+		if _, exists := diag[k]; !exists {
+			if v, ok := prev[k]; ok && v != nil {
+				diag[k] = v
+			}
+		}
+	}
+	holdState, _ := diag["hold_failure_state"].(string)
+	return diag, holdState == "FAILURE_WINDOW_OPEN", holdState == "FAILURE_WINDOW_EXPIRED"
+}
+
+func attachPreservedHoldDiagnostics(assessment *TargetAssessment, prev map[string]any) {
+	if assessment == nil || len(assessment.HoldDiagnostics) > 0 {
+		return
+	}
+	if diag, active, expired := preservePreviousHoldDiagnostics(prev); len(diag) > 0 {
+		assessment.HoldDiagnostics = diag
+		assessment.HoldActive = active
+		assessment.HoldExpired = expired
+	}
 }
 
 // EvaluateConsensus evaluates all primary and auxiliary observations for a
@@ -238,12 +306,19 @@ func EvaluateConsensus(target Target, observations []Observation, now time.Time)
 		assessment.Verdict = VerdictUnknown
 		assessment.ExcludeAllowed = false
 		assessment.IncludeAllowed = false
-		if assessment.Auxiliary.TotalObservations > 0 {
+		if strings.TrimSpace(target.Domain) == "" && strings.TrimSpace(target.IP) == "" && strings.TrimSpace(target.Prefix) != "" {
+			if !unknownReasonSet["NO_CONCRETE_HOST_FOR_PREFIX"] {
+				unknownReasonSet["NO_CONCRETE_HOST_FOR_PREFIX"] = true
+				assessment.UnknownReasons = sortedMapKeys(unknownReasonSet)
+			}
+			assessment.Note = fmt.Sprintf("Aggregated prefix %s has no concrete host IP or domain; skipping live probe and recording UNKNOWN (NO_CONCRETE_HOST_FOR_PREFIX)", target.Prefix)
+		} else if assessment.Auxiliary.TotalObservations > 0 {
 			assessment.Auxiliary.BlockedAloneAttempt = assessment.Auxiliary.BlockedSignals > 0
 			assessment.Note = "Only auxiliary evidence (Cheburcheck/RKN Test) available without primary RU probes; recording UNKNOWN without exclusion or inclusion"
 		} else {
 			assessment.Note = "Primary RU vantage points unavailable; recording UNKNOWN without negative inference"
 		}
+		attachPreservedHoldDiagnostics(&assessment, target.PreviousHoldState)
 		return assessment
 	}
 
@@ -251,17 +326,26 @@ func EvaluateConsensus(target Target, observations []Observation, now time.Time)
 	divergence, reachableObs, unreachableObs := analyzeOperatorDivergence(validPrimary)
 	assessment.OperatorDivergence = divergence
 
-	// Case 1: Russian operators disagree on reachability (some RU ASNs REACHABLE, others UNREACHABLE).
+	// Case 1: Mixed REACHABLE and UNREACHABLE primary observations.
+	// Only classify as OPERATOR_DIVERGENCE when distinct Russian ASNs disagree;
+	// conflicting/flapping observations within a single RU ASN yield UNKNOWN.
 	if len(reachableObs) > 0 && len(unreachableObs) > 0 {
 		allASNs, _ := independentRUASNs(validPrimary)
 		assessment.IndependentRUASNs = allASNs
 		assessment.IndependentRUASNCount = len(allASNs)
-		assessment.Verdict = VerdictOperatorDivergence
-		assessment.SafeAction = "MANUAL_REVIEW_OPERATOR_DIVERGENCE"
 		assessment.ExcludeAllowed = false
 		assessment.IncludeAllowed = false
 		assessment.ManualReview = true
-		assessment.Note = divergence.DiagnosticStatement
+		if divergence.Detected && divergence.Kind == "REACHABILITY_SPLIT" {
+			assessment.Verdict = VerdictOperatorDivergence
+			assessment.SafeAction = "MANUAL_REVIEW_OPERATOR_DIVERGENCE"
+			assessment.Note = divergence.DiagnosticStatement
+		} else {
+			assessment.Verdict = VerdictUnknown
+			assessment.SafeAction = "RETAIN_AND_RECHECK"
+			assessment.Note = fmt.Sprintf("Conflicting observations within a single Russian ASN (%v); recording UNKNOWN for recheck without inter-operator divergence", allASNs)
+		}
+		attachPreservedHoldDiagnostics(&assessment, target.PreviousHoldState)
 		return assessment
 	}
 
@@ -285,6 +369,7 @@ func EvaluateConsensus(target Target, observations []Observation, now time.Time)
 			assessment.ExcludeAllowed = false
 			assessment.ExactEndpointConfirmed = false
 			assessment.Note = fmt.Sprintf("Insufficient independent Russian ASNs (%d < %d) to confirm reachability; retaining without change", len(asns), MinIndependentRUASNs)
+			attachPreservedHoldDiagnostics(&assessment, target.PreviousHoldState)
 		}
 		return assessment
 	}
@@ -448,7 +533,7 @@ func analyzeOperatorDivergence(validPrimary []Observation) (OperatorDivergence, 
 		} else if hasReach && !hasUnreach {
 			reachableASNs = append(reachableASNs, asn)
 		} else {
-			status = ObsUnreachable
+			status = ObsUnknown
 			layer = mostFrequentLayer(layers)
 			reachableASNs = append(reachableASNs, asn)
 			unreachableASNs = append(unreachableASNs, asn)
@@ -483,18 +568,19 @@ func analyzeOperatorDivergence(validPrimary []Observation) (OperatorDivergence, 
 	div.ReachableASNs = uniqueSortedUint32(reachableASNs)
 	div.UnreachableASNs = uniqueSortedUint32(unreachableASNs)
 
+	crossASNSplit := hasCrossASNReachabilitySplit(reachableObs, unreachableObs)
 	switch {
-	case len(reachableObs) > 0 && len(unreachableObs) > 0:
+	case len(asnKeys) >= 2 && crossASNSplit:
 		div.Detected = true
 		div.Kind = "REACHABILITY_SPLIT"
 		div.DisagreeingASNs = asnKeys
 		div.DiagnosticStatement = fmt.Sprintf("Russian operator divergence detected: REACHABLE on %v vs UNREACHABLE on %v", div.ReachableASNs, div.UnreachableASNs)
-	case len(layerSet) > 1:
+	case len(asnKeys) >= 2 && len(div.FailureLayersByASN) > 1 && len(layerSet) > 1:
 		div.Detected = true
 		div.Kind = "FAILURE_LAYER_SPLIT"
 		div.DisagreeingASNs = asnKeys
 		div.DiagnosticStatement = fmt.Sprintf("Russian operator failure-layer divergence across ASNs: %v", div.FailureLayersByASN)
-	case len(div.DNSAnswersByASN) > 1 && len(dnsSignatureSet) > 1 && hasDisjointDNS(div.DNSAnswersByASN):
+	case len(asnKeys) >= 2 && len(div.DNSAnswersByASN) > 1 && len(dnsSignatureSet) > 1 && hasDisjointDNS(div.DNSAnswersByASN):
 		div.Detected = true
 		div.Kind = "DNS_DIVERGENCE"
 		div.DisagreeingASNs = asnKeys
@@ -507,6 +593,17 @@ func analyzeOperatorDivergence(validPrimary []Observation) (OperatorDivergence, 
 		div.DNSAnswersByASN = nil
 	}
 	return div, reachableObs, unreachableObs
+}
+
+func hasCrossASNReachabilitySplit(reachableObs, unreachableObs []Observation) bool {
+	for _, r := range reachableObs {
+		for _, u := range unreachableObs {
+			if r.RUASN != 0 && u.RUASN != 0 && r.RUASN != u.RUASN {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func hasDisjointDNS(byASN map[uint32][]string) bool {
@@ -683,12 +780,16 @@ func (r *Runner) Run(ctx context.Context, targets []Target) BatchReport {
 			continue
 		}
 		var obs []Observation
-		if r != nil {
-			for _, src := range r.Sources {
-				if src == nil {
-					continue
+		// Never probe an aggregated CIDR prefix that has no concrete host IP or domain
+		// (avoids probing the .0 network address and fabricating IP_LAYER_DENIED).
+		if strings.TrimSpace(target.Domain) != "" || strings.TrimSpace(target.IP) != "" {
+			if r != nil {
+				for _, src := range r.Sources {
+					if src == nil {
+						continue
+					}
+					obs = append(obs, src.Probe(ctx, target, now)...)
 				}
-				obs = append(obs, src.Probe(ctx, target, now)...)
 			}
 		}
 		assessment := EvaluateConsensus(target, obs, now)

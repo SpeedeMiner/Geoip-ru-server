@@ -110,6 +110,17 @@ func (r *DirectCheckRunner) Execute(ctx context.Context, vantage VantageInfo, ta
 		return obs
 	}
 
+	// 0. Guard against empty or aggregated-CIDR targets without a concrete host or domain.
+	if strings.TrimSpace(target.Domain) == "" && strings.TrimSpace(target.IP) == "" {
+		obs.Status = ObsUnknown
+		if strings.TrimSpace(target.Prefix) != "" {
+			obs.UnknownReason = "NO_CONCRETE_HOST_FOR_PREFIX"
+		} else {
+			obs.UnknownReason = "EMPTY_TARGET"
+		}
+		return obs
+	}
+
 	// 1. DNS A/AAAA check (when domain is set)
 	resolvedIP := target.IP
 	if target.Domain != "" {
@@ -233,6 +244,11 @@ func (r *DirectCheckRunner) Execute(ctx context.Context, vantage VantageInfo, ta
 	}
 	if sni != "" {
 		baseTLS.ServerName = sni
+	} else if baseTLS.ServerName == "" && !baseTLS.InsecureSkipVerify {
+		// For IP-only targets, Go's crypto/tls requires either ServerName or
+		// InsecureSkipVerify. Setting ServerName to the literal IP enables
+		// standard IP SAN verification without sending an invalid SNI extension.
+		baseTLS.ServerName = resolvedIP
 	}
 	tlsConn := tls.Client(conn, &baseTLS)
 	httpTimeout := r.Deps.HTTPTimeout
@@ -252,7 +268,7 @@ func (r *DirectCheckRunner) Execute(ctx context.Context, vantage VantageInfo, ta
 	}
 	state := tlsConn.ConnectionState()
 	obs.TLSSNI.HandshakeOK = true
-	obs.TLSSNI.CertValid = true
+	obs.TLSSNI.CertValid = !baseTLS.InsecureSkipVerify
 	obs.TLSSNI.TLSVersion = tlsVersionName(state.Version)
 	obs.TLSSNI.CipherSuite = tls.CipherSuiteName(state.CipherSuite)
 	obs.TLSSNI.ErrorKind = "OK"
@@ -265,11 +281,15 @@ func (r *DirectCheckRunner) Execute(ctx context.Context, vantage VantageInfo, ta
 	if reqHost == "" {
 		reqHost = resolvedIP
 	}
+	urlHost := reqHost
+	if addr, err := netip.ParseAddr(reqHost); err == nil && addr.Is6() {
+		urlHost = "[" + reqHost + "]"
+	}
 	reqPath := "/"
 	if parsed, err := url.Parse(httpURL); err == nil && parsed.RequestURI() != "" {
 		reqPath = parsed.RequestURI()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+reqHost+reqPath, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+urlHost+reqPath, nil)
 	if err != nil {
 		_ = tlsConn.Close()
 		obs.HTTP.Error = err.Error()
@@ -326,29 +346,47 @@ func (r *DirectCheckRunner) Execute(ctx context.Context, vantage VantageInfo, ta
 // 1. Globalping public RU probe source (PRIMARY_RU)
 // =========================================================================
 
-// GlobalpingSource probes targets via the public Globalping REST API from RU probes.
+const defaultGlobalpingControlTarget = "ya.ru"
+
+// GlobalpingSource probes targets via the public Globalping v1 REST API from RU probes.
+// It is the only source enabled out-of-the-box without an external adapter gateway.
 type GlobalpingSource struct {
-	BaseURL      string
-	HTTPClient   *http.Client
-	Limit        int           // max RU probes requested per measurement (default 4)
-	PollInterval time.Duration // default 500ms; tests can set 1ms
-	MaxPolls     int           // default 8
-	ControlOK    *bool         // optional override for testing control probe state
+	BaseURL       string
+	HTTPClient    *http.Client
+	Limit         int           // max RU probes requested per measurement (default 4)
+	PollInterval  time.Duration // default 500ms; tests can set 1ms
+	MaxPolls      int           // default 8
+	ControlTarget string        // RU control target verified on the same probes (default "ya.ru")
+	ControlOK     *bool         // optional override for testing control probe state
 }
 
 func (s *GlobalpingSource) Name() string     { return SourceGlobalping }
 func (s *GlobalpingSource) Tier() SourceTier { return TierPrimary }
 
 type globalpingMeasurementReq struct {
-	Type               string               `json:"type"`
-	Target             string               `json:"target"`
-	Locations          []globalpingLocation `json:"locations"`
-	Limit              int                  `json:"limit"`
-	MeasurementOptions map[string]any       `json:"measurementOptions,omitempty"`
+	Type               string         `json:"type"`
+	Target             string         `json:"target"`
+	Locations          any            `json:"locations"` // []globalpingLocation or previous measurement ID string
+	Limit              int            `json:"limit,omitempty"`
+	MeasurementOptions map[string]any `json:"measurementOptions,omitempty"`
 }
 
 type globalpingLocation struct {
 	Country string `json:"country"`
+}
+
+type globalpingProbeKey struct {
+	ASN     uint32
+	City    string
+	Network string
+}
+
+func makeGlobalpingProbeKey(asn uint32, city, network string) globalpingProbeKey {
+	return globalpingProbeKey{
+		ASN:     asn,
+		City:    strings.ToLower(strings.TrimSpace(city)),
+		Network: strings.ToLower(strings.TrimSpace(network)),
+	}
 }
 
 type globalpingCreateResp struct {
@@ -416,33 +454,54 @@ func (s *GlobalpingSource) Probe(ctx context.Context, target Target, now time.Ti
 		maxPolls = 8
 	}
 
-	probeTarget := target.Domain
+	probeTarget := strings.TrimSpace(target.Domain)
 	if probeTarget == "" {
-		probeTarget = target.IP
+		probeTarget = strings.TrimSpace(target.IP)
 	}
 	if probeTarget == "" {
-		return []Observation{unknownObservation(SourceGlobalping, TierPrimary, "globalping", now, "EMPTY_TARGET")}
+		reason := "EMPTY_TARGET"
+		if strings.TrimSpace(target.Prefix) != "" {
+			reason = "NO_CONCRETE_HOST_FOR_PREFIX"
+		}
+		return []Observation{unknownObservation(SourceGlobalping, TierPrimary, "globalping", now, reason)}
 	}
 
-	// Run DNS A, DNS AAAA (if domain), and HTTPS (TCP/443 + TLS+SNI + HTTP) measurements.
+	// Pin all subsequent measurements (AAAA, HTTP, control probe) to the exact
+	// probe set selected by the first measurement via Globalping's measurementId
+	// locations syntax so DNS, HTTP, and control results match the same RU probes.
+	anchorMeasurementID := ""
+	nextLocations := func() (any, int) {
+		if anchorMeasurementID != "" {
+			return anchorMeasurementID, 0
+		}
+		return []globalpingLocation{{Country: "RU"}}, limit
+	}
+
+	// Run DNS A and DNS AAAA (if domain) on the pinned RU probe set.
+	dnsByProbe := map[globalpingProbeKey]DNSCheckResult{}
 	dnsByASN := map[uint32]DNSCheckResult{}
-	if target.Domain != "" {
+	if strings.TrimSpace(target.Domain) != "" {
 		for _, qType := range []string{"A", "AAAA"} {
+			locs, reqLimit := nextLocations()
 			mResp, err := s.runMeasurement(ctx, client, baseURL, globalpingMeasurementReq{
 				Type:               "dns",
 				Target:             target.Domain,
-				Locations:          []globalpingLocation{{Country: "RU"}},
-				Limit:              limit,
+				Locations:          locs,
+				Limit:              reqLimit,
 				MeasurementOptions: map[string]any{"query": map[string]any{"type": qType}},
 			}, pollInterval, maxPolls)
 			if err != nil {
 				continue
 			}
+			if anchorMeasurementID == "" && strings.TrimSpace(mResp.ID) != "" {
+				anchorMeasurementID = strings.TrimSpace(mResp.ID)
+			}
 			for _, pr := range mResp.Results {
 				if pr.Probe.ASN == 0 || !strings.EqualFold(pr.Probe.Country, "RU") {
 					continue
 				}
-				entry := dnsByASN[pr.Probe.ASN]
+				pkey := makeGlobalpingProbeKey(pr.Probe.ASN, pr.Probe.City, pr.Probe.Network)
+				entry := dnsByProbe[pkey]
 				entry.Performed = true
 				if pr.Result.Status != "finished" {
 					if qType == "A" {
@@ -484,6 +543,7 @@ func (s *GlobalpingSource) Probe(ctx context.Context, target Target, now time.Ti
 						}
 					}
 				}
+				dnsByProbe[pkey] = entry
 				dnsByASN[pr.Probe.ASN] = entry
 			}
 		}
@@ -500,11 +560,12 @@ func (s *GlobalpingSource) Probe(ctx context.Context, target Target, now time.Ti
 	if sni := target.EffectiveSNI(); sni != "" {
 		httpOpts["request"].(map[string]any)["host"] = sni
 	}
+	httpLocs, httpLimit := nextLocations()
 	mResp, err := s.runMeasurement(ctx, client, baseURL, globalpingMeasurementReq{
 		Type:               "http",
 		Target:             probeTarget,
-		Locations:          []globalpingLocation{{Country: "RU"}},
-		Limit:              limit,
+		Locations:          httpLocs,
+		Limit:              httpLimit,
 		MeasurementOptions: httpOpts,
 	}, pollInterval, maxPolls)
 	if err != nil {
@@ -513,24 +574,97 @@ func (s *GlobalpingSource) Probe(ctx context.Context, target Target, now time.Ti
 	if len(mResp.Results) == 0 {
 		return []Observation{unknownObservation(SourceGlobalping, TierPrimary, "globalping", now, "NO_RU_PROBES_AVAILABLE")}
 	}
+	if anchorMeasurementID == "" && strings.TrimSpace(mResp.ID) != "" {
+		anchorMeasurementID = strings.TrimSpace(mResp.ID)
+	}
 
-	controlOK := true
-	if s.ControlOK != nil {
-		controlOK = *s.ControlOK
+	// Verify per-probe RU control target health on the exact same probe set unless
+	// ControlOK is explicitly overridden by tests. Degraded probes fail closed to UNKNOWN.
+	controlByProbe := map[globalpingProbeKey]bool{}
+	controlByASN := map[uint32]bool{}
+	var ctrlResults []globalpingProbeResult
+	controlMeasurementOK := false
+	if s.ControlOK == nil {
+		ctrlTarget := strings.TrimSpace(s.ControlTarget)
+		if ctrlTarget == "" {
+			ctrlTarget = defaultGlobalpingControlTarget
+		}
+		ctrlLocs, ctrlLimit := nextLocations()
+		ctrlResp, ctrlErr := s.runMeasurement(ctx, client, baseURL, globalpingMeasurementReq{
+			Type:      "http",
+			Target:    ctrlTarget,
+			Locations: ctrlLocs,
+			Limit:     ctrlLimit,
+			MeasurementOptions: map[string]any{
+				"protocol": "HTTPS",
+				"port":     443,
+				"request": map[string]any{
+					"method": "HEAD",
+					"path":   "/",
+					"host":   ctrlTarget,
+				},
+			},
+		}, pollInterval, maxPolls)
+		if ctrlErr == nil && ctrlResp != nil {
+			controlMeasurementOK = true
+			ctrlResults = ctrlResp.Results
+			for _, cr := range ctrlResp.Results {
+				if cr.Probe.ASN == 0 || !strings.EqualFold(cr.Probe.Country, "RU") {
+					continue
+				}
+				ok := cr.Result.Status == "finished" && cr.Result.StatusCode >= 100 && cr.Result.StatusCode < 600
+				pkey := makeGlobalpingProbeKey(cr.Probe.ASN, cr.Probe.City, cr.Probe.Network)
+				if prev, exists := controlByProbe[pkey]; exists {
+					controlByProbe[pkey] = prev && ok
+				} else {
+					controlByProbe[pkey] = ok
+				}
+				if prev, exists := controlByASN[cr.Probe.ASN]; exists {
+					controlByASN[cr.Probe.ASN] = prev && ok
+				} else {
+					controlByASN[cr.Probe.ASN] = ok
+				}
+			}
+		}
 	}
 
 	out := make([]Observation, 0, len(mResp.Results))
 	for i, pr := range mResp.Results {
+		// Globalping v1 API does not expose probe.ipAddress for probe privacy.
+		// NEVER substitute pr.Probe.Resolvers[0] (e.g. 1.1.1.1/8.8.8.8/private)
+		// as EgressIP or mark it EgressVerified: true.
 		egress := strings.TrimSpace(pr.Probe.IPAddress)
-		if egress == "" && len(pr.Probe.Resolvers) > 0 {
-			egress = strings.TrimSpace(pr.Probe.Resolvers[0])
-		}
 		egressVerified := false
-		if addr, err := netip.ParseAddr(egress); err == nil && isPublicGlobalAddr(addr.Unmap()) {
-			egress = addr.Unmap().String()
-			egressVerified = strings.EqualFold(pr.Probe.Country, "RU")
+		if egress != "" {
+			if addr, err := netip.ParseAddr(egress); err == nil && isPublicGlobalAddr(addr.Unmap()) {
+				egress = addr.Unmap().String()
+				egressVerified = strings.EqualFold(pr.Probe.Country, "RU")
+			} else {
+				egress = ""
+			}
 		}
-		collector := fmt.Sprintf("globalping:%s:AS%d:%d", strings.ToLower(strings.TrimSpace(pr.Probe.City)), pr.Probe.ASN, i)
+		city := strings.ToLower(strings.TrimSpace(pr.Probe.City))
+		collector := fmt.Sprintf("globalping:%s:AS%d:%d", city, pr.Probe.ASN, i)
+		pkey := makeGlobalpingProbeKey(pr.Probe.ASN, pr.Probe.City, pr.Probe.Network)
+
+		probeControlOK := false
+		if s.ControlOK != nil {
+			probeControlOK = *s.ControlOK
+		} else if controlMeasurementOK {
+			if i < len(ctrlResults) && ctrlResults[i].Probe.ASN == pr.Probe.ASN && strings.EqualFold(ctrlResults[i].Probe.City, pr.Probe.City) {
+				cr := ctrlResults[i]
+				probeControlOK = cr.Result.Status == "finished" && cr.Result.StatusCode >= 100 && cr.Result.StatusCode < 600
+			} else if ok, exists := controlByProbe[pkey]; exists {
+				probeControlOK = ok
+			} else if ok, exists := controlByASN[pr.Probe.ASN]; exists {
+				probeControlOK = ok
+			}
+		}
+
+		dnsResult, hasDNS := dnsByProbe[pkey]
+		if !hasDNS {
+			dnsResult = dnsByASN[pr.Probe.ASN]
+		}
 		obs := Observation{
 			Source:         SourceGlobalping,
 			Tier:           TierPrimary,
@@ -540,10 +674,10 @@ func (s *GlobalpingSource) Probe(ctx context.Context, target Target, now time.Ti
 			EgressIP:       egress,
 			EgressCountry:  strings.ToUpper(strings.TrimSpace(pr.Probe.Country)),
 			EgressVerified: egressVerified,
-			ControlOK:      controlOK && pr.Result.Status != "offline",
+			ControlOK:      probeControlOK && pr.Result.Status != "offline",
 			ObservedAt:     now.UTC(),
 			EvidenceURL:    fmt.Sprintf("%s/v1/measurements/%s?asn=%d&probe=%d", baseURL, mResp.ID, pr.Probe.ASN, i),
-			DNS:            dnsByASN[pr.Probe.ASN],
+			DNS:            dnsResult,
 			TCP443:         TCPCheckResult{Performed: true, Port: target.EffectivePort()},
 			TLSSNI:         TLSCheckResult{Performed: true, SNI: target.EffectiveSNI()},
 			HTTP:           HTTPCheckResult{Performed: true, URL: target.EffectiveHTTPURL()},
@@ -720,9 +854,13 @@ type VPNGateRelay struct {
 	RUASN        uint32
 }
 
-// VPNGateSource discovers public RU relays from VPN Gate and executes target probes via Executor.
+// VPNGateSource is a pluggable adapter for Russian public VPN Gate relays.
+// VPN Gate does not expose a direct public HTTP probe API: it operates either
+// via a configured tunnel VantageExecutor over the public relay directory CSV
+// or via an external HTTP probe adapter gateway (V42_RU_PROBE_VPNGATE_URL / AdapterURL).
 type VPNGateSource struct {
 	ListURL     string
+	AdapterURL  string // optional pluggable HTTP probe adapter gateway (V42_RU_PROBE_VPNGATE_URL)
 	HTTPClient  *http.Client
 	MaxRelays   int
 	ASNResolver func(ctx context.Context, ip string) (uint32, string, error)
@@ -799,14 +937,26 @@ func ParseVPNGateRURelays(r io.Reader) ([]VPNGateRelay, error) {
 	return relays, nil
 }
 
-// Probe fetches public RU VPN Gate relays and executes the 4-layer check via Executor.
+// Probe executes target checks either via the configured pluggable AdapterURL
+// gateway (V42_RU_PROBE_VPNGATE_URL) or by discovering RU relays from VPN Gate's
+// CSV feed and running the 4-layer check through Executor.
 func (s *VPNGateSource) Probe(ctx context.Context, target Target, now time.Time) []Observation {
+	if strings.TrimSpace(target.Domain) == "" && strings.TrimSpace(target.IP) == "" {
+		reason := "EMPTY_TARGET"
+		if strings.TrimSpace(target.Prefix) != "" {
+			reason = "NO_CONCRETE_HOST_FOR_PREFIX"
+		}
+		return []Observation{unknownObservation(SourceVPNGate, TierPrimary, "vpngate", now, reason)}
+	}
+	if s.Executor == nil {
+		if strings.TrimSpace(s.AdapterURL) != "" {
+			return probePublicJSONVantage(ctx, httpClientOrDefault(s.HTTPClient), SourceVPNGate, s.AdapterURL, target, now)
+		}
+		return []Observation{unknownObservation(SourceVPNGate, TierPrimary, "vpngate", now, "VPNGATE_EXECUTOR_NOT_CONFIGURED")}
+	}
 	listURL := s.ListURL
 	if listURL == "" {
 		listURL = defaultVPNGateListURL
-	}
-	if s.Executor == nil {
-		return []Observation{unknownObservation(SourceVPNGate, TierPrimary, "vpngate", now, "VPNGATE_EXECUTOR_NOT_CONFIGURED")}
 	}
 	client := httpClientOrDefault(s.HTTPClient)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, listURL, nil)
@@ -902,7 +1052,10 @@ type PublicProbeEntry struct {
 	UnknownReason  string          `json:"unknown_reason,omitempty"`
 }
 
-// ObratnoSource queries the public Obratno RU network probe API.
+// ObratnoSource is a pluggable adapter for Obratno RU vantage probes.
+// Obratno does not expose an unauthenticated public HTTP API out-of-the-box;
+// configure BaseURL via V42_RU_PROBE_OBRATNO_URL pointing to a compatible
+// PublicProbePayload adapter gateway.
 type ObratnoSource struct {
 	BaseURL    string
 	HTTPClient *http.Client
@@ -966,6 +1119,13 @@ func (s *PublicRUVantageSource) Probe(ctx context.Context, target Target, now ti
 }
 
 func probePublicJSONVantage(ctx context.Context, client *http.Client, sourceName, baseURL string, target Target, now time.Time) []Observation {
+	if strings.TrimSpace(target.Domain) == "" && strings.TrimSpace(target.IP) == "" {
+		reason := "EMPTY_TARGET"
+		if strings.TrimSpace(target.Prefix) != "" {
+			reason = "NO_CONCRETE_HOST_FOR_PREFIX"
+		}
+		return []Observation{unknownObservation(sourceName, TierPrimary, sourceName, now, reason)}
+	}
 	u, err := url.Parse(strings.TrimRight(baseURL, "/") + "/check")
 	if err != nil {
 		return []Observation{unknownObservation(sourceName, TierPrimary, sourceName, now, "INVALID_ENDPOINT_URL")}
@@ -1069,8 +1229,10 @@ type AuxiliaryCheckPayload struct {
 	EvidenceURL  string `json:"evidence_url,omitempty"`
 }
 
-// CheburcheckSource provides auxiliary-only corroborating evidence from Cheburcheck.
-// It can NEVER decide inclusion or exclusion without primary RU probes.
+// CheburcheckSource is a pluggable auxiliary-only adapter configured via
+// V42_RU_AUX_CHEBURCHECK_URL (no direct public HTTP API out-of-the-box).
+// It provides corroborating diagnostics only and can NEVER decide inclusion
+// or exclusion without primary RU probes.
 type CheburcheckSource struct {
 	BaseURL    string
 	HTTPClient *http.Client
@@ -1086,8 +1248,10 @@ func (s *CheburcheckSource) Probe(ctx context.Context, target Target, now time.T
 	return []Observation{probeAuxiliaryJSON(ctx, httpClientOrDefault(s.HTTPClient), SourceCheburcheck, s.BaseURL, target, now)}
 }
 
-// RKNTestSource provides auxiliary-only corroborating evidence from RKN Test.
-// It can NEVER decide inclusion or exclusion without primary RU probes.
+// RKNTestSource is a pluggable auxiliary-only adapter configured via
+// V42_RU_AUX_RKNTEST_URL (no direct public HTTP API out-of-the-box).
+// It provides corroborating diagnostics only and can NEVER decide inclusion
+// or exclusion without primary RU probes.
 type RKNTestSource struct {
 	BaseURL    string
 	HTTPClient *http.Client

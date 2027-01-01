@@ -137,6 +137,36 @@ func foreignOrigins(origins []uint32, expected uint32) []uint32 {
 	return out
 }
 
+func preserveReviewHoldDiagnostics(prev map[string]any) map[string]any {
+	if len(prev) == 0 {
+		return nil
+	}
+	var srcDiag map[string]any
+	if raw, ok := prev["hold_diagnostics"].(map[string]any); ok && len(raw) > 0 {
+		srcDiag = raw
+	}
+	firstFailed, _ := prev["first_failed_at"].(string)
+	if strings.TrimSpace(firstFailed) == "" && srcDiag != nil {
+		firstFailed, _ = srcDiag["first_failed_at"].(string)
+	}
+	if strings.TrimSpace(firstFailed) == "" {
+		return nil
+	}
+	diag := map[string]any{}
+	for k, v := range srcDiag {
+		diag[k] = v
+	}
+	diag["first_failed_at"] = firstFailed
+	for _, k := range []string{"hold_failure_state", "hold_deadline", "hold_recovery", "effective_as_of", "hold_age_hours", "hold_remaining_hours"} {
+		if _, exists := diag[k]; !exists {
+			if v, ok := prev[k]; ok && v != nil {
+				diag[k] = v
+			}
+		}
+	}
+	return diag
+}
+
 // InvestigateReviewEntry performs a pure, deterministic investigation for one
 // dated registry entry. Unavailable/timeout/error sources never produce
 // negative removal or UNREACHABLE verdicts.
@@ -162,6 +192,11 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 	probe := req.Probe
 	// Strict invariant: unavailable/timeout/error source is never negative evidence.
 	if IsUnavailableSource(probe.SourceStatus) && req.File != "v41-temporary-release-retention.tsv" {
+		if req.File == "v41-reviewed-reachable-cdn.tsv" || req.File == "v41-reviewed-unreachable.tsv" {
+			if preserved := preserveReviewHoldDiagnostics(probe.PreviousHoldState); len(preserved) > 0 {
+				res.HoldDiagnostics = preserved
+			}
+		}
 		res.Decision = "INCONCLUSIVE"
 		res.Status = "SOURCE_UNAVAILABLE"
 		res.SafeAction = "RETAIN_AND_RECHECK"
@@ -313,6 +348,9 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 	case "v41-reviewed-reachable-cdn.tsv":
 		bgp := strings.ToUpper(strings.TrimSpace(probe.BGPState))
 		if IsUnavailableSource(bgp) || bgp != "ANNOUNCED" {
+			if preserved := preserveReviewHoldDiagnostics(probe.PreviousHoldState); len(preserved) > 0 {
+				res.HoldDiagnostics = preserved
+			}
 			res.Decision = "INCONCLUSIVE"
 			res.Status = "DEFERRED"
 			res.SafeAction = "RETAIN_AND_RECHECK"
@@ -324,6 +362,10 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 			ra := probe.Reachability
 			if len(ra.HoldDiagnostics) > 0 {
 				res.HoldDiagnostics = ra.HoldDiagnostics
+			} else if ra.Verdict == reachability.VerdictUnknown || ra.Verdict == reachability.VerdictOperatorDivergence {
+				if preserved := preserveReviewHoldDiagnostics(probe.PreviousHoldState); len(preserved) > 0 {
+					res.HoldDiagnostics = preserved
+				}
 			}
 			switch ra.Verdict {
 			case reachability.VerdictReachable:
@@ -391,6 +433,9 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 	case "v41-reviewed-unreachable.tsv":
 		bgp := strings.ToUpper(strings.TrimSpace(probe.BGPState))
 		if IsUnavailableSource(bgp) || bgp != "ANNOUNCED" {
+			if preserved := preserveReviewHoldDiagnostics(probe.PreviousHoldState); len(preserved) > 0 {
+				res.HoldDiagnostics = preserved
+			}
 			res.Decision = "INCONCLUSIVE"
 			res.Status = "DEFERRED"
 			res.SafeAction = "RETAIN_AND_RECHECK"
@@ -402,6 +447,10 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 			ra := probe.Reachability
 			if len(ra.HoldDiagnostics) > 0 {
 				res.HoldDiagnostics = ra.HoldDiagnostics
+			} else if ra.Verdict == reachability.VerdictUnknown || ra.Verdict == reachability.VerdictOperatorDivergence {
+				if preserved := preserveReviewHoldDiagnostics(probe.PreviousHoldState); len(preserved) > 0 {
+					res.HoldDiagnostics = preserved
+				}
 			}
 			switch ra.Verdict {
 			case reachability.VerdictUnreachable:

@@ -266,6 +266,23 @@ func TestOperatorDivergenceBetweenRussianASNs(t *testing.T) {
 			t.Fatalf("expected DNS_DIVERGENCE: %+v", res.OperatorDivergence)
 		}
 	})
+
+	t.Run("single RU ASN flapping yields UNKNOWN instead of OPERATOR_DIVERGENCE", func(t *testing.T) {
+		obs := []Observation{
+			primaryObs(SourceGlobalping, "gp-rtk-1", 12389, "Rostelecom", "95.167.10.1", now, ObsReachable, FailureNone),
+			primaryObs(SourceObratno, "ob-rtk-2", 12389, "Rostelecom", "95.167.10.2", now, ObsUnreachable, FailureTLSSNI),
+		}
+		res := EvaluateConsensus(target, obs, now)
+		if res.Verdict != VerdictUnknown || res.SafeAction != "RETAIN_AND_RECHECK" {
+			t.Fatalf("single-ASN flapping must yield UNKNOWN/RETAIN_AND_RECHECK, got verdict=%s action=%s", res.Verdict, res.SafeAction)
+		}
+		if res.OperatorDivergence.Detected {
+			t.Fatalf("single-ASN flapping must not be classified as inter-operator divergence: %+v", res.OperatorDivergence)
+		}
+		if res.ExcludeAllowed || res.IncludeAllowed {
+			t.Fatalf("single-ASN flapping must never authorize inclusion or exclusion: %+v", res)
+		}
+	})
 }
 
 func TestSingleFailurePreservesHoldUnder48Hours(t *testing.T) {
@@ -480,6 +497,28 @@ func TestDirectCheckRunnerFourLayersOffline(t *testing.T) {
 		!obsOK.TCP443.Connected || !obsOK.TLSSNI.HandshakeOK || !obsOK.HTTP.Reachable || obsOK.HTTP.StatusCode != 200 {
 		t.Fatalf("expected full 4-layer REACHABLE observation: %+v", obsOK)
 	}
+	if obsOK.TLSSNI.CertValid {
+		t.Fatalf("CertValid must be false when InsecureSkipVerify is true: %+v", obsOK.TLSSNI)
+	}
+
+	// 1b. IP-only target with strict RootCAs (no SNI, InsecureSkipVerify=false) verifies IP SAN and sets CertValid=true
+	runnerIPVerified := &DirectCheckRunner{Deps: DirectCheckDeps{
+		DialContext: loopDialer,
+		TLSConfig:   &tls.Config{RootCAs: pool},
+	}}
+	obsIP := runnerIPVerified.Execute(context.Background(), vantage, Target{IP: "127.0.0.1", Port: 443}, now)
+	if obsIP.Status != ObsReachable || !obsIP.TLSSNI.HandshakeOK || !obsIP.TLSSNI.CertValid {
+		t.Fatalf("IP-only target with valid IP SAN cert must succeed with CertValid=true: %+v", obsIP)
+	}
+
+	// 1c. IP-only target with TLSConfig == nil must NOT fail with Go's "either ServerName or InsecureSkipVerify" error
+	runnerNilTLS := &DirectCheckRunner{Deps: DirectCheckDeps{
+		DialContext: loopDialer,
+	}}
+	obsNilTLS := runnerNilTLS.Execute(context.Background(), vantage, Target{IP: "127.0.0.1", Port: 443}, now)
+	if strings.Contains(obsNilTLS.TLSSNI.Error, "either ServerName or InsecureSkipVerify") {
+		t.Fatalf("DirectCheckRunner with TLSConfig=nil must set ServerName for IP-only target, got error: %q", obsNilTLS.TLSSNI.Error)
+	}
 
 	// 2. TLS SNI interruption (TCP/443 succeeds, TLS handshake with SNI fails -> TLS_SNI_BLOCKED)
 	obsSNI := runnerOK.Execute(context.Background(), vantage, Target{Domain: "sni-blocked.example", SNI: "sni-blocked.example", Port: 443}, now)
@@ -540,7 +579,7 @@ func TestPublicProbeSourcesOfflineMocks(t *testing.T) {
 		Reason:         ReasonDisputedRoute,
 	}
 
-	// 1. Mock Globalping REST server (DNS A/AAAA + HTTPS)
+	// 1. Mock Globalping REST server (DNS A/AAAA + HTTPS + RU control probe pinned via measurementId)
 	gpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/measurements":
@@ -550,6 +589,8 @@ func TestPublicProbeSourcesOfflineMocks(t *testing.T) {
 			if req.Type == "dns" {
 				q := req.MeasurementOptions["query"].(map[string]any)["type"].(string)
 				id = "m-dns-" + q
+			} else if req.Target == defaultGlobalpingControlTarget {
+				id = "m-ctrl"
 			}
 			w.WriteHeader(http.StatusAccepted)
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": id})
@@ -569,9 +610,9 @@ func TestPublicProbeSourcesOfflineMocks(t *testing.T) {
 						"result": map[string]any{"status": "finished", "answers": []map[string]any{{"type": "AAAA", "value": "2606:2800:220:1:248:1893:25c8:1946"}}}},
 				},
 			})
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/measurements/m-http":
+		case r.Method == http.MethodGet && (r.URL.Path == "/v1/measurements/m-http" || r.URL.Path == "/v1/measurements/m-ctrl"):
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id": "m-http", "status": "finished",
+				"id": strings.TrimPrefix(r.URL.Path, "/v1/measurements/"), "status": "finished",
 				"results": []map[string]any{
 					{"probe": map[string]any{"country": "RU", "city": "Moscow", "asn": 12389, "network": "Rostelecom", "ipAddress": "95.167.10.1"},
 						"result": map[string]any{"status": "finished", "statusCode": 200, "tls": map[string]any{"authorized": true, "protocol": "TLSv1.3", "cipherName": "TLS_AES_128_GCM_SHA256"}}},
@@ -688,5 +729,199 @@ func TestPublicProbeSourcesOfflineMocks(t *testing.T) {
 	}
 	if !strings.Contains(report.Note, "isolated from production build") {
 		t.Fatalf("unexpected report note: %q", report.Note)
+	}
+}
+
+func TestGlobalpingWithoutProbeIPAddressPinnedLocationsAndControlCheck(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	target := Target{
+		ID:             "gp-real:service.ru",
+		Domain:         "service.ru",
+		SNI:            "service.ru",
+		ExpectedPolicy: "DIRECT_REQUIRED",
+		Reason:         ReasonDisputedRoute,
+	}
+
+	var mu sync.Mutex
+	var recordedReqs []globalpingMeasurementReq
+	degradeSecondProbeControl := false
+
+	gpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/measurements":
+			var req globalpingMeasurementReq
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			recordedReqs = append(recordedReqs, req)
+			mu.Unlock()
+			id := "m-http"
+			if req.Type == "dns" {
+				q := req.MeasurementOptions["query"].(map[string]any)["type"].(string)
+				id = "m-dns-" + q
+			} else if req.Target == defaultGlobalpingControlTarget {
+				id = "m-ctrl"
+			}
+			w.WriteHeader(http.StatusAccepted)
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": id})
+
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/measurements/m-dns-A":
+			// Real Globalping v1 responses omit probe.ipAddress and often share resolvers like 1.1.1.1 / 8.8.8.8.
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "m-dns-A", "status": "finished",
+				"results": []map[string]any{
+					{"probe": map[string]any{"country": "RU", "city": "Moscow", "asn": 12389, "network": "Rostelecom", "resolvers": []string{"1.1.1.1", "8.8.8.8"}},
+						"result": map[string]any{"status": "finished", "answers": []map[string]any{{"type": "A", "value": "93.184.216.34"}}}},
+					{"probe": map[string]any{"country": "RU", "city": "Saint Petersburg", "asn": 8359, "network": "MTS", "resolvers": []string{"1.1.1.1", "8.8.8.8"}},
+						"result": map[string]any{"status": "finished", "answers": []map[string]any{{"type": "A", "value": "93.184.216.34"}}}},
+				},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/measurements/m-dns-AAAA":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "m-dns-AAAA", "status": "finished",
+				"results": []map[string]any{
+					{"probe": map[string]any{"country": "RU", "city": "Moscow", "asn": 12389, "network": "Rostelecom", "resolvers": []string{"1.1.1.1"}},
+						"result": map[string]any{"status": "finished", "answers": []map[string]any{{"type": "AAAA", "value": "2606:2800:220:1:248:1893:25c8:1946"}}}},
+					{"probe": map[string]any{"country": "RU", "city": "Saint Petersburg", "asn": 8359, "network": "MTS", "resolvers": []string{"1.1.1.1"}},
+						"result": map[string]any{"status": "finished", "answers": []map[string]any{{"type": "AAAA", "value": "2606:2800:220:1:248:1893:25c8:1946"}}}},
+				},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/measurements/m-http":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "m-http", "status": "finished",
+				"results": []map[string]any{
+					{"probe": map[string]any{"country": "RU", "city": "Moscow", "asn": 12389, "network": "Rostelecom", "resolvers": []string{"1.1.1.1", "8.8.8.8"}},
+						"result": map[string]any{"status": "finished", "statusCode": 200, "tls": map[string]any{"authorized": true, "protocol": "TLSv1.3", "cipherName": "TLS_AES_128_GCM_SHA256"}}},
+					{"probe": map[string]any{"country": "RU", "city": "Saint Petersburg", "asn": 8359, "network": "MTS", "resolvers": []string{"1.1.1.1", "8.8.8.8"}},
+						"result": map[string]any{"status": "finished", "statusCode": 200, "tls": map[string]any{"authorized": true, "protocol": "TLSv1.3", "cipherName": "TLS_AES_128_GCM_SHA256"}}},
+				},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/measurements/m-ctrl":
+			mu.Lock()
+			degraded := degradeSecondProbeControl
+			mu.Unlock()
+			secondResult := map[string]any{"status": "finished", "statusCode": 200}
+			if degraded {
+				secondResult = map[string]any{"status": "failed", "error": "ETIMEDOUT"}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "m-ctrl", "status": "finished",
+				"results": []map[string]any{
+					{"probe": map[string]any{"country": "RU", "city": "Moscow", "asn": 12389, "network": "Rostelecom", "resolvers": []string{"1.1.1.1"}},
+						"result": map[string]any{"status": "finished", "statusCode": 200}},
+					{"probe": map[string]any{"country": "RU", "city": "Saint Petersburg", "asn": 8359, "network": "MTS", "resolvers": []string{"1.1.1.1"}},
+						"result": secondResult},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer gpSrv.Close()
+
+	src := &GlobalpingSource{
+		BaseURL:      gpSrv.URL,
+		HTTPClient:   gpSrv.Client(),
+		Limit:        2,
+		PollInterval: time.Millisecond,
+		MaxPolls:     2,
+	}
+
+	// 1. Both RU ASNs healthy, no probe.ipAddress, identical Resolvers=["1.1.1.1","8.8.8.8"]
+	obs := src.Probe(context.Background(), target, now)
+	if len(obs) != 2 {
+		t.Fatalf("expected 2 Globalping observations, got %d (%+v)", len(obs), obs)
+	}
+	for _, o := range obs {
+		if o.EgressIP != "" {
+			t.Fatalf("Globalping must NOT substitute resolver as EgressIP, got %q", o.EgressIP)
+		}
+		if o.EgressVerified {
+			t.Fatalf("Globalping without probe.ipAddress must NOT set EgressVerified=true: %+v", o)
+		}
+		if !strings.HasPrefix(o.Collector, "globalping:") || !o.ControlOK || !o.DNS.Performed || len(o.DNS.A) != 1 || len(o.DNS.AAAA) != 1 {
+			t.Fatalf("unexpected Globalping observation fields: %+v", o)
+		}
+	}
+	// Verify measurement pinning: AAAA, HTTP, and control probe must pass locations="m-dns-A"
+	mu.Lock()
+	reqs := slices.Clone(recordedReqs)
+	mu.Unlock()
+	if len(reqs) != 4 {
+		t.Fatalf("expected 4 Globalping measurements (A, AAAA, http, control), got %d", len(reqs))
+	}
+	for i := 1; i < len(reqs); i++ {
+		if locStr, ok := reqs[i].Locations.(string); !ok || locStr != "m-dns-A" {
+			t.Fatalf("measurement[%d] (%s %s) must pin locations to m-dns-A, got %#v", i, reqs[i].Type, reqs[i].Target, reqs[i].Locations)
+		}
+		if reqs[i].Limit != 0 {
+			t.Fatalf("pinned measurement[%d] must omit limit, got %d", i, reqs[i].Limit)
+		}
+	}
+
+	// Independent consensus across the 2 Globalping RU ASNs must succeed without EgressIP collision.
+	res := EvaluateConsensus(target, obs, now)
+	if res.Verdict != VerdictReachable || res.IndependentRUASNCount != 2 || !slices.Equal(res.IndependentRUASNs, []uint32{8359, 12389}) {
+		t.Fatalf("expected REACHABLE_CONFIRMED across 2 Globalping RU ASNs without probe.ipAddress: %+v", res)
+	}
+
+	// 2. Degraded control probe on second RU ASN -> that probe becomes UNKNOWN, dropping consensus to 1 ASN -> VerdictUnknown.
+	mu.Lock()
+	degradeSecondProbeControl = true
+	mu.Unlock()
+	obsDegraded := src.Probe(context.Background(), target, now)
+	if len(obsDegraded) != 2 {
+		t.Fatalf("expected 2 observations, got %d", len(obsDegraded))
+	}
+	if obsDegraded[1].ControlOK || obsDegraded[1].Status != ObsUnknown || obsDegraded[1].UnknownReason != "GLOBALPING_PROBE_OFFLINE_OR_CONTROL_FAILED" {
+		t.Fatalf("degraded control probe must yield UNKNOWN: %+v", obsDegraded[1])
+	}
+	resDegraded := EvaluateConsensus(target, obsDegraded, now)
+	if resDegraded.Verdict != VerdictUnknown || resDegraded.ValidPrimaryObservations != 1 || resDegraded.UnknownObservations != 1 {
+		t.Fatalf("expected UNKNOWN when second probe fails control check: %+v", resDegraded)
+	}
+
+	// 3. Non-Globalping sources with empty EgressIP must STILL be rejected strictly.
+	nonGPNoIP := Observation{
+		Source: SourceObratno, Tier: TierPrimary, Collector: "obratno:msk:AS12389:0",
+		RUASN: 12389, EgressIP: "", EgressCountry: "RU", EgressVerified: false,
+		ControlOK: true, ObservedAt: now, Status: ObsReachable,
+	}
+	if ok, reason := ValidatePrimaryObservation(nonGPNoIP, now); ok || reason != "UNVERIFIED_RU_EGRESS" {
+		t.Fatalf("non-Globalping source without EgressIP must fail validation strictly: ok=%v reason=%q", ok, reason)
+	}
+}
+
+func TestRunnerSkipsProbingAggregatedCIDRWithoutConcreteHost(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	probeCalls := 0
+	spySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		probeCalls++
+		http.Error(w, "must never be called for aggregated CIDR", http.StatusInternalServerError)
+	}))
+	defer spySrv.Close()
+
+	runner := &Runner{
+		Sources: []ProbeSource{
+			&ObratnoSource{BaseURL: spySrv.URL, HTTPClient: spySrv.Client()},
+			&VPNGateSource{AdapterURL: spySrv.URL, HTTPClient: spySrv.Client()},
+		},
+		Budget: 5,
+		Now:    func() time.Time { return now },
+	}
+	report := runner.Run(context.Background(), []Target{
+		{ID: "cidr-24", Prefix: "198.51.100.0/24", Reason: ReasonBGPChange},
+	})
+	if probeCalls != 0 {
+		t.Fatalf("expected 0 probe calls for aggregated /24 without concrete host, got %d", probeCalls)
+	}
+	if len(report.Assessments) != 1 {
+		t.Fatalf("expected 1 assessment, got %d", len(report.Assessments))
+	}
+	a := report.Assessments[0]
+	if a.Verdict != VerdictUnknown || a.ExcludeAllowed || !slices.Contains(a.UnknownReasons, "NO_CONCRETE_HOST_FOR_PREFIX") {
+		t.Fatalf("aggregated CIDR must yield UNKNOWN (NO_CONCRETE_HOST_FOR_PREFIX): %+v", a)
 	}
 }
