@@ -13,6 +13,15 @@ import (
 	"time"
 )
 
+func TestMergeResearchStatesPreservesRoutingRequests(t *testing.T) {
+	remote := map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_research_requested_at": "2026-12-01T00:00:00Z", "dns_research_results": map[string]any{"2026-12-01T00:01:00Z": map[string]any{"status": "old"}}}}}
+	local := map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_research_requested_at": "2026-12-02T00:00:00Z", "dns_research_completed_at": "2026-12-01T00:00:00Z", "dns_research_results": map[string]any{"2026-12-02T00:01:00Z": map[string]any{"status": "new"}}}}}
+	entry := MergeResearchStates(remote, local, nil)["candidates"].(map[string]any)["64512"].(map[string]any)
+	if entry["dns_research_requested_at"] != "2026-12-02T00:00:00Z" || entry["dns_research_completed_at"] != "2026-12-01T00:00:00Z" || len(entry["dns_research_results"].(map[string]any)) != 2 {
+		t.Fatalf("request or history lost: %#v", entry)
+	}
+}
+
 func TestDecodeStateJSONStrict(t *testing.T) {
 	for _, tc := range []struct {
 		name string

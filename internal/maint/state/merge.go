@@ -505,6 +505,22 @@ func MergeResearchStates(remoteState, localState map[string]any, admittedRegistr
 			}
 			winner["evidence_sources"] = researchStrings(re["evidence_sources"], le["evidence_sources"])
 			winner["discovery_reasons"] = researchStrings(re["discovery_reasons"], le["discovery_reasons"])
+			for _, field := range []string{"dns_research_requested_at", "dns_research_completed_at", "dns_research_retry_at"} {
+				if stamp := maxTimestampText(stateString(re, field), stateString(le, field)); stamp != "" {
+					winner[field] = stamp
+				}
+			}
+			results := map[string]any{}
+			for _, entry := range []map[string]any{re, le} {
+				if history, ok := entry["dns_research_results"].(map[string]any); ok {
+					for stamp, result := range history {
+						results[stamp] = cloneStateValue(result)
+					}
+				}
+			}
+			if len(results) > 0 {
+				winner["dns_research_results"] = results
+			}
 			if imports := researchStrings(re["external_candidate_imports"], le["external_candidate_imports"]); len(imports) > 0 {
 				winner["external_candidate_imports"] = imports
 			}

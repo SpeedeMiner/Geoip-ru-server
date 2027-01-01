@@ -57,6 +57,24 @@ func TestDNSBGPAuditEnqueuesProblemOrigins(t *testing.T) {
 	if err != nil || !bytes.Equal(raw, after) {
 		t.Fatalf("repeat changed state: %v", err)
 	}
+	entry := candidates["64512"].(map[string]any)
+	entry["lifecycle_status"] = "PUBLISHED"
+	entry["dns_research_completed_at"] = entry["dns_research_requested_at"]
+	if err := saveResearchProgress(path, state, now); err != nil {
+		t.Fatal(err)
+	}
+	report["findings"] = []map[string]any{{"domain": "three.example", "outcome": "FN", "family": "ipv4", "ip": "198.51.100.1", "prefix": "198.51.100.0/24", "origin_asns": []string{"AS64512"}}}
+	if err := enqueueDNSBGPTargets(report, opts, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	state, err = loadResearchProgress(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry = state["candidates"].(map[string]any)["64512"].(map[string]any)
+	if entry["lifecycle_status"] != "PUBLISHED" || entry["dns_research_requested_at"] == entry["dns_research_completed_at"] {
+		t.Fatalf("known ASN was not rescheduled: %#v", entry)
+	}
 }
 
 func TestDNSBGPAuditLeavesResearchStateUntouched(t *testing.T) {

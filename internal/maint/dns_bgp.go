@@ -702,6 +702,8 @@ func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now ti
 		}
 		if string(raw) != previous {
 			changed[asn] = true
+			entry := candidates[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+			entry["dns_research_requested_at"] = now.UTC().Format(time.RFC3339Nano)
 		}
 	}
 	if len(changed) == 0 {

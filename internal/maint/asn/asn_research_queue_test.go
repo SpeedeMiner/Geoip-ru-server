@@ -30,3 +30,18 @@ func TestResearchQueuePrioritizesNonRegionalNewCandidates(t *testing.T) {
 		t.Fatalf("research queue = %v start=%d, want %v start=0", queue, start, want)
 	}
 }
+
+func TestResearchQueueSchedulesKnownRoutingFinding(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	entry := map[string]any{"lifecycle_status": "PUBLISHED", "dns_research_requested_at": now.Add(-time.Minute).Format(time.RFC3339Nano)}
+	state := map[string]any{"admission_batches": map[string]any{}, "research_cursor_meta": map[string]any{}, "candidates": map[string]any{"64512": entry}}
+	queue, _ := researchQueue(state, now)
+	if !reflect.DeepEqual(queue, []uint32{64512}) {
+		t.Fatalf("expected known ASN to be researched: %v", queue)
+	}
+	entry["dns_research_completed_at"] = entry["dns_research_requested_at"]
+	queue, _ = researchQueue(state, now)
+	if len(queue) != 0 {
+		t.Fatalf("completed request was repeated: %v", queue)
+	}
+}

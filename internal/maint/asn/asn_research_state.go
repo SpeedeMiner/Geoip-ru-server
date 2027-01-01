@@ -408,6 +408,16 @@ func researchQueue(state map[string]any, now time.Time) ([]uint32, int) {
 		status := researchText(entry["lifecycle_status"])
 		priority, stamp := 2, researchTime(entry["last_researched_at"])
 		next := researchTime(entry["next_recheck_at"])
+		requested := researchTime(entry["dns_research_requested_at"])
+		completed := researchTime(entry["dns_research_completed_at"])
+		if !requested.IsZero() && requested.After(completed) {
+			if researchTime(entry["dns_research_retry_at"]).After(now) {
+				continue
+			}
+			asn, _ := strconv.ParseUint(key, 10, 32)
+			items = append(items, item{uint32(asn), 1, requested})
+			continue
+		}
 		switch status {
 		case "ADMITTED", "PUBLICATION_PENDING", "PUBLISHED", "REJECTED_POLICY":
 			continue
@@ -604,27 +614,52 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 	commit := func(index int, evidence map[string]any) error {
 		asn := queue[index]
 		entry := entries[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+		requested := researchTime(entry["dns_research_requested_at"])
+		dnsPending := !requested.IsZero() && requested.After(researchTime(entry["dns_research_completed_at"]))
 		previousEvidence, _ := entry["research_evidence"].(map[string]any)
 		mergeResearchGeofeed(previousEvidence, evidence)
 		row := map[string]any{"asn": asn, "organization": entry["organization"], "presumed_group": entry["presumed_group"], "discovery_sources": researchStrings(entry["evidence_sources"]), "discovery_reasons": researchStrings(entry["discovery_reasons"]), "automatic_admission": false}
-		if applyResearchEvidence(row, evidence, known, guards, masks) {
+		unavailableEvidence := applyResearchEvidence(row, evidence, known, guards, masks)
+		if unavailableEvidence {
 			unavailable++
+		}
+		if dnsPending {
+			results, _ := entry["dns_research_results"].(map[string]any)
+			if results == nil {
+				results = map[string]any{}
+			}
+			row["dns_research_requested_at"] = requested.UTC().Format(time.RFC3339Nano)
+			results[now.UTC().Format(time.RFC3339Nano)] = row
+			entry["dns_research_results"] = results
+			if unavailableEvidence {
+				entry["dns_research_retry_at"] = now.UTC().Add(time.Hour).Format(time.RFC3339Nano)
+			} else {
+				entry["dns_research_completed_at"] = requested.UTC().Format(time.RFC3339Nano)
+				entry["dns_research_retry_at"] = ""
+			}
 		}
 		previous := researchText(entry["fingerprint"])
 		attempts, _ := researchCounter(entry["recheck_attempts"])
-		entry["next_recheck_at"] = ""
+		protected := dnsPending && (entry["lifecycle_status"] == "ADMITTED" || entry["lifecycle_status"] == "PUBLISHED" || entry["lifecycle_status"] == "PUBLICATION_PENDING" || entry["lifecycle_status"] == "REJECTED_POLICY")
+		if !protected {
+			entry["next_recheck_at"] = ""
+		}
 		switch row["lifecycle_status"] {
 		case "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "SOURCE_UNAVAILABLE", "INACTIVE_MONITORING", "VALIDATION_FAILED":
-			entry["next_recheck_at"] = researchBackoff(attempts, now)
+			if !protected {
+				entry["next_recheck_at"] = researchBackoff(attempts, now)
+			}
 			attempts++
 		}
-		for k, v := range row {
-			if k != "research_evidence" || len(researchStrings(entry["external_candidate_imports"])) > 0 {
-				entry[k] = v
+		if !protected {
+			for k, v := range row {
+				if k != "research_evidence" || len(researchStrings(entry["external_candidate_imports"])) > 0 {
+					entry[k] = v
+				}
 			}
-		}
-		if len(researchStrings(entry["external_candidate_imports"])) == 0 {
-			persistResearchGeofeed(entry, evidence)
+			if len(researchStrings(entry["external_candidate_imports"])) == 0 {
+				persistResearchGeofeed(entry, evidence)
+			}
 		}
 		entry["last_researched_at"] = now.UTC().Format(time.RFC3339Nano)
 		entry["recheck_attempts"] = attempts
