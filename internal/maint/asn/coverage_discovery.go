@@ -52,22 +52,22 @@ var (
 // DiscoveryCandidateInput is an advisory discovery candidate produced by one
 // or more Step 3 discovery sources. It never mutates production registries.
 type DiscoveryCandidateInput struct {
-	ASN                 uint32   `json:"asn"`
-	Organization        string   `json:"organization,omitempty"`
-	PresumedGroup       string   `json:"presumed_group,omitempty"`
-	Country             string   `json:"country,omitempty"`
-	Description         string   `json:"description,omitempty"`
-	PeeringDBType       string   `json:"peeringdb_type,omitempty"`
-	IPv4Prefixes        []string `json:"ipv4_prefixes,omitempty"`
-	IPv6Prefixes        []string `json:"ipv6_prefixes,omitempty"`
-	DiscoverySources    []string `json:"discovery_sources,omitempty"`
-	DiscoveryReasons    []string `json:"discovery_reasons,omitempty"`
-	PreviousOrigins     []uint32 `json:"previous_origins,omitempty"`
-	IsKnownASN          bool     `json:"is_known_asn,omitempty"`
-	IsBYOIPOrLeased     bool     `json:"is_byoip_or_leased,omitempty"`
-	IsRussianIXPMember  bool     `json:"is_russian_ixp_member,omitempty"`
-	IsCorporateRelated  bool     `json:"is_corporate_related,omitempty"`
-	AutomaticAdmission  bool     `json:"automatic_admission"`
+	ASN                uint32   `json:"asn"`
+	Organization       string   `json:"organization,omitempty"`
+	PresumedGroup      string   `json:"presumed_group,omitempty"`
+	Country            string   `json:"country,omitempty"`
+	Description        string   `json:"description,omitempty"`
+	PeeringDBType      string   `json:"peeringdb_type,omitempty"`
+	IPv4Prefixes       []string `json:"ipv4_prefixes,omitempty"`
+	IPv6Prefixes       []string `json:"ipv6_prefixes,omitempty"`
+	DiscoverySources   []string `json:"discovery_sources,omitempty"`
+	DiscoveryReasons   []string `json:"discovery_reasons,omitempty"`
+	PreviousOrigins    []uint32 `json:"previous_origins,omitempty"`
+	IsKnownASN         bool     `json:"is_known_asn,omitempty"`
+	IsBYOIPOrLeased    bool     `json:"is_byoip_or_leased,omitempty"`
+	IsRussianIXPMember bool     `json:"is_russian_ixp_member,omitempty"`
+	IsCorporateRelated bool     `json:"is_corporate_related,omitempty"`
+	AutomaticAdmission bool     `json:"automatic_admission"`
 }
 
 // DiscoveryEvaluation captures the deterministic post-exclusion value
