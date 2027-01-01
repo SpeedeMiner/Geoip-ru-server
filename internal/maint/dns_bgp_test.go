@@ -201,6 +201,41 @@ func TestDNSBGPOriginRejectsUnrelatedPrefix(t *testing.T) {
 	}
 }
 
+func TestDNSBGPFindingUsesOnlyIncorrectDirectAddresses(t *testing.T) {
+	space, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetch := func(endpoint string) (map[string]any, error) {
+		u, err := url.Parse(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		if u.Host == "dns.google" {
+			if u.Query().Get("type") == "AAAA" {
+				return decodeStateJSON([]byte(`{"Status":0,"Answer":[{"type":28,"data":"2001:db8::1"},{"type":28,"data":"2001:db9::1"}]}`))
+			}
+			return decodeStateJSON([]byte(`{"Status":0,"Answer":[{"type":1,"data":"192.0.2.1"},{"type":1,"data":"198.51.100.1"}]}`))
+		}
+		ip := u.Query().Get("resource")
+		prefix, asn := "198.51.100.0/24", "64514"
+		switch ip {
+		case "192.0.2.1":
+			prefix, asn = "192.0.2.0/24", "64512"
+		case "2001:db8::1":
+			prefix, asn = "2001:db8::/32", "64513"
+		case "2001:db9::1":
+			prefix = "2001:db9::/32"
+		}
+		return decodeStateJSON([]byte(fmt.Sprintf(`{"data":{"prefix":%q,"asns":[%q]}}`, prefix, asn)))
+	}
+	report := buildDNSBGPAudit([]controlDomain{{"proxy.example", "fixture", "PROXY_REQUIRED", ""}}, space, fetch, nil, time.Now(), "")
+	findings := report["findings"].([]map[string]any)
+	if len(findings) != 2 || findings[0]["ip"] != "192.0.2.1" || findings[1]["ip"] != "2001:db8::1" || !slices.Equal(findings[0]["origin_asns"].([]string), []string{"AS64512"}) || !slices.Equal(findings[1]["origin_asns"].([]string), []string{"AS64513"}) {
+		t.Fatalf("incorrect FP findings: %#v", findings)
+	}
+}
+
 func TestKazakhstanSharedCDNDomainsUseDomainPolicy(t *testing.T) {
 	domains, err := readControlDomains("../../.github/data/v42-dns-audit-domains.tsv")
 	if err != nil {

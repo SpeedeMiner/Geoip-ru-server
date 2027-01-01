@@ -514,6 +514,24 @@ func MergeResearchStates(remoteState, localState map[string]any, admittedRegistr
 			for _, entry := range []map[string]any{re, le} {
 				if history, ok := entry["dns_research_results"].(map[string]any); ok {
 					for stamp, result := range history {
+						previous, exists := results[stamp]
+						if exists {
+							previousJSON, previousErr := json.Marshal(previous)
+							resultJSON, resultErr := json.Marshal(result)
+							if previousErr == nil && resultErr == nil {
+								comparison := bytes.Compare(previousJSON, resultJSON)
+								if comparison == 0 {
+									continue
+								}
+								if comparison > 0 {
+									digest := sha256.Sum256(resultJSON)
+									results[stamp+"#"+hex.EncodeToString(digest[:])] = cloneStateValue(result)
+									continue
+								}
+								digest := sha256.Sum256(previousJSON)
+								results[stamp+"#"+hex.EncodeToString(digest[:])] = cloneStateValue(previous)
+							}
+						}
 						results[stamp] = cloneStateValue(result)
 					}
 				}

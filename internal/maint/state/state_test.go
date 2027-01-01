@@ -22,6 +22,21 @@ func TestMergeResearchStatesPreservesRoutingRequests(t *testing.T) {
 	}
 }
 
+func TestMergeResearchRoutingHistoryTieIsDeterministic(t *testing.T) {
+	makeState := func(result string) map[string]any {
+		return map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_research_results": map[string]any{"2026-12-01T00:01:00Z": map[string]any{"status": result}}}}}
+	}
+	a, b := makeState("first"), makeState("second")
+	ab := MergeResearchStates(a, b, nil)["candidates"].(map[string]any)["64512"].(map[string]any)["dns_research_results"]
+	ba := MergeResearchStates(b, a, nil)["candidates"].(map[string]any)["64512"].(map[string]any)["dns_research_results"]
+	if !reflect.DeepEqual(ab, ba) {
+		t.Fatalf("history depends on merge order: %v / %v", ab, ba)
+	}
+	if len(ab.(map[string]any)) != 2 {
+		t.Fatalf("concurrent evidence lost: %v", ab)
+	}
+}
+
 func TestDecodeStateJSONStrict(t *testing.T) {
 	for _, tc := range []struct {
 		name string
