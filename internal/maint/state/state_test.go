@@ -325,3 +325,40 @@ func TestDNSVerificationConcurrentMergeRetainsObservations(t *testing.T) {
 		t.Fatalf("new incident was not reopened: %#v", got)
 	}
 }
+
+func TestMergeBGPBaselinePrev(t *testing.T) {
+	if !IsManagedStateFile("bgp_baseline_prev.json") {
+		t.Fatal("bgp_baseline_prev.json must be a managed state file")
+	}
+	older := map[string]any{
+		"schema":       "v42-bgp-baseline-v1",
+		"generated_at": "2026-12-01T00:00:00Z",
+		"entries":      []any{map[string]any{"prefix": "198.51.100.0/24", "origin_asn": 64512, "source": "ripe-ris"}},
+	}
+	newer := map[string]any{
+		"schema":       "v42-bgp-baseline-v1",
+		"generated_at": "2026-12-02T00:00:00Z",
+		"entries":      []any{map[string]any{"prefix": "203.0.113.0/24", "origin_asn": 64513, "source": "ripe-ris"}},
+	}
+	got, err := MergeStateFile("bgp_baseline_prev.json", older, newer)
+	if err != nil {
+		t.Fatalf("MergeStateFile: %v", err)
+	}
+	if got["generated_at"] != "2026-12-02T00:00:00Z" {
+		t.Fatalf("expected newer snapshot, got %#v", got)
+	}
+	gotRev, err := MergeStateFile("bgp_baseline_prev.json", newer, older)
+	if err != nil {
+		t.Fatalf("MergeStateFile reverse: %v", err)
+	}
+	if gotRev["generated_at"] != "2026-12-02T00:00:00Z" {
+		t.Fatalf("expected remote newer snapshot, got %#v", gotRev)
+	}
+	raw, err := CanonicalStateBytes(newer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeStateJSONStrict(raw); err != nil {
+		t.Fatalf("DecodeStateJSONStrict rejected bgp_baseline_prev.json: %v", err)
+	}
+}

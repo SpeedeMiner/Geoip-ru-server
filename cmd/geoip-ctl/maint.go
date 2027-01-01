@@ -22,7 +22,7 @@ import (
 
 func runMaint(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|quality-alert|review-schedule|verify-review-dates|publish-review-after-pr|dns-bgp-audit|ru-blocked-fp-audit|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl maint <state-sync|health|quality-alert|review-schedule|verify-review-dates|publish-review-after-pr|dns-bgp-audit|ru-blocked-fp-audit|prepare-discovery-inputs|asn-audit|asn-admission|actions|admission-pr> [subcommand] [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -533,6 +533,33 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			NativeTunnelEnabled:      *ruVPNTunnel,
 			RUProbeMaxTargets:        *ruProbeMaxTargets,
 		}); err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		return exitOK
+
+	case "prepare-discovery-inputs":
+		fs := flag.NewFlagSet("maint prepare-discovery-inputs", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		var opts maintasn.PrepareDiscoveryInputsOptions
+		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "ASN policy directory")
+		fs.StringVar(&opts.ReleaseDir, "release-dir", "", "release directory containing v41-riswhois-inputs.tar.gz")
+		fs.StringVar(&opts.BGPBaselineIn, "bgp-baseline-in", "", "optional previous bgp_baseline_prev.json path")
+		fs.StringVar(&opts.OutDir, "out-dir", "", "output directory for prepared discovery inputs")
+		fs.StringVar(&opts.RIRTransfersURL, "rir-transfers-url", maintasn.DefaultRIRTransfersURL, "RIPE NCC transfers JSON URL (empty disables)")
+		fs.StringVar(&opts.PublicationsCatalog, "publications-catalog", "", "optional TSV catalog of official provider publications")
+		fs.IntVar(&opts.TransferWindowDays, "transfer-window-days", maintasn.DefaultTransferWindowDays, "RIR transfers lookback window in days")
+		fs.DurationVar(&opts.HTTPTimeout, "http-timeout", maintasn.DefaultDiscoveryHTTPTimeout, "per-request HTTPS timeout")
+		opts.Stderr = stderr
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
+			return exitIOError
+		}
+		res, err := maintasn.PrepareDiscoveryInputs(opts)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		if err := json.NewEncoder(stdout).Encode(res); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
 		}

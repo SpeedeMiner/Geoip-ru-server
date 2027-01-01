@@ -15,7 +15,23 @@ func TestDailyDiscoveryAndCleanupWiring(t *testing.T) {
 	}
 	wf := string(raw)
 	for _, required := range []string{
-		"timeout 5m /tmp/geoip-ctl maint ru-blocked-fp-audit", "--ru-blocked-fp", "--ru-reachability", "--ru-vpn-tunnel", "V42_RU_VPN_NETNS_SCRIPT:", "openvpn iptables", "/dev/net/tun", "--rir-delegated", "delegated-ripencc-latest", "--bgp-baseline", "--bgp-current", "--official-publications-dir",
+		"timeout 5m /tmp/geoip-ctl maint ru-blocked-fp-audit",
+		"--ru-blocked-fp",
+		"--ru-reachability",
+		"--ru-vpn-tunnel",
+		"V42_RU_VPN_NETNS_SCRIPT:",
+		"openvpn iptables",
+		"/dev/net/tun",
+		"--rir-delegated",
+		"delegated-ripencc-latest",
+		"prepare-discovery-inputs",
+		"--bgp-baseline",
+		"--bgp-current",
+		"--rir-transfers",
+		"--official-publications-dir",
+		"bgp_baseline_prev.json",
+		"bgp_next_baseline.json",
+		"v42-official-publications.tsv",
 	} {
 		if !strings.Contains(wf, required) {
 			t.Errorf("daily workflow missing %q", required)
@@ -25,7 +41,16 @@ func TestDailyDiscoveryAndCleanupWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, forbidden := range []string{"ru-blocked-fp-audit", "--ru-vpn-tunnel", "--rir-delegated", "--bgp-baseline", "--official-publications-dir"} {
+	for _, forbidden := range []string{
+		"ru-blocked-fp-audit",
+		"--ru-vpn-tunnel",
+		"--rir-delegated",
+		"prepare-discovery-inputs",
+		"--bgp-baseline",
+		"--rir-transfers",
+		"--official-publications-dir",
+		"bgp_baseline_prev.json",
+	} {
 		if strings.Contains(string(prod), forbidden) {
 			t.Errorf("production workflow contains %q", forbidden)
 		}

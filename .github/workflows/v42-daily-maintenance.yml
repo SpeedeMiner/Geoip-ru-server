@@ -743,15 +743,31 @@ jobs:
           else
             echo "::warning::CAIDA AS relationships unavailable; continuing without CAIDA discovery"
           fi
-          # Optional release inputs use the Stage 3 JSON/publication formats.
-          # They are used only when supplied by the release; no secrets are needed.
+          # Prepare advisory discovery inputs from pinned RIS release dumps,
+          # RIPE NCC transfers feed, and official publications catalog.
+          # Failure in any source emits a warning and never blocks asn-audit.
+          mkdir -p "$RUNNER_TEMP/v42-discovery"
+          /tmp/geoip-ctl maint prepare-discovery-inputs \
+            --data-dir .github/data \
+            --release-dir "$RUNNER_TEMP/v42-release" \
+            --bgp-baseline-in "$RUNNER_TEMP/v42-state/bgp_baseline_prev.json" \
+            --publications-catalog .github/data/v42-official-publications.tsv \
+            --out-dir "$RUNNER_TEMP/v42-discovery" \
+            || echo "::warning::Discovery input preparation failed; continuing without prepared discovery inputs"
+          # Optional release inputs take priority over prepared discovery inputs; no secrets are needed.
           for item in '--bgp-baseline:bgp_baseline.json' '--bgp-current:bgp_current.json' '--rir-transfers:rir_transfers.json'; do
             flag="${item%%:*}"
-            file="$RUNNER_TEMP/v42-release/${item#*:}"
-            if [[ -s "$file" ]]; then audit_flags+=("$flag" "$file"); fi
+            name="${item#*:}"
+            if [[ -s "$RUNNER_TEMP/v42-release/$name" ]]; then
+              audit_flags+=("$flag" "$RUNNER_TEMP/v42-release/$name")
+            elif [[ -s "$RUNNER_TEMP/v42-discovery/$name" ]]; then
+              audit_flags+=("$flag" "$RUNNER_TEMP/v42-discovery/$name")
+            fi
           done
           if [[ -d "$RUNNER_TEMP/v42-release/official-publications" ]]; then
             audit_flags+=(--official-publications-dir "$RUNNER_TEMP/v42-release/official-publications")
+          elif [[ -s "$RUNNER_TEMP/v42-discovery/official-publications/manifest.json" ]]; then
+            audit_flags+=(--official-publications-dir "$RUNNER_TEMP/v42-discovery/official-publications")
           fi
           delegated="$RUNNER_TEMP/delegated-ripencc-latest"
           if curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
@@ -772,6 +788,9 @@ jobs:
             echo "::warning::ASN research reached 25 minutes; preserving checkpoint"
           elif [[ "$rc" != 0 ]]; then
             exit "$rc"
+          fi
+          if [[ "$DRY_RUN" != "true" && -s "$RUNNER_TEMP/v42-discovery/bgp_next_baseline.json" ]]; then
+            cp "$RUNNER_TEMP/v42-discovery/bgp_next_baseline.json" "$RUNNER_TEMP/v42-state/bgp_baseline_prev.json"
           fi
 
           active_locked="false"
