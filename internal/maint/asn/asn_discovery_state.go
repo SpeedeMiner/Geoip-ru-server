@@ -228,10 +228,20 @@ func reconcileDiscoveryHandles(history map[string]any, active map[string]string,
 		if !discoveryPending(entry["status"]) {
 			continue
 		}
+		isSubsidiary := entry["source_kind"] == "subsidiary_org"
 		bindings, hasBindings := entry["whois_seeds"].(map[string]any)
 		for seed, group := range bindings {
-			if len(observations[seed]) == 0 && active[seed] == group {
+			if (len(observations[seed]) == 0 || isSubsidiary) && active[seed] == group {
 				bind(handle, seed, active[seed])
+			}
+		}
+		if isSubsidiary && len(sources[handle]) == 0 {
+			for _, g := range researchStrings(entry["groups"]) {
+				for seed, group := range active {
+					if group == g {
+						bind(handle, seed, group)
+					}
+				}
 			}
 		}
 		if len(sources[handle]) > 0 {
@@ -344,12 +354,22 @@ func discoveryHandleQueue(history map[string]any, handles map[string]map[string]
 			retries = append(retries, handle)
 		}
 	}
+	inUnits := map[string]bool{}
 	for i := range units {
 		handle := units[(start+i)%len(units)]
+		inUnits[handle] = true
 		if handles[handle] != nil && history[handle].(map[string]any)["status"] != "retry" {
 			normal = append(normal, handle)
 		}
 	}
+	var extra []string
+	for handle := range handles {
+		if !inUnits[handle] && history[handle].(map[string]any)["status"] != "retry" {
+			extra = append(extra, handle)
+		}
+	}
+	sort.Strings(extra)
+	normal = append(normal, extra...)
 	// Retry work must not monopolize the inline sweep, even with a budget of one.
 	n := min(len(retries), limit/2)
 	if len(normal) == 0 {

@@ -350,6 +350,11 @@ func buildASNMonitoring(ctx context.Context, targets []asnMonitorTarget, guards 
 type ASNAuditOptions struct {
 	CAIDAASRel               string // Optional CAIDA relationship graph for advisory discovery.
 	CAIDAMinProviders        int    // Zero defaults to two for API callers.
+	BGPBaselinePath          string // Optional JSON array of BGPPrefixOrigin baseline routes.
+	BGPCurrentPath           string // Optional JSON array of BGPPrefixOrigin current routes.
+	RIRDelegatedPath         string // Optional delegated RIR statistics file.
+	RIRTransfersPath         string // Optional JSON array of RIRTransferRecord items.
+	OfficialPublicationsDir  string // Optional directory with official provider publications.
 	ResearchImported         bool   // Only due imported candidates; skip discovery and monitoring.
 	FinalizeCoveredImported  bool   // Explicit zero-gain shared disposition after advisory research.
 	StatePath                string // Managed research state (v42-asn-research-state.json)
@@ -722,6 +727,19 @@ func RunASNAuditWithOptions(opts ASNAuditOptions) error {
 			}
 		}
 	}
+	if !opts.ResearchImported && !throttled && ctx.Err() == nil && monitoring["status"] != "PARTIAL_BUDGET" &&
+		(opts.BGPBaselinePath != "" || opts.BGPCurrentPath != "" || opts.RIRDelegatedPath != "" || opts.RIRTransfersPath != "" || opts.OfficialPublicationsDir != "") {
+		summary, err := runCoverageDiscoveryFeeds(opts, allTargets, known, guards, masks, discovery, progress, now)
+		if err != nil {
+			return err
+		}
+		discovery["coverage_discovery"] = summary
+		if progress != nil {
+			if err := saveResearchProgress(progressPath, progress, now); err != nil {
+				return err
+			}
+		}
+	}
 	if opts.CAIDAASRel != "" && !opts.ResearchImported && !throttled {
 		seeds, err := ReadCAIDASeedProviders(filepath.Join(dataDir, "v41-priority-asns.txt"))
 		if err != nil {
@@ -1012,9 +1030,17 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 			}
 		}
 	}
+	monitorTargets := make([]MonitorTarget, 0, len(targets))
+	for _, target := range targets {
+		monitorTargets = append(monitorTargets, MonitorTarget{
+			ASN: target.asn, Layer: target.layer, Group: target.group, Class: target.class,
+			Country: target.country, Entity: target.entity, Evidence: target.evidence,
+			Note: target.note, Excluded: target.excluded,
+		})
+	}
 	type candidate struct {
 		group, sources, reasons map[string]bool
-		organization            string
+		organization, country   string
 	}
 	found := map[uint32]*candidate{}
 	candidateRows := func() []map[string]any {
@@ -1023,10 +1049,50 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 			asns = append(asns, asn)
 		}
 		sort.Slice(asns, func(i, j int) bool { return asns[i] < asns[j] })
-		candidates := []map[string]any{}
+		inputs := make([]DiscoveryCandidateInput, 0, len(asns))
 		for _, asn := range asns {
 			c := found[asn]
-			candidates = append(candidates, map[string]any{"asn": asn, "organization": c.organization, "presumed_group": strings.Join(sortedKeys(c.group), ", "), "discovery_sources": sortedKeys(c.sources), "discovery_reasons": sortedKeys(c.reasons), "evidence_status": "INSUFFICIENT", "automatic_admission": false})
+			inputs = append(inputs, DiscoveryCandidateInput{
+				ASN:                asn,
+				Organization:       c.organization,
+				PresumedGroup:      strings.Join(sortedKeys(c.group), ", "),
+				Country:            c.country,
+				DiscoverySources:   sortedKeys(c.sources),
+				DiscoveryReasons:   sortedKeys(c.reasons),
+				AutomaticAdmission: false,
+			})
+		}
+		correlated := map[uint32]DiscoveryCandidateInput{}
+		for _, item := range DiscoverConfirmedCorporateGroupRelated(inputs, monitorTargets, guards) {
+			correlated[item.ASN] = item
+		}
+		candidates := []map[string]any{}
+		for _, in := range inputs {
+			if enriched, ok := correlated[in.ASN]; ok {
+				hadGroup := strings.TrimSpace(in.PresumedGroup) != ""
+				if !hadGroup {
+					in.PresumedGroup = enriched.PresumedGroup
+					in.DiscoverySources = researchStrings(in.DiscoverySources, enriched.DiscoverySources)
+					in.DiscoveryReasons = researchStrings(in.DiscoveryReasons, enriched.DiscoveryReasons)
+				}
+				in.IsCorporateRelated = enriched.IsCorporateRelated
+			}
+			cats, rank := ClassifyDiscoveryPriority(in)
+			row := map[string]any{
+				"asn":                 in.ASN,
+				"organization":        in.Organization,
+				"presumed_group":      in.PresumedGroup,
+				"discovery_sources":   in.DiscoverySources,
+				"discovery_reasons":   in.DiscoveryReasons,
+				"priority_categories": cats,
+				"priority_rank":       rank,
+				"evidence_status":     "INSUFFICIENT",
+				"automatic_admission": false,
+			}
+			if in.Country != "" {
+				row["registration_country"] = in.Country
+			}
+			candidates = append(candidates, row)
 		}
 		return candidates
 	}
@@ -1037,9 +1103,11 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 		markDiscoveryHandle(history, handle, status, failure, now)
 		if !whois && !wasRetry {
 			index := sort.SearchStrings(units, handle)
-			traversed := (index-start+len(units))%len(units) + 1
-			advanceDiscoveryCursor(progress, units, unitHash, start, traversed, 1, now)
-			start = (index + 1) % len(units)
+			if index < len(units) && units[index] == handle {
+				traversed := (index-start+len(units))%len(units) + 1
+				advanceDiscoveryCursor(progress, units, unitHash, start, traversed, 1, now)
+				start = (index + 1) % len(units)
+			}
 		}
 		// A handle completion and all its discovered candidates share one
 		// atomic checkpoint; interruption cannot consume unpersisted work.
@@ -1135,9 +1203,11 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 			if attr == "mnt-by" && progress != nil {
 				stamp := now.UTC().Format(time.RFC3339Nano)
 				groups := sortedKeys(handles[handle])
+				parentEntry, _ := history[handle].(map[string]any)
+				parentSeeds, _ := parentEntry["whois_seeds"].(map[string]any)
 				for _, orgHandle := range relatedOrgs {
 					if _, exists := history[orgHandle]; !exists {
-						history[orgHandle] = map[string]any{
+						entry := map[string]any{
 							"handle":      orgHandle,
 							"status":      "deferred",
 							"groups":      groups,
@@ -1146,6 +1216,14 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 							"updated_at":  stamp,
 							"queued_at":   stamp,
 						}
+						if len(parentSeeds) > 0 {
+							copiedSeeds := make(map[string]any, len(parentSeeds))
+							for seed, group := range parentSeeds {
+								copiedSeeds[seed] = group
+							}
+							entry["whois_seeds"] = copiedSeeds
+						}
+						history[orgHandle] = entry
 					}
 				}
 			}
@@ -1158,6 +1236,9 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 				if name == "" {
 					c.organization = descr
 				}
+			}
+			if c.country == "" && country != "" {
+				c.country = country
 			}
 			for group := range handles[handle] {
 				c.group[group] = true
@@ -1218,4 +1299,327 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 		}
 	}
 	return report, nil
+}
+
+func runCoverageDiscoveryFeeds(opts ASNAuditOptions, allTargets []asnMonitorTarget, known, guards map[uint32]bool, masks researchCoverageMasks, discovery, progress map[string]any, now time.Time) (map[string]any, error) {
+	var inputs []DiscoveryCandidateInput
+	sourcesUsed := []string{}
+	bgpCount, rirCount, pubCount := 0, 0, 0
+
+	if opts.BGPBaselinePath != "" || opts.BGPCurrentPath != "" {
+		var baseline, current []BGPPrefixOrigin
+		if opts.BGPBaselinePath != "" {
+			raw, err := os.ReadFile(opts.BGPBaselinePath)
+			if err != nil {
+				return nil, fmt.Errorf("read BGP baseline: %w", err)
+			}
+			if err := json.Unmarshal(raw, &baseline); err != nil {
+				return nil, fmt.Errorf("parse BGP baseline: %w", err)
+			}
+		}
+		if opts.BGPCurrentPath != "" {
+			raw, err := os.ReadFile(opts.BGPCurrentPath)
+			if err != nil {
+				return nil, fmt.Errorf("read BGP current: %w", err)
+			}
+			if err := json.Unmarshal(raw, &current); err != nil {
+				return nil, fmt.Errorf("parse BGP current: %w", err)
+			}
+		}
+		knownGroups := map[uint32]string{}
+		for _, t := range allTargets {
+			if t.layer == "CORPORATE" && t.group != "" {
+				knownGroups[t.asn] = t.group
+			}
+		}
+		got, err := DiscoverBGPNewRoutesAndOriginChanges(baseline, current, known, guards, knownGroups)
+		if err != nil {
+			return nil, fmt.Errorf("BGP discovery: %w", err)
+		}
+		bgpCount = len(got)
+		inputs = append(inputs, got...)
+		sourcesUsed = append(sourcesUsed, "bgp")
+	}
+
+	if opts.RIRDelegatedPath != "" || opts.RIRTransfersPath != "" {
+		var delegated *os.File
+		if opts.RIRDelegatedPath != "" {
+			f, err := os.Open(opts.RIRDelegatedPath)
+			if err != nil {
+				return nil, fmt.Errorf("open RIR delegated: %w", err)
+			}
+			delegated = f
+			defer delegated.Close()
+		}
+		var transfers []RIRTransferRecord
+		if opts.RIRTransfersPath != "" {
+			raw, err := os.ReadFile(opts.RIRTransfersPath)
+			if err != nil {
+				return nil, fmt.Errorf("read RIR transfers: %w", err)
+			}
+			if err := json.Unmarshal(raw, &transfers); err != nil {
+				return nil, fmt.Errorf("parse RIR transfers: %w", err)
+			}
+		}
+		groupNames := map[string]string{}
+		for _, t := range allTargets {
+			if t.layer != "CORPORATE" || strings.TrimSpace(t.group) == "" {
+				continue
+			}
+			groupNames[t.group] = t.group
+			if norm := normalizeResearchGroup(t.entity, t.asn); norm != "" {
+				groupNames[norm] = t.group
+			}
+		}
+		got, err := DiscoverRIRAllocationsAndTransfers(delegated, transfers, time.Time{}, known, guards, groupNames)
+		if err != nil {
+			return nil, fmt.Errorf("RIR discovery: %w", err)
+		}
+		rirCount = len(got)
+		inputs = append(inputs, got...)
+		sourcesUsed = append(sourcesUsed, "rir")
+	}
+
+	if opts.OfficialPublicationsDir != "" {
+		pubs, err := loadOfficialPublicationsDir(opts.OfficialPublicationsDir)
+		if err != nil {
+			return nil, fmt.Errorf("load official publications: %w", err)
+		}
+		got, err := DiscoverOfficialPublications(pubs, known, guards)
+		if err != nil {
+			return nil, fmt.Errorf("official publications discovery: %w", err)
+		}
+		pubCount = len(got)
+		inputs = append(inputs, got...)
+		sourcesUsed = append(sourcesUsed, "official-publications")
+	}
+
+	mergedByASN := map[uint32]*DiscoveryCandidateInput{}
+	for _, item := range inputs {
+		existing := mergedByASN[item.ASN]
+		if existing == nil {
+			copyItem := item
+			mergedByASN[item.ASN] = &copyItem
+			continue
+		}
+		if existing.Organization == "" && item.Organization != "" {
+			existing.Organization = item.Organization
+		}
+		if existing.PresumedGroup == "" && item.PresumedGroup != "" {
+			existing.PresumedGroup = item.PresumedGroup
+		}
+		if existing.Country == "" && item.Country != "" {
+			existing.Country = item.Country
+		}
+		if existing.Description == "" && item.Description != "" {
+			existing.Description = item.Description
+		}
+		existing.IsKnownASN = existing.IsKnownASN || item.IsKnownASN
+		existing.IsBYOIPOrLeased = existing.IsBYOIPOrLeased || item.IsBYOIPOrLeased
+		existing.IsRussianIXPMember = existing.IsRussianIXPMember || item.IsRussianIXPMember
+		existing.IsCorporateRelated = existing.IsCorporateRelated || item.IsCorporateRelated
+		existing.IPv4Prefixes = researchStrings(existing.IPv4Prefixes, item.IPv4Prefixes)
+		existing.IPv6Prefixes = researchStrings(existing.IPv6Prefixes, item.IPv6Prefixes)
+		existing.DiscoverySources = researchStrings(existing.DiscoverySources, item.DiscoverySources)
+		existing.DiscoveryReasons = researchStrings(existing.DiscoveryReasons, item.DiscoveryReasons)
+		existing.AutomaticAdmission = false
+	}
+	mergedInputs := sortedDiscoveryInputs(mergedByASN)
+
+	monitorTargets := make([]MonitorTarget, 0, len(allTargets))
+	for _, t := range allTargets {
+		monitorTargets = append(monitorTargets, MonitorTarget{
+			ASN: t.asn, Layer: t.layer, Group: t.group, Class: t.class,
+			Country: t.country, Entity: t.entity, Evidence: t.evidence,
+			Note: t.note, Excluded: t.excluded,
+		})
+	}
+	correlated := map[uint32]DiscoveryCandidateInput{}
+	for _, item := range DiscoverConfirmedCorporateGroupRelated(mergedInputs, monitorTargets, guards) {
+		correlated[item.ASN] = item
+	}
+
+	masksComplete := len(masks.Errors) == 0 && masks.RU != nil && masks.Private != nil && masks.Effective != nil && masks.Mandatory != nil && masks.Admission != nil
+	suppressed, inactive, reviewable := 0, 0, 0
+
+	existingRows, _ := discovery["candidates"].([]map[string]any)
+	byASN := make(map[uint32]map[string]any, len(existingRows))
+	for _, row := range existingRows {
+		if asn, ok := row["asn"].(uint32); ok {
+			byASN[asn] = row
+		}
+	}
+	toEnqueue := make([]map[string]any, 0, len(mergedInputs))
+	for _, in := range mergedInputs {
+		if enriched, ok := correlated[in.ASN]; ok {
+			in.PresumedGroup = enriched.PresumedGroup
+			in.IsCorporateRelated = enriched.IsCorporateRelated
+			in.DiscoverySources = researchStrings(in.DiscoverySources, enriched.DiscoverySources)
+			in.DiscoveryReasons = researchStrings(in.DiscoveryReasons, enriched.DiscoveryReasons)
+		}
+		cats, rank := ClassifyDiscoveryPriority(in)
+		row := map[string]any{
+			"asn":                 in.ASN,
+			"organization":        in.Organization,
+			"presumed_group":      in.PresumedGroup,
+			"discovery_sources":   in.DiscoverySources,
+			"discovery_reasons":   in.DiscoveryReasons,
+			"priority_categories": cats,
+			"priority_rank":       rank,
+			"evidence_status":     "INSUFFICIENT",
+			"automatic_admission": false,
+		}
+		if in.Country != "" {
+			row["registration_country"] = in.Country
+		}
+		if masksComplete {
+			eval, err := EvaluateDiscoveryCandidateValue(in, masks, known, guards)
+			if err != nil {
+				return nil, fmt.Errorf("evaluate AS%d: %w", in.ASN, err)
+			}
+			row["discovery_evaluation"] = eval
+			row["recommended_class"] = eval.RecommendedClass
+			row["admission_mode"] = eval.AdmissionMode
+			row["lifecycle_status"] = eval.LifecycleStatus
+			row["pr_eligible"] = eval.PREligible
+			row["noisy_pr_suppressed"] = eval.NoisyPRSuppressed
+			if eval.MonitoringMode != "" {
+				row["monitoring_mode"] = eval.MonitoringMode
+			}
+			if eval.Coverage != nil {
+				row["coverage"] = eval.Coverage
+			}
+			if eval.NoisyPRSuppressed {
+				suppressed++
+			} else if eval.LifecycleStatus == "INACTIVE_MONITORING" {
+				inactive++
+			} else if eval.PREligible {
+				reviewable++
+			}
+		}
+		toEnqueue = append(toEnqueue, row)
+		if prev := byASN[in.ASN]; prev != nil {
+			prev["discovery_sources"] = researchStrings(prev["discovery_sources"], row["discovery_sources"])
+			prev["discovery_reasons"] = researchStrings(prev["discovery_reasons"], row["discovery_reasons"])
+			if mergedCats := researchStrings(prev["priority_categories"], row["priority_categories"]); len(mergedCats) > 0 {
+				prev["priority_categories"] = mergedCats
+			}
+			if prevRank, err := researchCounter(prev["priority_rank"]); err != nil || prevRank == 0 || (rank > 0 && rank < prevRank) {
+				prev["priority_rank"] = rank
+			}
+			if researchText(prev["organization"]) == "" && in.Organization != "" {
+				prev["organization"] = in.Organization
+			}
+			if researchText(prev["presumed_group"]) == "" && in.PresumedGroup != "" {
+				prev["presumed_group"] = in.PresumedGroup
+			}
+			if researchText(prev["registration_country"]) == "" && in.Country != "" {
+				prev["registration_country"] = in.Country
+			}
+			for _, k := range []string{"discovery_evaluation", "recommended_class", "admission_mode", "lifecycle_status", "pr_eligible", "noisy_pr_suppressed", "monitoring_mode", "coverage"} {
+				if row[k] != nil {
+					prev[k] = row[k]
+				}
+			}
+			prev["automatic_admission"] = false
+		} else {
+			existingRows = append(existingRows, row)
+			byASN[in.ASN] = row
+		}
+	}
+	discovery["candidates"] = existingRows
+	if progress != nil && len(toEnqueue) > 0 {
+		enqueueResearchCandidates(progress, toEnqueue, now)
+	}
+	return map[string]any{
+		"sources":             sourcesUsed,
+		"bgp_candidates":      bgpCount,
+		"rir_candidates":      rirCount,
+		"pub_candidates":      pubCount,
+		"merged_candidates":   len(mergedInputs),
+		"masks_complete":      masksComplete,
+		"suppressed_covered":  suppressed,
+		"inactive_monitoring": inactive,
+		"reviewable":          reviewable,
+		"automatic_admission": false,
+	}, nil
+}
+
+func loadOfficialPublicationsDir(dir string) ([]OfficialPublication, error) {
+	manifestPath := filepath.Join(dir, "manifest.json")
+	if raw, err := os.ReadFile(manifestPath); err == nil {
+		var entries []struct {
+			Provider string `json:"provider"`
+			Category string `json:"category"`
+			Country  string `json:"country"`
+			Format   string `json:"format"`
+			ASN      uint32 `json:"asn"`
+			File     string `json:"file"`
+		}
+		if err := json.Unmarshal(raw, &entries); err != nil {
+			return nil, fmt.Errorf("parse manifest.json: %w", err)
+		}
+		pubs := make([]OfficialPublication, 0, len(entries))
+		for _, e := range entries {
+			if strings.TrimSpace(e.File) == "" {
+				return nil, fmt.Errorf("manifest entry for %q missing file", e.Provider)
+			}
+			body, err := os.ReadFile(filepath.Join(dir, filepath.Base(e.File)))
+			if err != nil {
+				return nil, fmt.Errorf("read publication file %q: %w", e.File, err)
+			}
+			pubs = append(pubs, OfficialPublication{
+				Provider: e.Provider,
+				Category: e.Category,
+				Country:  e.Country,
+				Format:   e.Format,
+				ASN:      e.ASN,
+				Body:     strings.NewReader(string(body)),
+			})
+		}
+		return pubs, nil
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+
+	dirEntries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	pubs := []OfficialPublication{}
+	for _, de := range dirEntries {
+		if de.IsDir() || !strings.HasSuffix(strings.ToLower(de.Name()), ".json") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, de.Name()))
+		if err != nil {
+			return nil, err
+		}
+		var doc struct {
+			Provider     string   `json:"provider"`
+			Category     string   `json:"category"`
+			Country      string   `json:"country"`
+			Format       string   `json:"format"`
+			ASN          uint32   `json:"asn"`
+			Prefixes     []string `json:"prefixes"`
+			IPv4Prefixes []string `json:"ipv4_prefixes"`
+			IPv6Prefixes []string `json:"ipv6_prefixes"`
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return nil, fmt.Errorf("parse publication %s: %w", de.Name(), err)
+		}
+		format := doc.Format
+		if format == "" {
+			format = "json"
+		}
+		pubs = append(pubs, OfficialPublication{
+			Provider: doc.Provider,
+			Category: doc.Category,
+			Country:  doc.Country,
+			Format:   format,
+			ASN:      doc.ASN,
+			Body:     strings.NewReader(string(raw)),
+		})
+	}
+	return pubs, nil
 }

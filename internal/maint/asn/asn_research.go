@@ -894,14 +894,19 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 	cloudOK := ownershipConf == "HIGH" && regionalConf == "HIGH" && (contains("yandex.cloud|selectel|vk cloud|sbercloud|cloud.ru|mcs.mail.ru|mts cloud|timeweb cloud|beget cloud|reg.ru cloud", false) || ((pdb == "Enterprise" || pdb == "Content") && (str("peeringdb_name") != "" || str("peeringdb_website") != "") && pdbFamily && len(families) >= 3))
 	infra, infraConf := "UNKNOWN", "UNKNOWN"
 	switch {
-	case sharedHosting:
-		infra = "HOSTING"
+	case cdn && !corp:
+		infra = "CDN"
 		infraConf = "MEDIUM"
 		if pdb != "" || (org != "" && holder != "") {
 			infraConf = "HIGH"
 		}
-	case cdn && !corp:
-		infra = "CDN"
+	case cloud && cloudOK && !corp:
+		infra, infraConf = "CLOUD", "MEDIUM"
+		if pdb != "" || (org != "" && str("org_handle") != "") {
+			infraConf = "HIGH"
+		}
+	case sharedHosting:
+		infra = "HOSTING"
 		infraConf = "MEDIUM"
 		if pdb != "" || (org != "" && holder != "") {
 			infraConf = "HIGH"
@@ -916,15 +921,8 @@ func evaluateResearchCandidate(e map[string]any, known, guards map[uint32]bool) 
 			infraConf = "HIGH"
 		}
 	case cloud && !corp:
-		if cloudOK {
-			infra, infraConf = "CLOUD", "MEDIUM"
-			if pdb != "" || (org != "" && str("org_handle") != "") {
-				infraConf = "HIGH"
-			}
-		} else {
-			infra, infraConf = "SHARED_CLOUD_UNVERIFIED", "LOW"
-			missing = append(missing, "independent_local_cloud_corroboration")
-		}
+		infra, infraConf = "SHARED_CLOUD_UNVERIFIED", "LOW"
+		missing = append(missing, "independent_local_cloud_corroboration")
 	case corp && ownershipConf == "HIGH":
 		infra, infraConf = "CORPORATE", "HIGH"
 	default:

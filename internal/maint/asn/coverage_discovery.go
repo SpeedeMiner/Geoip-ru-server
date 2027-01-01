@@ -116,19 +116,23 @@ func ClassifyDiscoveryPriority(in DiscoveryCandidateInput) ([]string, int) {
 		}
 	}
 
+	isBankMarketGov := bankMarketGovRe.MatchString(blob)
+	isRUCloud := ruCloudRe.MatchString(blob)
+	isSharedHost := isSharedHostingCandidate(in)
+
 	if (country != "" && !ixpRegionalCountry(country)) && (hasForeignIXP || in.IsCorporateRelated || in.PresumedGroup != "") {
 		catSet[PriorityForeignRegisteredRU] = true
 	}
-	if bankMarketGovRe.MatchString(blob) {
+	if isBankMarketGov {
 		catSet[PriorityBankMarketplaceGov] = true
 	}
-	if ruCloudRe.MatchString(blob) {
+	if isRUCloud {
 		catSet[PriorityRUCloud] = true
 	}
 	if in.IsBYOIPOrLeased {
 		catSet[PriorityBYOIPLeased] = true
 	}
-	if regionalOperatorRe.MatchString(blob) || in.PeeringDBType == "Cable/DSL/ISP" || in.PeeringDBType == "NSP" || (hasRUIXP && ixpRegionalCountry(country)) {
+	if regionalOperatorRe.MatchString(blob) || in.PeeringDBType == "Cable/DSL/ISP" || in.PeeringDBType == "NSP" || (hasRUIXP && ixpRegionalCountry(country) && !isBankMarketGov && !isRUCloud && !isSharedHost) {
 		catSet[PriorityRegionalOperator] = true
 	}
 	if ruCDNDDOSRe.MatchString(blob) {
@@ -609,7 +613,9 @@ func DiscoverRIRAllocationsAndTransfers(delegated io.Reader, transfers []RIRTran
 	}
 
 	for _, tr := range transfers {
-		if tr.RecipientASN == 0 || guards[tr.RecipientASN] || known[tr.RecipientASN] {
+		resType := strings.ToLower(strings.TrimSpace(tr.ResourceType))
+		isIPTransfer := resType == "ipv4" || resType == "ipv6"
+		if tr.RecipientASN == 0 || guards[tr.RecipientASN] || (known[tr.RecipientASN] && !isIPTransfer) {
 			continue
 		}
 		if !since.IsZero() && strings.TrimSpace(tr.TransferDate) != "" {
@@ -632,7 +638,7 @@ func DiscoverRIRAllocationsAndTransfers(delegated io.Reader, transfers []RIRTran
 				matchedGroup = g
 			}
 		}
-		if !ixpRegionalCountry(country) && matchedGroup == "" {
+		if !ixpRegionalCountry(country) && matchedGroup == "" && !known[tr.RecipientASN] {
 			continue
 		}
 		reg := strings.ToLower(strings.TrimSpace(tr.Registry))
@@ -640,6 +646,9 @@ func DiscoverRIRAllocationsAndTransfers(delegated io.Reader, transfers []RIRTran
 			reg = "rir"
 		}
 		c := ensure(tr.RecipientASN)
+		if known[tr.RecipientASN] {
+			c.IsKnownASN = true
+		}
 		if c.Organization == "" {
 			c.Organization = strings.TrimSpace(tr.RecipientOrg)
 		}
@@ -650,7 +659,7 @@ func DiscoverRIRAllocationsAndTransfers(delegated io.Reader, transfers []RIRTran
 			c.PresumedGroup = matchedGroup
 			c.IsCorporateRelated = true
 		}
-		if tr.ResourceType == "ipv4" || tr.ResourceType == "ipv6" {
+		if isIPTransfer {
 			p, err := bgpindex.ParseStrictPrefix(strings.TrimSpace(tr.Resource))
 			if err != nil || p.Bits() == 0 {
 				return nil, fmt.Errorf("invalid transfer prefix %q", tr.Resource)
@@ -735,7 +744,7 @@ func DiscoverOfficialPublications(pubs []OfficialPublication, known, guards map[
 					continue
 				}
 				rowCountry := researchCountry(rec[1])
-				if wantCountry != "" && rowCountry != "" && rowCountry != wantCountry {
+				if wantCountry != "" && rowCountry != wantCountry {
 					continue
 				}
 				if err := addPrefix(rec[0]); err != nil {
@@ -863,6 +872,14 @@ func EvaluateDiscoveryCandidateValue(in DiscoveryCandidateInput, masks ResearchC
 		eval.AdmissionMode = "protected"
 	} else {
 		eval.RecommendedClass = "UNKNOWN"
+	}
+
+	if len(in.IPv4Prefixes)+len(in.IPv6Prefixes) == 0 {
+		eval.Disposition = "INACTIVE_MONITORING"
+		eval.LifecycleStatus = "INACTIVE_MONITORING"
+		eval.PREligible = false
+		eval.Reason = "no_announced_prefixes"
+		return eval, nil
 	}
 
 	coverage, err := computeExactResearchCoverage(in.IPv4Prefixes, in.IPv6Prefixes, masks)

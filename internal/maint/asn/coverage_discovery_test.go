@@ -1,7 +1,12 @@
 package asn
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -12,7 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit/discoveryinput"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/emit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 func TestDiscoverRIPERelatedStructuresAndSubsidiaryOrgs(t *testing.T) {
@@ -462,4 +471,443 @@ func containsString(items []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestSubsidiaryOrgTwoRunQueue(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "discovery.json")
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	targets := []asnMonitorTarget{{asn: 64510, layer: "CORPORATE", group: "CorpGroup", entity: "Corp LLC"}}
+
+	orgInverseQueried := false
+	fetch := func(endpoint string) (map[string]any, error) {
+		u, _ := url.Parse(endpoint)
+		q := u.Query()
+		if strings.Contains(endpoint, "stat.ripe.net/data/whois") {
+			return map[string]any{
+				"status": "ok",
+				"data": map[string]any{"records": []any{
+					[]any{map[string]any{"key": "mnt-lower", "value": "CORP-LOWER-MNT"}},
+				}},
+			}, nil
+		}
+		if q.Get("inverse-attribute") == "mnt-by" && q.Get("query-string") == "CORP-LOWER-MNT" {
+			return map[string]any{
+				"objects": map[string]any{"object": []any{
+					map[string]any{
+						"type":        "aut-num",
+						"primary-key": map[string]any{"attribute": []any{map[string]any{"name": "aut-num", "value": "AS64521"}}},
+						"attributes": map[string]any{"attribute": []any{
+							map[string]any{"name": "mnt-by", "value": "CORP-LOWER-MNT"},
+							map[string]any{"name": "org", "value": "ORG-CHILD-RIPE"},
+							map[string]any{"name": "as-name", "value": "CHILD-PARENT-AS"},
+							map[string]any{"name": "country", "value": "RU"},
+						}},
+					},
+				}},
+			}, nil
+		}
+		if q.Get("inverse-attribute") == "org" && q.Get("query-string") == "ORG-CHILD-RIPE" {
+			orgInverseQueried = true
+			return map[string]any{
+				"objects": map[string]any{"object": []any{
+					map[string]any{
+						"type":        "aut-num",
+						"primary-key": map[string]any{"attribute": []any{map[string]any{"name": "aut-num", "value": "AS64522"}}},
+						"attributes": map[string]any{"attribute": []any{
+							map[string]any{"name": "org", "value": "ORG-CHILD-RIPE"},
+							map[string]any{"name": "as-name", "value": "CHILD-SUB-AS"},
+							map[string]any{"name": "country", "value": "RU"},
+						}},
+					},
+				}},
+			}, nil
+		}
+		return map[string]any{"objects": map[string]any{"object": []any{}}}, nil
+	}
+
+	// Run 1: discovers CORP-LOWER-MNT -> AS64521 and queues ORG-CHILD-RIPE as subsidiary_org.
+	state := discoveryTestState(t, path)
+	report1, err := discoverASNSeedsPage(context.Background(), targets, map[uint32]bool{}, fetch, 4, path, state, now)
+	if err != nil || report1["status"] != "PASS" {
+		t.Fatalf("run 1 failed: report=%+v err=%v", report1, err)
+	}
+	history := state["handle_states"].(map[string]any)
+	childEntry, ok := history["ORG-CHILD-RIPE"].(map[string]any)
+	if !ok || childEntry["status"] != "deferred" || childEntry["source_kind"] != "subsidiary_org" {
+		t.Fatalf("run 1 did not queue subsidiary ORG-CHILD-RIPE: %+v", history)
+	}
+	if _, ok := childEntry["whois_seeds"].(map[string]any)["64510"]; !ok {
+		t.Fatalf("expected parent whois_seeds bound on ORG-CHILD-RIPE: %+v", childEntry)
+	}
+
+	// Run 2: reloads persisted state, re-queries seed AS64510 (which still only lists CORP-LOWER-MNT),
+	// and must still query inverse-attribute=org for ORG-CHILD-RIPE and find AS64522.
+	state2 := discoveryTestState(t, path)
+	report2, err := discoverASNSeedsPage(context.Background(), targets, map[uint32]bool{}, fetch, 4, path, state2, now.Add(time.Hour))
+	if err != nil || report2["status"] != "PASS" {
+		t.Fatalf("run 2 failed: report=%+v err=%v", report2, err)
+	}
+	if !orgInverseQueried {
+		t.Fatal("run 2 did not query inverse-attribute=org for ORG-CHILD-RIPE")
+	}
+	history2 := state2["handle_states"].(map[string]any)
+	if got := history2["ORG-CHILD-RIPE"].(map[string]any)["status"]; got != "completed" {
+		t.Fatalf("expected ORG-CHILD-RIPE completed after run 2, got %v", got)
+	}
+	candidates := state2["candidates"].(map[string]any)
+	childCand, ok := candidates["64522"].(map[string]any)
+	if !ok || childCand["automatic_admission"] != false {
+		t.Fatalf("expected child AS64522 discovered and enqueued, got %+v", candidates)
+	}
+	if !containsString(researchStrings(childCand["evidence_sources"]), "ripe-db:inverse-org:ORG-CHILD-RIPE") {
+		t.Fatalf("expected inverse-org source on AS64522, got %+v", childCand)
+	}
+}
+
+func TestSharedHostingPriorityVsVerifiedRUCloudAndCDN(t *testing.T) {
+	const stamp = "2027-01-01T10:00:00Z"
+	makeEvidence := func(asn uint32, org, pdb string) map[string]any {
+		subject := "AS64593"
+		if asn == 64594 {
+			subject = "AS64594"
+		} else if asn == 64595 {
+			subject = "AS64595"
+		} else if asn == 64596 {
+			subject = "AS64596"
+		}
+		return map[string]any{
+			"asn":                  asn,
+			"org_name":             org,
+			"holder":               org,
+			"org_handle":           "ORG-TEST-RIPE",
+			"peeringdb_type":       pdb,
+			"registration_country": "RU",
+			"fetched_at":           stamp,
+			"sources":              []string{"rdap:ripe-autnum", "ripestat:announced-prefixes", "ripestat:rir-stats-country", "peeringdb:net"},
+			"ipv4_prefixes":        []string{"203.0.113.0/24"},
+			"ipv6_prefixes":        []string{},
+			"country_signals": []map[string]string{
+				{"source": "ripestat:rir-stats-country", "issuer": "RIR", "dataset": "DELEGATED", "upstream_lineage": "RIR_REGISTRATION", "source_family": "RIR_REGISTRATION", "target": subject, "object_id": subject, "observed_at": stamp, "claim_type": "REGIONAL_AFFILIATION", "value": "RU"},
+				{"source": "peeringdb:website", "issuer": "PEERINGDB", "dataset": "NET", "upstream_lineage": "PEERINGDB", "source_family": "PEERINGDB", "target": subject, "object_id": subject, "observed_at": stamp, "claim_type": "REGIONAL_AFFILIATION", "value": "RU"},
+			},
+			"ownership_signals": []map[string]string{
+				{"source": "rdap:ripe-autnum", "issuer": "RIPE_NCC", "dataset": "RDAP", "upstream_lineage": "RIR_REGISTRATION", "source_family": "RIR_REGISTRATION", "target": subject, "object_id": subject, "observed_at": stamp, "claim_type": "ORGANIZATION_IDENTITY", "value": strings.ToLower(org)},
+				{"source": "peeringdb:net", "issuer": "PEERINGDB", "dataset": "NET", "upstream_lineage": "PEERINGDB", "source_family": "PEERINGDB", "target": subject, "object_id": subject, "observed_at": stamp, "claim_type": "ORGANIZATION_IDENTITY", "value": strings.ToLower(org)},
+			},
+			"mandatory_source_errors": []string{},
+		}
+	}
+
+	for _, tc := range []struct {
+		name      string
+		asn       uint32
+		org       string
+		pdb       string
+		wantClass string
+		wantInfra string
+		wantMode  string
+	}{
+		{"selectel cloud colocation", 64593, "Selectel Cloud and Colocation", "Content", "LOCAL_CLOUD", "CLOUD", "protected"},
+		{"timeweb cloud vps", 64594, "Timeweb Cloud VPS", "Content", "LOCAL_CLOUD", "CLOUD", "protected"},
+		{"acme shared hosting vps", 64595, "Acme Technologies Shared Hosting / VPS", "", "SHARED_INFRA", "HOSTING", "classification-only"},
+		{"qrator ddos colocation", 64596, "Qrator Labs DDoS Colocation", "Content", "SHARED_INFRA", "CDN", "classification-only"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := evaluateResearchCandidate(makeEvidence(tc.asn, tc.org, tc.pdb), nil, nil)
+			if res["recommended_class"] != tc.wantClass || res["infrastructure_type"] != tc.wantInfra || res["admission_mode"] != tc.wantMode || res["automatic_admission"] != false {
+				t.Fatalf("got class=%v infra=%v mode=%v auto=%v; full=%+v", res["recommended_class"], res["infrastructure_type"], res["admission_mode"], res["automatic_admission"], res)
+			}
+		})
+	}
+}
+
+func TestCoverageDiscoveryEdgeCaseFixes(t *testing.T) {
+	// 1. Empty prefixes must return INACTIVE_MONITORING (not ALREADY_COVERED).
+	masks := ResearchCoverageMasks{RU: &ipset.Space{}, Private: &ipset.Space{}, Effective: &ipset.Space{}, Mandatory: &ipset.Space{}, Admission: &ipset.Space{}, DatSHA: "d", MaskSHA: "m"}
+	emptyEval, err := EvaluateDiscoveryCandidateValue(DiscoveryCandidateInput{ASN: 64601, Organization: "Quiet Corp", Country: "RU"}, masks, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if emptyEval.Disposition != "INACTIVE_MONITORING" || emptyEval.LifecycleStatus != "INACTIVE_MONITORING" || emptyEval.PREligible || emptyEval.Reason != "no_announced_prefixes" {
+		t.Fatalf("expected INACTIVE_MONITORING for empty prefixes, got %+v", emptyEval)
+	}
+
+	// 2. Known-ASN ipv4/ipv6 transfers must be retained with IsKnownASN=true and prefixes preserved.
+	transfers := []RIRTransferRecord{
+		{Registry: "ripencc", Country: "RU", ResourceType: "ipv4", Resource: "198.51.100.0/24", RecipientOrg: "Known Corp", RecipientASN: 64602, TransferDate: "2026-12-20"},
+		{Registry: "ripencc", Country: "RU", ResourceType: "asn", Resource: "AS64602", RecipientOrg: "Known Corp", RecipientASN: 64602, TransferDate: "2026-12-20"},
+	}
+	trGot, err := DiscoverRIRAllocationsAndTransfers(nil, transfers, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), map[uint32]bool{64602: true}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(trGot) != 1 || trGot[0].ASN != 64602 || !trGot[0].IsKnownASN || !reflect.DeepEqual(trGot[0].IPv4Prefixes, []string{"198.51.100.0/24"}) {
+		t.Fatalf("expected known-ASN ipv4 transfer preserved, got %+v", trGot)
+	}
+
+	// 3. Geofeed with wantCountry != "" must reject rows with empty country.
+	pubs := []OfficialPublication{
+		{
+			Provider: "Geo Provider",
+			Country:  "RU",
+			Format:   "geofeed",
+			ASN:      64603,
+			Body:     strings.NewReader("203.0.113.0/24,RU,RU-MOW,Moscow\n192.0.2.0/24,,,Unknown\n198.51.100.0/24,DE,DE-BE,Berlin\n"),
+		},
+	}
+	pubGot, err := DiscoverOfficialPublications(pubs, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pubGot) != 1 || !reflect.DeepEqual(pubGot[0].IPv4Prefixes, []string{"203.0.113.0/24"}) {
+		t.Fatalf("geofeed must reject empty country when wantCountry is set, got %+v", pubGot)
+	}
+
+	// 4. ClassifyDiscoveryPriority must not auto-tag bank/cloud/shared hosting RU IXP members as REGIONAL_OPERATOR.
+	for _, tc := range []struct {
+		name    string
+		in      DiscoveryCandidateInput
+		wantCat string
+	}{
+		{"bank at RU IXP", DiscoveryCandidateInput{ASN: 64604, Organization: "Example Bank", Country: "RU", IsRussianIXPMember: true}, PriorityBankMarketplaceGov},
+		{"cloud at RU IXP", DiscoveryCandidateInput{ASN: 64605, Organization: "Selectel Cloud", Country: "RU", IsRussianIXPMember: true}, PriorityRUCloud},
+		{"shared hosting at RU IXP", DiscoveryCandidateInput{ASN: 64606, Organization: "Acme Shared Hosting", Country: "RU", IsRussianIXPMember: true}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cats, _ := ClassifyDiscoveryPriority(tc.in)
+			if containsString(cats, PriorityRegionalOperator) {
+				t.Fatalf("unexpected REGIONAL_OPERATOR for %s: %v", tc.name, cats)
+			}
+			if tc.wantCat != "" && !containsString(cats, tc.wantCat) {
+				t.Fatalf("expected %s for %s, got %v", tc.wantCat, tc.name, cats)
+			}
+		})
+	}
+}
+
+func TestRunASNAuditWithCoverageDiscoveryWiring(t *testing.T) {
+	tmp := t.TempDir()
+	dataDir := filepath.Join(tmp, "data")
+	relDir := filepath.Join(tmp, "release")
+	pubsDir := filepath.Join(tmp, "pubs")
+	for _, d := range []string{dataDir, relDir, pubsDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(dir, name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	mustSHA := func(p string) string {
+		s, err := replay.SHA256FileHex(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	// Minimal dataDir files required by readASNMonitorTargets and loadResearchCoverageFrom.
+	write(dataDir, "v41-global-infrastructure-asns.tsv", "64999\tGlobalGuard\thttps://example.com\n")
+	write(dataDir, "geoip_RU_company_asns.tsv", "AS64501\tAlphaGroup\tAlpha Bank LLC\thttps://example.com/alpha\n")
+	write(dataDir, "geoip_RU_company_asn_policy.tsv", "ASN\tEXCEPTION_CLASS\tCOMPANY_GROUP\tPOLICY_NOTE\nAS64501\tCORE_CORPORATE\tAlphaGroup\tDedicated\n")
+	write(dataDir, "v42-verified-service-overlay.tsv", "asn\tservice\tcountry\treason\treviewed_at\tsource_evidence\texcluded_prefixes\nAS64502\tOverlaySvc\tRU\tverified\t2026-12-01\thttps://example.com\t-\n")
+	write(dataDir, "v41-reviewed-rkn-ip-records.tsv", "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n")
+	tgPath := write(dataDir, "v41-telegram-official-cidrs.txt", "149.154.160.0/20\n2001:67c:4e8::/48\n")
+	regAdmPath := write(dataDir, "v41-regional-admission-exclusions.tsv", "prefix\treason\n")
+	v6AdmPath := write(dataDir, "v41-reviewed-ipv6-admission-exclusions.tsv", "prefix\torigin_asn\tassignment_country\tbasis\tchecked_on\trdap_url\tgeofeed_url\n")
+
+	// Minimal releaseDir with valid geoip_RU.dat covering 192.0.2.0/24.
+	priv, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ru, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8:1::/48")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	datBytes, err := emit.EncodeDAT(priv, ru)
+	if err != nil {
+		t.Fatal(err)
+	}
+	datPath := filepath.Join(relDir, "geoip_RU.dat")
+	if err := os.WriteFile(datPath, datBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exclPath := write(relDir, "geoip_RU_v41_blocked_ip_exclusions.txt", "198.51.100.0/24 # sources=test\n")
+	write(relDir, "geoip_RU_v41_blocked_ip_exclusions.txt.sha256sum", mustSHA(exclPath)+"  geoip_RU_v41_blocked_ip_exclusions.txt\n")
+
+	// Minimal v41-block-inputs.tar.gz containing an empty antifilter-subnet.lst.
+	var tarBuf bytes.Buffer
+	gz := gzip.NewWriter(&tarBuf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "antifilter-subnet.lst", Mode: 0o644, Size: 0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(relDir, "v41-block-inputs.tar.gz"), tarBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	datSHA := mustSHA(datPath)
+	manContent := `{
+		"schema": 2,
+		"core_blocks": true,
+		"output_sha256": "` + datSHA + `",
+		"telegram_official": {"input_sha256": "` + mustSHA(tgPath) + `"},
+		"regional_admission_exclusions": {"role": "` + gate.DirectAdmissionRole + `", "records": []},
+		"reviewed_ipv6_admission_exclusions": {"role": "` + gate.DirectAdmissionRole + `", "records": []},
+		"input_sha256": {
+			"regional_admission_exclusions": "` + mustSHA(regAdmPath) + `",
+			"reviewed_ipv6_admission_exclusions": "` + mustSHA(v6AdmPath) + `"
+		}
+	}`
+	manPath := write(relDir, "geoip_RU_v41_manifest.json", manContent)
+	datAsset, err := replay.DescribeAsset(datPath, replay.MaxAssetBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manAsset, err := replay.DescribeAsset(manPath, replay.MaxAssetBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	relMan := replay.ReleaseManifest{
+		Schema:       replay.SchemaV2,
+		SourceCommit: strings.Repeat("a", 40),
+		WorkflowRun:  "12345",
+		RunAttempt:   1,
+		Assets: map[string]replay.ReleaseAsset{
+			"geoip_RU.dat":               datAsset,
+			"geoip_RU_v41_manifest.json": manAsset,
+		},
+	}
+	for _, name := range replay.SnapshotAssets {
+		if _, exists := relMan.Assets[name]; exists {
+			continue
+		}
+		p := filepath.Join(relDir, name)
+		if _, statErr := os.Stat(p); os.IsNotExist(statErr) {
+			write(relDir, name, "x\n")
+		}
+		asset, err := replay.DescribeAsset(p, replay.MaxAssetBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		relMan.Assets[name] = asset
+	}
+	relManBytes, err := json.Marshal(relMan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(relDir, replay.ReleaseManifestName, string(relManBytes))
+
+	// Offline discovery feeds:
+	// - BGP: AS64501 (known) new route 203.0.113.0/24 (uncovered -> REVIEW_CANDIDATE)
+	// - RIR delegated: AS64700 (new RU ASN allocation, no prefixes -> INACTIVE_MONITORING)
+	// - RIR transfer: AS64701 (new RU transfer of 192.0.2.0/24, fully covered by RU DAT -> ALREADY_COVERED / suppressed)
+	// - Official pub: AS64702 (Yandex Cloud, uncovered 198.18.0.0/24 -> REVIEW_CANDIDATE, RU_CLOUD)
+	bgpBase := write(tmp, "bgp_base.json", `[{"prefix":"192.0.2.0/24","origin_asn":64501,"source":"ripe-ris"}]`)
+	bgpCur := write(tmp, "bgp_cur.json", `[{"prefix":"192.0.2.0/24","origin_asn":64501,"source":"ripe-ris"},{"prefix":"203.0.113.0/24","origin_asn":64501,"source":"routeviews"}]`)
+	rirDel := write(tmp, "delegated.txt", "ripencc|RU|asn|64700|1|20261220|allocated\n")
+	rirTr := write(tmp, "transfers.json", `[{"registry":"ripencc","country":"RU","resource_type":"ipv4","resource":"192.0.2.0/24","recipient_org":"Covered Corp","recipient_asn":64701,"transfer_date":"2026-12-20"}]`)
+	write(pubsDir, "yandex_cloud.json", `{"provider":"Yandex Cloud","country":"RU","format":"json","asn":64702,"ipv4_prefixes":["198.18.0.0/24"]}`)
+
+	// Mock HTTP client: PeeringDB returns empty data, RIPE returns empty valid responses.
+	mockClient := ixpTestClient(t, func(req *http.Request) (int, any) {
+		switch {
+		case req.URL.Host == "www.peeringdb.com":
+			return 200, map[string]any{"data": []any{}}
+		case strings.Contains(req.URL.Path, "as-overview"):
+			return 200, map[string]any{"status": "ok", "data": map[string]any{"holder": "Test", "country": "RU", "announced": true}}
+		case strings.Contains(req.URL.Path, "announced-prefixes"):
+			return 200, map[string]any{"status": "ok", "data": map[string]any{"prefixes": []any{}}}
+		case strings.Contains(req.URL.Path, "whois"):
+			return 200, map[string]any{"status": "ok", "data": map[string]any{"records": []any{}}}
+		case req.URL.Host == "rest.db.ripe.net":
+			return 200, map[string]any{"objects": map[string]any{"object": []any{}}}
+		default:
+			return 200, map[string]any{"status": "ok", "data": map[string]any{}}
+		}
+	})
+
+	statePath := filepath.Join(tmp, "v42-asn-research-state.json")
+	outPath := filepath.Join(tmp, "report.json")
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	hard, hardErr := discoveryinput.ReadDiscoveryBlockFeed(relDir, dataDir, filepath.Join(relDir, "geoip_RU_v41_blocked_ip_exclusions.txt"))
+	checkMasks := loadResearchCoverageFrom(relDir, dataDir, &hard)
+	if hardErr != nil || len(checkMasks.Errors) > 0 {
+		t.Fatalf("fixture masks invalid: hardErr=%v masksErrors=%v", hardErr, checkMasks.Errors)
+	}
+
+	err = RunASNAuditWithOptions(ASNAuditOptions{
+		StatePath:               statePath,
+		ReleaseDir:              relDir,
+		DataDir:                 dataDir,
+		OutPath:                 outPath,
+		BGPBaselinePath:         bgpBase,
+		BGPCurrentPath:          bgpCur,
+		RIRDelegatedPath:        rirDel,
+		RIRTransfersPath:        rirTr,
+		OfficialPublicationsDir: pubsDir,
+		MaxDiscoveryQueries:     2,
+		SetMaxDiscovery:         true,
+		MaxResearch:             0,
+		HTTPClient:              mockClient,
+		Now:                     func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("RunASNAuditWithOptions failed: %v", err)
+	}
+
+	report, err := readJSONMap(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disc := report["discovery"].(map[string]any)
+	covDisc := disc["coverage_discovery"].(map[string]any)
+	if covDisc["masks_complete"] != true {
+		t.Fatalf("expected masks_complete=true, got %+v (release err checks)", covDisc)
+	}
+	if fmt.Sprint(covDisc["suppressed_covered"]) != "1" || fmt.Sprint(covDisc["inactive_monitoring"]) != "1" || fmt.Sprint(covDisc["reviewable"]) != "2" {
+		t.Fatalf("unexpected coverage_discovery summary: %+v", covDisc)
+	}
+
+	state, err := loadResearchProgress(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cands := state["candidates"].(map[string]any)
+
+	// Fully covered AS64701 must be suppressed as ALREADY_COVERED / MONITORING_ONLY.
+	covered := cands["64701"].(map[string]any)
+	if covered["lifecycle_status"] != "ALREADY_COVERED" || covered["monitoring_mode"] != "MONITORING_ONLY" || covered["noisy_pr_suppressed"] != true || covered["pr_eligible"] != false || covered["automatic_admission"] != false {
+		t.Fatalf("expected AS64701 suppressed as ALREADY_COVERED, got %+v", covered)
+	}
+
+	// No-prefix AS64700 must be INACTIVE_MONITORING.
+	inactive := cands["64700"].(map[string]any)
+	if inactive["lifecycle_status"] != "INACTIVE_MONITORING" || inactive["pr_eligible"] != false || inactive["automatic_admission"] != false {
+		t.Fatalf("expected AS64700 INACTIVE_MONITORING, got %+v", inactive)
+	}
+
+	// Uncovered AS64501 (BGP new route) must carry KNOWN_ASN_NEW_ANNOUNCEMENT and rank.
+	bgpCand := cands["64501"].(map[string]any)
+	if !containsString(researchStrings(bgpCand["priority_categories"]), PriorityKnownASNNewAnnouncement) || fmt.Sprint(bgpCand["priority_rank"]) != "7" || bgpCand["automatic_admission"] != false {
+		t.Fatalf("unexpected AS64501 priority metadata: %+v", bgpCand)
+	}
+
+	// Uncovered AS64702 (official publication) must carry RU_CLOUD and rank 3.
+	pubCand := cands["64702"].(map[string]any)
+	if !containsString(researchStrings(pubCand["priority_categories"]), PriorityRUCloud) || fmt.Sprint(pubCand["priority_rank"]) != "3" || pubCand["automatic_admission"] != false {
+		t.Fatalf("unexpected AS64702 priority metadata: %+v", pubCand)
+	}
 }

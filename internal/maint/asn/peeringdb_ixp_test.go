@@ -226,3 +226,58 @@ func TestPeeringDBIXPPartialRIRAndStateMerge(t *testing.T) {
 		t.Fatalf("lost IXP checkpoint: %+v", merged)
 	}
 }
+
+func TestDiscoverPeeringDBRussianIXPIncludesRegionalAndDeduplicates(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	state := map[string]any{"candidates": map[string]any{}}
+	client := ixpTestClient(t, func(req *http.Request) (int, any) {
+		rows := []map[string]any{}
+		if req.URL.Query().Get("ix_id") == "100" {
+			rows = append(rows,
+				map[string]any{"asn": 64530, "ix_id": 100, "name": "MSK-IX Moscow: ForeignRU", "status": "ok", "operational": true},
+				map[string]any{"asn": 64531, "ix_id": 100, "name": "MSK-IX Moscow: RegionalRU", "status": "ok", "operational": true},
+				map[string]any{"asn": 64532, "ix_id": 100, "name": "MSK-IX Moscow: RegionalKZ", "status": "ok", "operational": true},
+			)
+		}
+		return 200, map[string]any{"data": rows}
+	})
+	fetch := func(endpoint string) (map[string]any, error) {
+		u, _ := url.Parse(endpoint)
+		res := u.Query().Get("resource")
+		country := "RU"
+		switch res {
+		case "AS64530":
+			country = "NL"
+		case "AS64532":
+			country = "KZ"
+		}
+		return map[string]any{"status": "ok", "data": map[string]any{
+			"located_resources": []any{map[string]any{"resource": res, "location": country}},
+			"parameters":        map[string]any{"query_resource": res},
+		}}, nil
+	}
+	wait := func(context.Context, time.Duration) error { return nil }
+
+	report := discoverPeeringDBRussianIXP(context.Background(), state, nil, nil, client, fetch, now, wait)
+	if report["status"] != "COLLECTED" || report["automatic_admission"] != false {
+		t.Fatalf("unexpected report: %+v", report)
+	}
+	entries := state["candidates"].(map[string]any)
+	if len(entries) != 3 {
+		t.Fatalf("expected 3 IXP candidates (foreign + RU + KZ), got %+v", entries)
+	}
+	foreign := entries["64530"].(map[string]any)
+	if foreign["discovery_source"] != "peeringdb:ixp:MSK-IX" || !containsString(researchStrings(foreign["priority_categories"]), PriorityForeignRegisteredRU) || fmt.Sprint(foreign["priority_rank"]) != "1" || foreign["automatic_admission"] != false {
+		t.Fatalf("unexpected foreign member: %+v", foreign)
+	}
+	regionalRU := entries["64531"].(map[string]any)
+	if regionalRU["discovery_source"] != "peeringdb:ru-ixp-member:MSK-IX" || !containsString(researchStrings(regionalRU["priority_categories"]), PriorityRegionalOperator) || fmt.Sprint(regionalRU["priority_rank"]) != "5" || regionalRU["automatic_admission"] != false {
+		t.Fatalf("unexpected regional RU member: %+v", regionalRU)
+	}
+
+	// Second run after cooldown must deduplicate regional members already discovered.
+	report2 := discoverPeeringDBRussianIXP(context.Background(), state, nil, nil, client, fetch, now.Add(7*24*time.Hour), wait)
+	if report2["status"] != "COLLECTED" || len(report2["candidates"].([]map[string]any)) != 0 {
+		t.Fatalf("expected deduplicated empty rerun, got %+v", report2)
+	}
+}

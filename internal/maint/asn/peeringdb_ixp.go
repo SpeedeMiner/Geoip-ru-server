@@ -168,6 +168,21 @@ func ixpDiscoverySources(entry map[string]any) []string {
 	return out
 }
 
+func allIXPDiscoverySources(entry map[string]any) []string {
+	sources := researchStrings(entry["evidence_sources"], entry["discovery_sources"])
+	if s := researchText(entry["discovery_source"]); s != "" {
+		sources = researchStrings(sources, []string{s})
+	}
+	out := []string{}
+	for _, source := range sources {
+		if (strings.HasPrefix(source, "peeringdb:ixp:") && len(source) > len("peeringdb:ixp:")) ||
+			(strings.HasPrefix(source, "peeringdb:ru-ixp-member:") && len(source) > len("peeringdb:ru-ixp-member:")) {
+			out = append(out, source)
+		}
+	}
+	return out
+}
+
 func ixpRegionalCountry(country string) bool {
 	return country == "RU" || country == "BY" || country == "KZ"
 }
@@ -208,6 +223,17 @@ func peeringDBIXPRIRCountry(asn uint32, fetch auditJSONFetcher) (string, error) 
 // discoverPeeringDBIXP enqueues advisory candidates into the existing
 // research state. Only a completed scan starts the seven-day cooldown.
 func discoverPeeringDBIXP(ctx context.Context, state map[string]any, known, guards map[uint32]bool, client *http.Client, fetch auditJSONFetcher, now time.Time, wait func(context.Context, time.Duration) error) map[string]any {
+	return discoverPeeringDBIXPWithOptions(ctx, state, known, guards, client, fetch, now, wait, false)
+}
+
+// discoverPeeringDBRussianIXP enqueues both foreign-registered and regional
+// RU/BY/KZ IXP members while preserving caps, deduplication, and advisory-only
+// semantics.
+func discoverPeeringDBRussianIXP(ctx context.Context, state map[string]any, known, guards map[uint32]bool, client *http.Client, fetch auditJSONFetcher, now time.Time, wait func(context.Context, time.Duration) error) map[string]any {
+	return discoverPeeringDBIXPWithOptions(ctx, state, known, guards, client, fetch, now, wait, true)
+}
+
+func discoverPeeringDBIXPWithOptions(ctx context.Context, state map[string]any, known, guards map[uint32]bool, client *http.Client, fetch auditJSONFetcher, now time.Time, wait func(context.Context, time.Duration) error, includeRegional bool) map[string]any {
 	report := map[string]any{"status": "SKIPPED", "automatic_admission": false, "candidates": []map[string]any{}, "warnings": []string{}}
 	last := researchTime(state["peeringdb_ixp_last_run_at"])
 	if !last.IsZero() && !last.After(now) && now.Sub(last) < 7*24*time.Hour {
@@ -224,7 +250,11 @@ func discoverPeeringDBIXP(ctx context.Context, state map[string]any, known, guar
 	asns := make([]uint32, 0, len(members))
 	for asn := range members {
 		entry, _ := candidates[fmt.Sprint(asn)].(map[string]any)
-		if _, denied := peeringDBIXPTransitDenylist[asn]; denied || known[asn] || guards[asn] || entry["lifecycle_status"] == "REJECTED_POLICY" || len(ixpDiscoverySources(entry)) > 0 {
+		seen := len(ixpDiscoverySources(entry)) > 0
+		if includeRegional {
+			seen = len(allIXPDiscoverySources(entry)) > 0
+		}
+		if _, denied := peeringDBIXPTransitDenylist[asn]; denied || known[asn] || guards[asn] || entry["lifecycle_status"] == "REJECTED_POLICY" || seen {
 			continue
 		}
 		asns = append(asns, asn)
@@ -258,15 +288,39 @@ func discoverPeeringDBIXP(ctx context.Context, state map[string]any, known, guar
 			break
 		}
 		lastChecked = asn
-		if country == "" || ixpRegionalCountry(country) {
+		regional := ixpRegionalCountry(country)
+		if country == "" || (regional && !includeRegional) {
 			continue
 		}
 		sources, reasons := []string{}, []string{}
 		for _, name := range sortedKeys(members[asn]) {
-			sources = append(sources, "peeringdb:ixp:"+name)
-			reasons = append(reasons, "PeeringDB member at "+name+" (non-RIR-RU/BY/KZ ASN)")
+			if regional {
+				sources = append(sources, "peeringdb:ru-ixp-member:"+name)
+				reasons = append(reasons, "PeeringDB regional member at "+name)
+			} else {
+				sources = append(sources, "peeringdb:ixp:"+name)
+				reasons = append(reasons, "PeeringDB member at "+name+" (non-RIR-RU/BY/KZ ASN)")
+			}
 		}
-		rows = append(rows, map[string]any{"asn": asn, "discovery_sources": sources, "discovery_reasons": reasons, "discovery_source": sources[0], "discovery_reason": reasons[0], "registration_country": country, "automatic_admission": false})
+		cats, rank := ClassifyDiscoveryPriority(DiscoveryCandidateInput{
+			ASN:                asn,
+			Country:            country,
+			DiscoverySources:   sources,
+			DiscoveryReasons:   reasons,
+			IsRussianIXPMember: includeRegional,
+			AutomaticAdmission: false,
+		})
+		rows = append(rows, map[string]any{
+			"asn":                  asn,
+			"discovery_sources":    sources,
+			"discovery_reasons":    reasons,
+			"discovery_source":     sources[0],
+			"discovery_reason":     reasons[0],
+			"registration_country": country,
+			"priority_categories":  cats,
+			"priority_rank":        rank,
+			"automatic_admission":  false,
+		})
 	}
 	if lastChecked != 0 {
 		state["peeringdb_ixp_cursor_asn"] = lastChecked
