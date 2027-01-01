@@ -2,6 +2,8 @@ package maint
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -757,26 +759,28 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 
 // MaintenanceActionsOptions configures geoip-ctl maint actions from-reports.
 type MaintenanceActionsOptions struct {
-	StatePath         string
-	FindingsStatePath string
-	ResearchStatePath string
-	ReleaseDir        string
-	ASNAuditPath      string
-	TelegramCIDRPath  string
-	ReviewPath        string
-	ReviewDatesPath   string
-	RUBlockedFPPath   string
-	CleanupCandidates []cleanup.Candidate
-	CleanupCoverage   *cleanup.CoverageSnapshot
-	DataDir           string
-	CompanyTXTPath    string
-	BaseSHA           string
-	MaxActions        int
-	SetMaxActions     bool
-	AsOf              string
-	DryRun            bool
-	OutPath           string
-	Now               func() time.Time
+	StatePath              string
+	FindingsStatePath      string
+	ResearchStatePath      string
+	ReleaseDir             string
+	ASNAuditPath           string
+	TelegramCIDRPath       string
+	ReviewPath             string
+	ReviewDatesPath        string
+	RUBlockedFPPath        string
+	RegressionFixturesPath string
+	GroundTruthPanelPath   string
+	CleanupCandidates      []cleanup.Candidate
+	CleanupCoverage        *cleanup.CoverageSnapshot
+	DataDir                string
+	CompanyTXTPath         string
+	BaseSHA                string
+	MaxActions             int
+	SetMaxActions          bool
+	AsOf                   string
+	DryRun                 bool
+	OutPath                string
+	Now                    func() time.Time
 }
 
 func loadMaintenanceActionsState(path string) (map[string]any, error) {
@@ -1145,11 +1149,101 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		}
 	}
 
+	var regUpdated map[string]string
+	var regTouched []string
+	var regFixturesSummary map[string]any
+	if opts.RegressionFixturesPath != "" {
+		rawReg, rErr := os.ReadFile(opts.RegressionFixturesPath)
+		if rErr != nil {
+			if !os.IsNotExist(rErr) {
+				return fmt.Errorf("read regression fixtures plan: %w", rErr)
+			}
+			regFixturesSummary = map[string]any{
+				"plan_path":          opts.RegressionFixturesPath,
+				"candidate_count":    0,
+				"applied_candidates": 0,
+				"touched_files":      []string{},
+				"has_changes":        false,
+			}
+		} else {
+			var regPlan RegressionFixturePlan
+			if err := json.Unmarshal(rawReg, &regPlan); err != nil {
+				return fmt.Errorf("parse regression fixtures plan: %w", err)
+			}
+			if regPlan.Schema != "v42-regression-fixture-plan-v1" {
+				return fmt.Errorf("invalid regression fixture plan schema %q", regPlan.Schema)
+			}
+			gtPath := opts.GroundTruthPanelPath
+			if gtPath == "" {
+				if filepath.Base(filepath.Clean(dataDir)) == "data" {
+					gtPath = filepath.Join(filepath.Dir(filepath.Clean(dataDir)), "eval", "v42-ground-truth-panel.tsv")
+				} else {
+					gtPath = ".github/eval/v42-ground-truth-panel.tsv"
+				}
+			}
+			minConf := regPlan.MinConfirmations
+			if minConf < defaultRegressionMinConfirmations {
+				minConf = defaultRegressionMinConfirmations
+			}
+			var appliedCount int
+			regUpdated, regTouched, appliedCount, err = RenderRegressionFixtureUpdates(&regPlan, RegressionFixtureOptions{
+				MinConfirmations:     minConf,
+				AsOf:                 now,
+				RoutingFixturesPath:  filepath.Join(dataDir, "v41-routing-fixtures.tsv"),
+				GroundTruthPanelPath: gtPath,
+				ControlDomainsPath:   filepath.Join(dataDir, "v42-dns-audit-domains.tsv"),
+				TelegramFeedPath:     filepath.Join(dataDir, telegramPlanFile),
+			}, updatedContents)
+			if err != nil {
+				return fmt.Errorf("render regression fixture updates: %w", err)
+			}
+			if len(regUpdated) > 0 {
+				touchedSet := map[string]bool{}
+				for _, f := range touchedFiles {
+					touchedSet[f] = true
+				}
+				for name, content := range regUpdated {
+					updatedContents[name] = content
+				}
+				for _, f := range regTouched {
+					if !touchedSet[f] {
+						touchedSet[f] = true
+						touchedFiles = append(touchedFiles, f)
+					}
+				}
+				sort.Strings(touchedFiles)
+			}
+			if regTouched == nil {
+				regTouched = []string{}
+			}
+			regFixturesSummary = map[string]any{
+				"schema":             regPlan.Schema,
+				"plan_path":          opts.RegressionFixturesPath,
+				"candidate_count":    len(regPlan.Candidates),
+				"applied_candidates": appliedCount,
+				"touched_files":      regTouched,
+				"has_changes":        len(regUpdated) > 0,
+			}
+		}
+	}
+
 	hasChanges := len(touchedFiles) > 0
 	batchFP := ""
 	batchID := ""
 	if hasChanges {
-		batchFP = maintenanceBatchFingerprint(selected)
+		if len(regUpdated) == 0 {
+			batchFP = maintenanceBatchFingerprint(selected)
+		} else {
+			h := sha256.New()
+			h.Write([]byte(maintenanceBatchFingerprint(selected)))
+			for _, name := range sortedKeys(mapFromStringKeys(regUpdated)) {
+				h.Write([]byte("\x00"))
+				h.Write([]byte(name))
+				h.Write([]byte("\x00"))
+				h.Write([]byte(regUpdated[name]))
+			}
+			batchFP = hex.EncodeToString(h.Sum(nil))
+		}
 		batchID = fmt.Sprintf("mnt-%s-%s", now.UTC().Format("20060102T150405Z"), batchFP[:12])
 	}
 
@@ -1234,6 +1328,9 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 	}
 	if opts.TelegramCIDRPath != "" {
 		plan["telegram_cidr_audit_status"] = telegramAuditStatus
+	}
+	if regFixturesSummary != nil {
+		plan["regression_fixtures"] = regFixturesSummary
 	}
 	return writeJSON(opts.OutPath, plan)
 }

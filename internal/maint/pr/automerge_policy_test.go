@@ -353,3 +353,48 @@ func TestAutoMergePolicyHardBanMandatoryHardExclusions(t *testing.T) {
 		})
 	}
 }
+
+func TestRegressionFixturePlanTargetsAndNoAutoMerge(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	plan := map[string]any{
+		"has_changes":   true,
+		"touched_files": []string{".github/data/v41-routing-fixtures.tsv", ".github/eval/v42-ground-truth-panel.tsv", ".github/data/v42-dns-audit-domains.tsv"},
+		"actions":       []map[string]any{},
+		"updated_contents": map[string]any{
+			"v41-routing-fixtures.tsv":   "rf-content\n",
+			"v42-ground-truth-panel.tsv": "gt-content\n",
+			"v42-dns-audit-domains.tsv":  "dom-content\n",
+		},
+		"regression_fixtures": map[string]any{
+			"has_changes": true,
+		},
+	}
+
+	targets, relPaths, err := resolveManagedPlanTargets("maintenance", plan)
+	if err != nil {
+		t.Fatalf("resolveManagedPlanTargets failed: %v", err)
+	}
+	if _, ok := targets[".github/eval/v42-ground-truth-panel.tsv"]; !ok {
+		t.Fatalf("expected .github/eval/v42-ground-truth-panel.tsv in targets, got %v", relPaths)
+	}
+	if _, ok := targets[".github/data/v42-dns-audit-domains.tsv"]; !ok {
+		t.Fatalf("expected .github/data/v42-dns-audit-domains.tsv in targets, got %v", relPaths)
+	}
+	if maintenanceAutoMergeEligibleAt(plan, now) {
+		t.Fatalf("regression fixture plan must never be eligible for auto-merge")
+	}
+
+	// Immutable mandatory hard exclusion files remain strictly rejected even with regression_fixtures.
+	badPlan := map[string]any{
+		"has_changes": true,
+		"updated_contents": map[string]any{
+			"v41-global-infrastructure-asns.tsv": "bad\n",
+		},
+		"regression_fixtures": map[string]any{
+			"has_changes": true,
+		},
+	}
+	if _, _, err := resolveManagedPlanTargets("maintenance", badPlan); err == nil {
+		t.Fatalf("expected immutable mandatory hard exclusion file to be rejected")
+	}
+}

@@ -32,6 +32,7 @@ func DefaultRUReachabilityRunner(client *http.Client, budget int) *reachability.
 	}
 	sources := []reachability.ProbeSource{
 		&reachability.GlobalpingSource{
+			Token:      strings.TrimSpace(os.Getenv("GLOBALPING_TOKEN")),
 			HTTPClient: client,
 			Limit:      4,
 		},

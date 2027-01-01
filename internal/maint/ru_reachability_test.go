@@ -639,3 +639,25 @@ func TestDNSBGPAuditIntegratesRUReachabilityOffline(t *testing.T) {
 		t.Fatalf("expected finding enriched with operator divergence: %v", f0)
 	}
 }
+
+func TestDefaultRUReachabilityRunnerReadsGlobalpingToken(t *testing.T) {
+	t.Setenv("GLOBALPING_TOKEN", "  dummy-env-token  ")
+	runner := DefaultRUReachabilityRunner(nil, 5)
+	if len(runner.Sources) == 0 {
+		t.Fatalf("expected at least GlobalpingSource")
+	}
+	gp, ok := runner.Sources[0].(*reachability.GlobalpingSource)
+	if !ok {
+		t.Fatalf("expected GlobalpingSource first, got %T", runner.Sources[0])
+	}
+	if gp.Token != "dummy-env-token" {
+		t.Fatalf("expected trimmed token, got %q", gp.Token)
+	}
+
+	t.Setenv("GLOBALPING_TOKEN", "")
+	anonRunner := DefaultRUReachabilityRunner(nil, 5)
+	gpAnon, ok := anonRunner.Sources[0].(*reachability.GlobalpingSource)
+	if !ok || gpAnon.Token != "" {
+		t.Fatalf("expected empty token in anonymous mode, got %T token=%q", anonRunner.Sources[0], gpAnon.Token)
+	}
+}

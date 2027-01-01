@@ -298,6 +298,7 @@ jobs:
           MAX_DUE_ITEMS: ${{ inputs.max_due_items || '20' }}
           MAX_REVIEW_ITEMS: ${{ inputs.max_review_items || '25' }}
           TELEGRAM_AUDIT_READY: ${{ steps.telegram.outputs.ready }}
+          GLOBALPING_TOKEN: ${{ secrets.GLOBALPING_TOKEN }}
         run: |
           set -euo pipefail
           common_flags=()
@@ -373,6 +374,27 @@ jobs:
             exit "$rc"
           fi
 
+          regfix_flags_for_actions=()
+          dns_bgp_src=""
+          if [[ -f "$RUNNER_TEMP/v42-maint-out/dns_bgp_audit.json" ]]; then
+            dns_bgp_src="$RUNNER_TEMP/v42-maint-out/dns_bgp_audit.json"
+          elif [[ -f "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json" ]]; then
+            dns_bgp_src="$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json"
+          fi
+          if [[ -n "$dns_bgp_src" ]]; then
+            regfix_flags=(--dns-bgp "$dns_bgp_src" --min-confirmations 2 --output "$RUNNER_TEMP/v42-maint-out/regression_fixture_plan.json")
+            if [[ -n "$AS_OF" ]]; then
+              regfix_flags+=(--as-of "$AS_OF")
+            fi
+            if /tmp/geoip-ctl maint regression-fixtures "${regfix_flags[@]}"; then
+              regfix_count="$(jq -r '.candidates | length' "$RUNNER_TEMP/v42-maint-out/regression_fixture_plan.json")"
+              echo "Regression fixture candidates (min_confirmations=2): $regfix_count" >> "$GITHUB_STEP_SUMMARY"
+              regfix_flags_for_actions=(--regression-fixtures "$RUNNER_TEMP/v42-maint-out/regression_fixture_plan.json")
+            else
+              echo "::warning::regression-fixtures planning failed; continuing maintenance"
+            fi
+          fi
+
           telegram_flags=()
           if [[ "$TELEGRAM_AUDIT_READY" == "true" ]]; then
             telegram_flags+=(--telegram-cidr-audit "$RUNNER_TEMP/v42-maint-out/telegram_cidr_audit.json")
@@ -391,28 +413,10 @@ jobs:
             --review-dates "$RUNNER_TEMP/v42-maint-out/review-after/report.json" \
             "${telegram_flags[@]}" \
             "${ru_blocked_fp_flags[@]}" \
+            "${regfix_flags_for_actions[@]}" \
             --base-sha "$GITHUB_SHA" \
             --output "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \
             "${common_flags[@]}"
-
-          dns_bgp_src=""
-          if [[ -f "$RUNNER_TEMP/v42-maint-out/dns_bgp_audit.json" ]]; then
-            dns_bgp_src="$RUNNER_TEMP/v42-maint-out/dns_bgp_audit.json"
-          elif [[ -f "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json" ]]; then
-            dns_bgp_src="$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json"
-          fi
-          if [[ -n "$dns_bgp_src" ]]; then
-            regfix_flags=(--dns-bgp "$dns_bgp_src" --min-confirmations 2 --output "$RUNNER_TEMP/v42-maint-out/regression_fixture_plan.json")
-            if [[ -n "$AS_OF" ]]; then
-              regfix_flags+=(--as-of "$AS_OF")
-            fi
-            if /tmp/geoip-ctl maint regression-fixtures "${regfix_flags[@]}"; then
-              regfix_count="$(jq -r '.candidates | length' "$RUNNER_TEMP/v42-maint-out/regression_fixture_plan.json")"
-              echo "Regression fixture candidates (min_confirmations=2): $regfix_count" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "::warning::regression-fixtures planning failed; continuing maintenance"
-            fi
-          fi
 
           has_changes="$(jq -r '.has_changes' "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json")"
           if [[ "$has_changes" == "true" && "$DRY_RUN" != "true" && "$TOKEN_OK" != "true" ]]; then
