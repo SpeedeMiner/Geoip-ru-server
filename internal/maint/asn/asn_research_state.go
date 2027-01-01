@@ -624,6 +624,7 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 			unavailable++
 		}
 		if dnsPending {
+			row["routing_confirmations"] = confirmRoutingObservations(asn, entry, row, masks, requested)
 			results, _ := entry["dns_research_results"].(map[string]any)
 			if results == nil {
 				results = map[string]any{}
