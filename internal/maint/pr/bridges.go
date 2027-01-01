@@ -65,6 +65,9 @@ func admissionPolicyClassForTSV(value string) string {
 func loadAdmissionResearchState(path string) (map[string]any, error) {
 	return planning.LoadAdmissionResearchState(path)
 }
+func loadFindingsProgress(path string) (map[string]any, error) {
+	return maintasn.LoadFindingsProgress(path)
+}
 func telegramSyncAction(report planning.TelegramCIDRReport, local []string, now time.Time) (map[string]any, error) {
 	return planning.TelegramSyncAction(report, local, now)
 }
@@ -96,6 +99,7 @@ var reviewSpecs = func() []reviewSpec {
 	return out
 }()
 var planningImmutableFiles = planning.PlanningImmutableFiles()
+var planningActionTypes = planning.PlanningActionTypes()
 var planningCoverageFiles = planning.PlanningCoverageFiles()
 
 func validateTelegramSyncAction(action map[string]any, now time.Time) error {
@@ -291,6 +295,7 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 	return planning.RunASNAdmissionPlanWithOptions(opts)
 }
 
+const planningStaticFile = "v41-static-overrides.tsv"
 const planningBYOIPFile = "v41-reviewed-corporate-byoip.tsv"
 const planningRetentionFile = "v41-temporary-release-retention.tsv"
 const planningRegionalFile = "v41-regional-admission-exclusions.tsv"

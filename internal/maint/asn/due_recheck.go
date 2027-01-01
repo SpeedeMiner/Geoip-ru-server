@@ -231,7 +231,16 @@ func runASNDueRecheck(opts ASNAuditOptions) error {
 		case "MOAS_OR_ORIGIN_CHANGE":
 			result = recheckMOAS(target, entry, corporateGroups(targets), guards, fetch)
 		case "GLOBAL_GUARD_OVERLAP":
-			if !guards[asn] {
+			if !known[asn] {
+				result = findingResult{
+					status:     "RESOLVED",
+					sub:        "REMOVED_FROM_COMPANY_REGISTRY",
+					severity:   "INFO",
+					action:     "NONE",
+					resolution: "ASN is no longer present in company registry",
+					evidence:   map[string]any{"asn": asn, "type": ftype, "in_company_registry": false, "is_global_guard": guards[asn]},
+				}
+			} else if !guards[asn] {
 				result = findingResult{
 					status:     "RESOLVED",
 					sub:        "GLOBAL_GUARD_CLEARED",

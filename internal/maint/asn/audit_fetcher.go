@@ -144,10 +144,34 @@ func (l *auditRequestLimiter) wait(ctx context.Context, endpoint string) error {
 	}
 }
 
-// auditFetcher retains the 8s HTTP timeout, a 250ms global safety interval,
+const (
+	// DefaultAuditFetchMaxAttempts bounds transient retries for research HTTP fetches.
+	DefaultAuditFetchMaxAttempts = 3
+	// HardAuditFetchMaxAttempts caps caller-supplied retry counts.
+	HardAuditFetchMaxAttempts = 4
+	// DefaultAuditFetchRetryDelay is the base exponential backoff delay between retries.
+	DefaultAuditFetchRetryDelay = 2 * time.Second
+)
+
+// AuditFetcher retains the 8s HTTP timeout, a 250ms global safety interval,
 // successful-response caching and bounded retries. Source-specific limits
 // additionally respect each upstream's published concurrency/rate policy.
 func AuditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
+	return AuditFetcherWithRetry(ctx, client, DefaultAuditFetchMaxAttempts, DefaultAuditFetchRetryDelay)
+}
+
+// AuditFetcherWithRetry creates a rate-limited audit JSON fetcher with bounded
+// exponential-backoff retries for transient network errors and HTTP 429/5xx.
+func AuditFetcherWithRetry(ctx context.Context, client *http.Client, maxAttempts int, retryDelay time.Duration) auditJSONFetcher {
+	if maxAttempts <= 0 {
+		maxAttempts = DefaultAuditFetchMaxAttempts
+	}
+	if maxAttempts > HardAuditFetchMaxAttempts {
+		maxAttempts = HardAuditFetchMaxAttempts
+	}
+	if retryDelay < 0 {
+		retryDelay = 0
+	}
 	var cacheMu sync.RWMutex
 	cache := map[string]map[string]any{}
 	var paceMu sync.Mutex
@@ -228,7 +252,7 @@ func AuditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 		}
 		policy := auditSourcePolicyForHost(parsed.Hostname())
 		limiter := limiters[key]
-		for attempt := 0; attempt < 2; attempt++ {
+		for attempt := 0; attempt < maxAttempts; attempt++ {
 			if err := reserveSlot(); err != nil {
 				return nil, err
 			}
@@ -276,6 +300,7 @@ func AuditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 					}
 					retryable = true
 				} else if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusTooManyRequests &&
+					resp.StatusCode != http.StatusInternalServerError &&
 					resp.StatusCode != http.StatusBadGateway && resp.StatusCode != http.StatusServiceUnavailable &&
 					resp.StatusCode != http.StatusGatewayTimeout {
 					responseErr = fmt.Errorf("source HTTP %d", resp.StatusCode)
@@ -287,8 +312,8 @@ func AuditFetcher(ctx context.Context, client *http.Client) auditJSONFetcher {
 			if responseErr != nil {
 				return nil, responseErr
 			}
-			if attempt == 0 && policy.retry && retryable {
-				if err := pause(2 * time.Second); err != nil {
+			if attempt+1 < maxAttempts && policy.retry && retryable {
+				if err := pause(retryDelay * time.Duration(1<<attempt)); err != nil {
 					return nil, err
 				}
 				continue

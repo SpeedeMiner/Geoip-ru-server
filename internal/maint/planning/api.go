@@ -64,6 +64,13 @@ func PlanningImmutableFiles() map[string]bool {
 	}
 	return out
 }
+func PlanningActionTypes() map[string]bool {
+	out := make(map[string]bool, len(planningActionTypes))
+	for k, v := range planningActionTypes {
+		out[k] = v
+	}
+	return out
+}
 func PlanningCoverageFiles() map[string]bool {
 	out := make(map[string]bool, len(planningCoverageFiles))
 	for k, v := range planningCoverageFiles {

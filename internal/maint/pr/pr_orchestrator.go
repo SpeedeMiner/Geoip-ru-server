@@ -185,21 +185,23 @@ func ClosedPRCooldownActive(state map[string]any, kind, evidenceFingerprint stri
 
 // SyncManagedPROptions configures an isolated create/update/noop PR lifecycle sync.
 type SyncManagedPROptions struct {
-	Kind                string // "admission" or "maintenance"
-	Repo                string
-	Branch              string
-	BatchID             string
-	HeadSHA             string
-	BaseSHA             string
-	ExpectedPrevHeadSHA string
-	Title               string
-	Body                string
-	EvidenceFingerprint string
-	AutoMergeEnabled    bool
-	MaxRetries          int
-	MaxEvidenceAgeDays  int
-	AllowedAuthors      map[string]bool
-	Now                 time.Time
+	Kind                   string // "admission" or "maintenance"
+	Repo                   string
+	Branch                 string
+	BatchID                string
+	HeadSHA                string
+	BaseSHA                string
+	ExpectedPrevHeadSHA    string
+	expectedAltPrevHeadSHA string
+	Title                  string
+	Body                   string
+	EvidenceFingerprint    string
+	AutoMergeEnabled       bool
+	AllowStaleRefresh      bool
+	MaxRetries             int
+	MaxEvidenceAgeDays     int
+	AllowedAuthors         map[string]bool
+	Now                    time.Time
 }
 
 // SyncManagedPRResult summarizes the outcome of SyncManagedPR.
@@ -441,7 +443,17 @@ func SyncManagedPR(state map[string]any, transport PRTransport, opts SyncManaged
 	if expectedPrev == "" {
 		expectedPrev = findPreviousBranchHeadSHA(state, kind, branch)
 	}
-	if safe, reason := CheckManagedBranchSafety(openPRs, branch, expectedPrev, "", opts.AllowedAuthors); !safe {
+	var safe bool
+	var reason string
+	if opts.AllowStaleRefresh {
+		safe, reason = CheckManagedBranchSafetyForRefresh(openPRs, branch, expectedPrev, opts.BaseSHA, opts.AllowedAuthors)
+		if !safe && reason == "manual_commits_on_managed_branch" && opts.expectedAltPrevHeadSHA != "" {
+			safe, reason = CheckManagedBranchSafetyForRefresh(openPRs, branch, opts.expectedAltPrevHeadSHA, opts.BaseSHA, opts.AllowedAuthors)
+		}
+	} else {
+		safe, reason = CheckManagedBranchSafety(openPRs, branch, expectedPrev, "", opts.AllowedAuthors)
+	}
+	if !safe {
 		res.Status = "LOCKED"
 		res.Reason = reason
 		return res
@@ -1231,27 +1243,19 @@ func maintenanceAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
 	syncCount := 0
 	correctiveCount := 0
 	for _, action := range actions {
+		decision := EvaluateActionAutoMergePolicy(action, "maintenance", now)
+		if !decision.AutoMerge {
+			return false
+		}
 		switch action["action_type"] {
 		case "RENEW_REVIEW_DATE":
 		case "SYNC_TELEGRAM_OFFICIAL_CIDRS":
-			if validateTelegramSyncAction(action, now) != nil {
-				return false
-			}
 			syncCount++
 		case "REMOVE_STALE_RULE":
-			reason, ok := action["reason"].(string)
-			if action["source"] != "findings" || !ok || !strings.Contains(reason, "OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP") {
-				return false
+			if isCorrectiveGlobalGuardRemoval(action) {
+				correctiveCount++
 			}
-			target, ok := action["target_file"].(string)
-			if !ok {
-				return false
-			}
-			target = filepath.Base(strings.ReplaceAll(target, "\\", "/"))
-			if target != companyPlanFile && target != policyPlanFile && target != overlayPlanFile {
-				return false
-			}
-			correctiveCount++
+		case "ADJUST_STATIC_OVERRIDE", "UPDATE_VERIFIED_PREFIXES":
 		default:
 			return false
 		}
@@ -1278,6 +1282,9 @@ func maintenanceAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
 		}
 		name := filepath.Base(strings.ReplaceAll(file, "\\", "/"))
 		if name == "" {
+			return false
+		}
+		if planningImmutableFiles[name] {
 			return false
 		}
 		if name == telegramPlanFile && file != ".github/data/"+telegramPlanFile {
@@ -1745,9 +1752,21 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		return finish(res)
 	}
 	prevHead := findPreviousBranchHeadSHA(state, kind, branch)
-	if safe, reason := CheckManagedBranchSafety(openPRs, branch, prevHead, "", nil); !safe {
+	planBaseSHA := strings.TrimSpace(researchText(plan["base_sha"]))
+	allowStaleRefresh := false
+	if len(openPRs) == 1 && planBaseSHA != "" && openPRs[0].BaseRefOid != "" && openPRs[0].BaseRefOid != planBaseSHA {
+		allowStaleRefresh = true
+	}
+	var safe bool
+	var safeReason string
+	if allowStaleRefresh {
+		safe, safeReason = CheckManagedBranchSafetyForRefresh(openPRs, branch, prevHead, planBaseSHA, nil)
+	} else {
+		safe, safeReason = CheckManagedBranchSafety(openPRs, branch, prevHead, "", nil)
+	}
+	if !safe {
 		res.Status = "LOCKED"
-		res.Reason = reason
+		res.Reason = safeReason
 		return finish(res)
 	}
 	if len(openPRs) == 0 {
@@ -1810,7 +1829,6 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		res.Reason = "git_base_sha_unavailable"
 		return finish(res)
 	}
-	planBaseSHA := strings.TrimSpace(researchText(plan["base_sha"]))
 	if planBaseSHA != "" && planBaseSHA != freshBaseSHA {
 		rollback("base_sha_changed", false)
 		res.Status = "BASE_SHA_CHANGED"
@@ -1875,13 +1893,27 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		maintenanceChangesSafe = diffErr == nil && len(changed) > 0
 		actions, actionsErr := planningDecode[[]map[string]any](plan["actions"])
 		corrective, invalidRemoval := false, actionsErr != nil
+		verifiedOverrideTargets := map[string]bool{}
+		verifiedPrefixTargets := map[string]bool{}
 		for _, action := range actions {
-			if action["action_type"] == "REMOVE_STALE_RULE" && action["source"] == "findings" && strings.Contains(researchText(action["reason"]), "OPEN_CORRECTIVE_PR_REMOVE_GLOBAL_GUARD_OVERLAP") {
+			kind := researchText(action["action_type"])
+			baseTarget := actionTargetBase(action)
+			if isCorrectiveGlobalGuardRemoval(action) {
 				corrective = true
 				continue
 			}
-			if action["action_type"] == "REMOVE_STALE_RULE" {
+			if kind == "REMOVE_STALE_RULE" {
+				if isZeroDeltaOverrideRemoval(action) {
+					verifiedOverrideTargets[baseTarget] = true
+					continue
+				}
 				invalidRemoval = true
+			}
+			if kind == "ADJUST_STATIC_OVERRIDE" && isZeroDeltaOverrideRemoval(action) && baseTarget == planningStaticFile {
+				verifiedOverrideTargets[baseTarget] = true
+			}
+			if kind == "UPDATE_VERIFIED_PREFIXES" && EvaluateActionAutoMergePolicy(action, "maintenance", now).AutoMerge {
+				verifiedPrefixTargets[baseTarget] = true
 			}
 		}
 		corrective = corrective && !invalidRemoval
@@ -1890,7 +1922,8 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 			if rel == "" {
 				continue
 			}
-			if !allowed[rel] {
+			base := filepath.Base(strings.ReplaceAll(rel, "\\", "/"))
+			if !allowed[rel] || planningImmutableFiles[base] {
 				maintenanceChangesSafe = false
 				break
 			}
@@ -1903,8 +1936,12 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 			} else if valid && corrective {
 				valid = maintenanceCorrectiveRemovalsOnly(rel, string(before), string(after), actions)
 				changedCompanyTSV = changedCompanyTSV || rel == ".github/data/"+companyPlanFile
+			} else if valid && verifiedOverrideTargets[base] {
+				valid = base != companyPlanFile && base != companyTXTPlanFile && base != policyPlanFile && base != overlayPlanFile && string(after) == targets[rel]
+			} else if valid && verifiedPrefixTargets[base] {
+				valid = isAllowedVerifiedPrefixTarget(base) && string(after) == targets[rel]
 			} else if valid {
-				valid = maintenanceReviewDatesOnly(filepath.Base(rel), string(before), string(after))
+				valid = maintenanceReviewDatesOnly(base, string(before), string(after))
 			}
 			if !valid {
 				maintenanceChangesSafe = false
@@ -1987,18 +2024,20 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 	// ExpectedPrevHeadSHA is set to headSHA because we already verified prevHead
 	// before pushing and the remote managed branch now points at headSHA.
 	syncRes := SyncManagedPR(state, transport, SyncManagedPROptions{
-		Kind:                kind,
-		Repo:                opts.Repo,
-		Branch:              branch,
-		BatchID:             batchID,
-		HeadSHA:             headSHA,
-		BaseSHA:             freshBaseSHA,
-		ExpectedPrevHeadSHA: headSHA,
-		Title:               prTitle,
-		Body:                prBody,
-		EvidenceFingerprint: fp,
+		Kind:                   kind,
+		Repo:                   opts.Repo,
+		Branch:                 branch,
+		BatchID:                batchID,
+		HeadSHA:                headSHA,
+		BaseSHA:                freshBaseSHA,
+		ExpectedPrevHeadSHA:    headSHA,
+		expectedAltPrevHeadSHA: prevHead,
+		Title:                  prTitle,
+		Body:                   prBody,
+		EvidenceFingerprint:    fp,
 		AutoMergeEnabled: (kind == "admission" && admissionAutoMergeEligible(plan)) ||
 			(kind == "maintenance" && maintenanceAutoMergeEligibleAt(plan, now) && maintenanceChangesSafe),
+		AllowStaleRefresh:  allowStaleRefresh,
 		MaxRetries:         DefaultMaxPRRetries,
 		MaxEvidenceAgeDays: DefaultMaxEvidenceAgeDays,
 		Now:                now,
@@ -2009,23 +2048,24 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 
 // ManagedPRReconcileOptions configures RunAdmissionPRReconcileWithOptions.
 type ManagedPRReconcileOptions struct {
-	Mode             string // "reconcile" or "reconcile-maintenance"
-	Repo             string
-	StatePath        string
-	PRsJSONPath      string
-	MainSHA          string
-	DataDir          string
-	ManifestPath     string
-	ReleaseConfirmed bool
-	SnapshotTag      string
-	HasValidToken    bool
-	TokenError       string
-	DryRun           bool
-	OutPath          string
-	Token            string
-	APIBaseURL       string
-	RepoDir          string
-	Now              func() time.Time
+	Mode              string // "reconcile" or "reconcile-maintenance"
+	Repo              string
+	StatePath         string
+	FindingsStatePath string
+	PRsJSONPath       string
+	MainSHA           string
+	DataDir           string
+	ManifestPath      string
+	ReleaseConfirmed  bool
+	SnapshotTag       string
+	HasValidToken     bool
+	TokenError        string
+	DryRun            bool
+	OutPath           string
+	Token             string
+	APIBaseURL        string
+	RepoDir           string
+	Now               func() time.Time
 }
 
 // RunAdmissionPRReconcileWithOptions reconciles managed admission or maintenance
@@ -2143,11 +2183,25 @@ func RunAdmissionPRReconcileWithOptions(opts ManagedPRReconcileOptions) error {
 	if err != nil {
 		return err
 	}
+	var findingsState map[string]any
+	var findingsBefore []byte
+	if opts.FindingsStatePath != "" {
+		if fState, fErr := loadFindingsProgress(opts.FindingsStatePath); fErr == nil {
+			findingsState = fState
+			findingsBefore, err = json.Marshal(findingsState)
+			if err != nil {
+				return err
+			}
+		} else if !os.IsNotExist(fErr) {
+			return fmt.Errorf("load findings-state: %w", fErr)
+		}
+	}
 	res := ReconcileMaintenanceState(state, MaintenanceReconcileInput{
 		GitHubPRs:                 prs,
 		CurrentMainSHA:            opts.MainSHA,
 		PublishedManifest:         manifest,
 		PublishedReleaseConfirmed: opts.ReleaseConfirmed,
+		FindingsState:             findingsState,
 		IsAncestor:                isAnc,
 		HasValidToken:             opts.HasValidToken,
 		TokenError:                opts.TokenError,
@@ -2155,6 +2209,11 @@ func RunAdmissionPRReconcileWithOptions(opts ManagedPRReconcileOptions) error {
 	})
 	if res.Mutated && !opts.DryRun {
 		if _, err := persistStateIfChanged(opts.StatePath, state, before, now); err != nil {
+			return err
+		}
+	}
+	if len(res.AutoClosedFindings) > 0 && findingsState != nil && !opts.DryRun {
+		if _, err := persistStateIfChanged(opts.FindingsStatePath, findingsState, findingsBefore, now); err != nil {
 			return err
 		}
 	}

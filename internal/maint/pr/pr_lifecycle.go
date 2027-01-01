@@ -18,6 +18,9 @@ const (
 	DefaultMaxEvidenceAgeDays = 14
 	// DefaultClosedPRCooldown prevents infinite PR reopening after a closed-without-merge PR.
 	DefaultClosedPRCooldown = 24 * time.Hour
+	// DefaultIntermediateStateTimeout bounds how long a batch or candidate may stay
+	// in an intermediate PR/CI state before deterministic requeue.
+	DefaultIntermediateStateTimeout = 24 * time.Hour
 )
 
 // RequiredPRChecks is the pinned set of required CI checks on managed PRs.
@@ -34,6 +37,7 @@ var admissionTerminalOrHandledStatuses = map[string]bool{
 	"PUBLISHED":            true,
 	"REQUEUED_NO_PR":       true,
 	"REQUEUED_PR_MISSING":  true,
+	"TIMED_OUT_REQUEUED":   true,
 	"CLOSED_WITHOUT_MERGE": true,
 	"SUPERSEDED_REQUEUED":  true,
 	"PUSH_OR_PR_FAILED":    true,
@@ -43,6 +47,7 @@ var maintenanceTerminalOrHandledStatuses = map[string]bool{
 	"PUBLISHED":            true,
 	"REQUEUED_NO_PR":       true,
 	"REQUEUED_PR_MISSING":  true,
+	"TIMED_OUT_REQUEUED":   true,
 	"CLOSED_WITHOUT_MERGE": true,
 	"SUPERSEDED_REQUEUED":  true,
 	"PUSH_OR_PR_FAILED":    true,
@@ -51,9 +56,11 @@ var maintenanceTerminalOrHandledStatuses = map[string]bool{
 var activeAdmissionPRStatuses = map[string]bool{
 	"ADMISSION_PLANNED":  true,
 	"VALIDATION_PENDING": true,
+	"VALIDATION_FAILED":  true,
 	"PR_CREATED":         true,
 	"PR_PENDING":         true,
 	"CI_PENDING":         true,
+	"CI_FAILED":          true,
 	"MERGE_PENDING":      true,
 }
 
@@ -160,6 +167,59 @@ func CheckManagedBranchSafety(
 		case "QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED":
 			return false, "ci_or_automerge_in_progress"
 		}
+	}
+	return true, "ok"
+}
+
+// CheckManagedBranchSafetyForRefresh mirrors CheckManagedBranchSafety except
+// that a single safe managed PR whose baseRefOid lags behind freshBaseSHA may
+// be refreshed/rebased even if auto-merge was previously requested.
+func CheckManagedBranchSafetyForRefresh(
+	openPRs []ManagedPR,
+	managedBranch string,
+	expectedHeadSHA string,
+	freshBaseSHA string,
+	allowedAuthors map[string]bool,
+) (bool, string) {
+	if allowedAuthors == nil {
+		allowedAuthors = AllowedManagedPRAuthors
+	}
+	var matching []ManagedPR
+	for _, pr := range openPRs {
+		if strings.ToUpper(strings.TrimSpace(pr.State)) != "OPEN" {
+			continue
+		}
+		ref := pr.HeadRefName
+		if ref == "" {
+			ref = managedBranch
+		}
+		if ref == managedBranch {
+			matching = append(matching, pr)
+		}
+	}
+	if len(matching) > 1 {
+		return false, "duplicate_pr_detected"
+	}
+	if len(matching) == 0 {
+		return true, "ok"
+	}
+	pr := matching[0]
+	if pr.AuthorLogin != "" && !allowedAuthors[pr.AuthorLogin] {
+		return false, "foreign_pr_detected:" + pr.AuthorLogin
+	}
+	if expectedHeadSHA != "" && pr.HeadRefOid != "" && pr.HeadRefOid != expectedHeadSHA {
+		return false, "manual_commits_on_managed_branch"
+	}
+	for _, item := range pr.StatusCheckRollup {
+		st := strings.ToUpper(strings.TrimSpace(item.Status))
+		switch st {
+		case "QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED":
+			return false, "ci_or_automerge_in_progress"
+		}
+	}
+	staleBase := freshBaseSHA != "" && pr.BaseRefOid != "" && pr.BaseRefOid != freshBaseSHA
+	if pr.AutoMergeRequest && !staleBase {
+		return false, "ci_or_automerge_in_progress"
 	}
 	return true, "ok"
 }
@@ -923,6 +983,8 @@ type AdmissionReconcileInput struct {
 	TokenError                string
 	MaxEvidenceAgeDays        int
 	ClosedPRCooldown          time.Duration
+	IntermediateStateTimeout  time.Duration
+	VerifyPublishedEntry      func(asn int) bool
 	AllowedAuthors            map[string]bool
 	Now                       time.Time
 }
@@ -933,6 +995,7 @@ type AdmissionReconcileResult struct {
 	ActivePRLocked         bool             `json:"active_pr_locked"`
 	LockReason             string           `json:"lock_reason"`
 	NeedsReplanOnNewBase   bool             `json:"needs_replan_on_new_base"`
+	StalePRNumbers         []int            `json:"stale_pr_numbers,omitempty"`
 	RequeuedASNs           []int            `json:"requeued_asns"`
 	RecheckASNs            []int            `json:"recheck_asns"`
 	PublishedASNs          []int            `json:"published_asns"`
@@ -954,6 +1017,10 @@ func ReconcileAdmissionState(state map[string]any, in AdmissionReconcileInput) A
 	cooldown := in.ClosedPRCooldown
 	if cooldown <= 0 {
 		cooldown = DefaultClosedPRCooldown
+	}
+	interTimeout := in.IntermediateStateTimeout
+	if interTimeout <= 0 {
+		interTimeout = DefaultIntermediateStateTimeout
 	}
 	maxAge := in.MaxEvidenceAgeDays
 	if maxAge <= 0 {
@@ -1096,7 +1163,7 @@ func ReconcileAdmissionState(state map[string]any, in AdmissionReconcileInput) A
 		}
 
 		prNum := stateInt(batch["pr_number"])
-		if (bStatus == "VALIDATION_PENDING" || bStatus == "ADMISSION_PLANNED") && prNum == 0 {
+		if (bStatus == "VALIDATION_PENDING" || bStatus == "ADMISSION_PLANNED" || bStatus == "PR_PENDING" || bStatus == "VALIDATION_FAILED") && prNum == 0 {
 			batch["status"] = "REQUEUED_NO_PR"
 			batch["updated_at"] = nowISO
 			appendUniqueError(batch, "pr_not_created")
@@ -1116,13 +1183,17 @@ func ReconcileAdmissionState(state map[string]any, in AdmissionReconcileInput) A
 			mergeSHA := researchText(batch["merge_sha"])
 			pubOK := IsMergePublished(mergeSHA, in.PublishedManifest, in.PublishedReleaseConfirmed, in.IsAncestor)
 			allInMain := len(asns) > 0
+			allInPublishedDB := allInMain
 			for _, asn := range asns {
 				if !knownMain[asn] {
 					allInMain = false
 					break
 				}
+				if in.VerifyPublishedEntry != nil && !in.VerifyPublishedEntry(asn) {
+					allInPublishedDB = false
+				}
 			}
-			if pubOK && allInMain {
+			if pubOK && allInMain && allInPublishedDB {
 				batch["status"] = "PUBLISHED"
 				batch["publication_status"] = "PUBLISHED"
 				batch["published_at"] = nowISO
@@ -1263,12 +1334,34 @@ func ReconcileAdmissionState(state map[string]any, in AdmissionReconcileInput) A
 				}
 			}
 
+			if !securityLocked && (targetStatus == "CI_PENDING" || targetStatus == "MERGE_PENDING" || targetStatus == "CI_FAILED") {
+				if isIntermediateTimedOut(batch, nowUTC, interTimeout) {
+					timeoutReason := "intermediate_state_timeout:" + targetStatus
+					batch["status"] = "TIMED_OUT_REQUEUED"
+					batch["updated_at"] = nowISO
+					appendUniqueError(batch, timeoutReason)
+					for _, asn := range asns {
+						delete(activeBatchASNs, asn)
+						requeueASN(asn, "intermediate_state_timeout_"+strings.ToLower(targetStatus), false, "")
+					}
+					res.Actions = append(res.Actions, map[string]any{
+						"batch_id":  batchID,
+						"action":    "requeue_timed_out_batch",
+						"pr_number": prNum,
+						"asns":      asns,
+					})
+					res.Mutated = true
+					continue
+				}
+			}
+
+			staleBase := !securityLocked && in.CurrentMainSHA != "" && pr.BaseRefOid != "" && pr.BaseRefOid != in.CurrentMainSHA
 			if targetStatus == "CI_PENDING" {
 				res.ActivePRLocked = true
 				if res.LockReason == "" {
 					res.LockReason = "ci_in_progress"
 				}
-			} else if targetStatus == "MERGE_PENDING" && pr.AutoMergeRequest {
+			} else if targetStatus == "MERGE_PENDING" && pr.AutoMergeRequest && !staleBase {
 				res.ActivePRLocked = true
 				if res.LockReason == "" {
 					res.LockReason = "auto_merge_in_progress"
@@ -1328,12 +1421,20 @@ func ReconcileAdmissionState(state map[string]any, in AdmissionReconcileInput) A
 			}
 			res.Actions = append(res.Actions, act)
 
-			if in.CurrentMainSHA != "" && pr.BaseRefOid != "" && pr.BaseRefOid != in.CurrentMainSHA && !res.ActivePRLocked {
+			if staleBase && targetStatus != "CI_PENDING" {
 				res.NeedsReplanOnNewBase = true
+				res.StalePRNumbers = append(res.StalePRNumbers, prNum)
 				if appendUniqueError(batch, "base_sha_changed") {
 					batch["updated_at"] = nowISO
 					res.Mutated = true
 				}
+				res.Actions = append(res.Actions, map[string]any{
+					"batch_id":     batchID,
+					"action":       "refresh_stale_pr",
+					"pr_number":    prNum,
+					"old_base_sha": pr.BaseRefOid,
+					"new_base_sha": in.CurrentMainSHA,
+				})
 			}
 
 		case "CLOSED":
@@ -1375,7 +1476,16 @@ func ReconcileAdmissionState(state map[string]any, in AdmissionReconcileInput) A
 				res.Mutated = true
 			}
 			pubOK := IsMergePublished(mergeSHA, in.PublishedManifest, in.PublishedReleaseConfirmed, in.IsAncestor)
-			if len(presentASNs) > 0 && pubOK {
+			allInPublishedDB := true
+			if in.VerifyPublishedEntry != nil {
+				for _, asn := range presentASNs {
+					if !in.VerifyPublishedEntry(asn) {
+						allInPublishedDB = false
+						break
+					}
+				}
+			}
+			if len(presentASNs) > 0 && pubOK && allInPublishedDB {
 				batch["status"] = "PUBLISHED"
 				batch["publication_status"] = "PUBLISHED"
 				batch["published_at"] = nowISO
@@ -1465,13 +1575,25 @@ func ReconcileAdmissionState(state map[string]any, in AdmissionReconcileInput) A
 				pubPendingSet[asn] = true
 			}
 			res.Mutated = true
-		} else if latestOpenPR == nil {
-			requeueASN(asn, "orphaned_"+strings.ToLower(st), false, "")
-			res.Actions = append(res.Actions, map[string]any{
-				"batch_id": "",
-				"action":   "requeue_orphaned_candidate",
-				"asns":     []int{asn},
-			})
+		} else {
+			bid := researchText(cand["admission_batch_id"])
+			linkedBatch, hasBatch := batches[bid].(map[string]any)
+			terminalOrMissingBatch := bid == "" || !hasBatch || admissionTerminalOrHandledStatuses[researchText(linkedBatch["status"])]
+			if latestOpenPR == nil {
+				requeueASN(asn, "orphaned_"+strings.ToLower(st), false, "")
+				res.Actions = append(res.Actions, map[string]any{
+					"batch_id": "",
+					"action":   "requeue_orphaned_candidate",
+					"asns":     []int{asn},
+				})
+			} else if terminalOrMissingBatch || isCandidateIntermediateTimedOut(cand, nowUTC, interTimeout) {
+				requeueASN(asn, "stuck_"+strings.ToLower(st), false, "")
+				res.Actions = append(res.Actions, map[string]any{
+					"batch_id": bid,
+					"action":   "requeue_stuck_candidate",
+					"asns":     []int{asn},
+				})
+			}
 		}
 	}
 
@@ -1492,6 +1614,9 @@ type MaintenanceReconcileInput struct {
 	HasValidToken             bool
 	TokenError                string
 	ClosedPRCooldown          time.Duration
+	IntermediateStateTimeout  time.Duration
+	VerifyPublishedFix        func(batch map[string]any, actions []map[string]any) bool
+	FindingsState             map[string]any
 	AllowedAuthors            map[string]bool
 	Now                       time.Time
 }
@@ -1502,6 +1627,9 @@ type MaintenanceReconcileResult struct {
 	ActivePRLocked       bool             `json:"active_pr_locked"`
 	LockReason           string           `json:"lock_reason"`
 	NeedsReplanOnNewBase bool             `json:"needs_replan_on_new_base"`
+	StalePRNumbers       []int            `json:"stale_pr_numbers,omitempty"`
+	PublishedActionIDs   []string         `json:"published_action_ids,omitempty"`
+	AutoClosedFindings   []string         `json:"auto_closed_findings,omitempty"`
 	OpenManagedPRNumber  int              `json:"open_managed_pr_number,omitempty"`
 	Mutated              bool             `json:"mutated"`
 	RequiredChecks       []string         `json:"required_checks"`
@@ -1518,6 +1646,10 @@ func ReconcileMaintenanceState(state map[string]any, in MaintenanceReconcileInpu
 	cooldown := in.ClosedPRCooldown
 	if cooldown <= 0 {
 		cooldown = DefaultClosedPRCooldown
+	}
+	interTimeout := in.IntermediateStateTimeout
+	if interTimeout <= 0 {
+		interTimeout = DefaultIntermediateStateTimeout
 	}
 	allowedAuthors := in.AllowedAuthors
 	if allowedAuthors == nil {
@@ -1610,7 +1742,7 @@ func ReconcileMaintenanceState(state map[string]any, in MaintenanceReconcileInpu
 		}
 
 		prNum := stateInt(batch["pr_number"])
-		if (bStatus == "PLANNED" || bStatus == "VALIDATION_PENDING") && prNum == 0 {
+		if (bStatus == "PLANNED" || bStatus == "VALIDATION_PENDING" || bStatus == "PR_PENDING" || bStatus == "VALIDATION_FAILED") && prNum == 0 {
 			batch["status"] = "REQUEUED_NO_PR"
 			batch["updated_at"] = nowISO
 			appendUniqueError(batch, "pr_not_created")
@@ -1628,9 +1760,27 @@ func ReconcileMaintenanceState(state map[string]any, in MaintenanceReconcileInpu
 			continue
 		}
 
+		collectBatchActions := func() []map[string]any {
+			list := make([]map[string]any, 0, len(actionIDs))
+			for _, aid := range actionIDs {
+				if act, ok := actionsMap[aid].(map[string]any); ok {
+					list = append(list, act)
+				}
+			}
+			return list
+		}
+
 		if bStatus == "APPLIED" || bStatus == "MERGED" {
 			mergeSHA := researchText(batch["merge_sha"])
+			batchActions := collectBatchActions()
 			if IsMergePublished(mergeSHA, in.PublishedManifest, in.PublishedReleaseConfirmed, in.IsAncestor) {
+				if in.VerifyPublishedFix != nil && !in.VerifyPublishedFix(batch, batchActions) {
+					if appendUniqueError(batch, "published_fix_not_confirmed_in_db") {
+						batch["updated_at"] = nowISO
+						res.Mutated = true
+					}
+					continue
+				}
 				batch["status"] = "PUBLISHED"
 				batch["updated_at"] = nowISO
 				for _, aid := range actionIDs {
@@ -1638,6 +1788,11 @@ func ReconcileMaintenanceState(state map[string]any, in MaintenanceReconcileInpu
 						act["execution_status"] = "PUBLISHED"
 						act["updated_at"] = nowISO
 					}
+					res.PublishedActionIDs = append(res.PublishedActionIDs, aid)
+				}
+				closed := autoClosePublishedFindings(in.FindingsState, batchActions, mergeSHA, nowISO)
+				if len(closed) > 0 {
+					res.AutoClosedFindings = append(res.AutoClosedFindings, closed...)
 				}
 				res.Actions = append(res.Actions, map[string]any{
 					"batch_id": batchID,
@@ -1734,12 +1889,34 @@ func ReconcileMaintenanceState(state map[string]any, in MaintenanceReconcileInpu
 					actionName = "merge_pending"
 				}
 			}
+			if !securityLocked && (targetStatus == "CI_PENDING" || targetStatus == "MERGE_PENDING" || targetStatus == "CI_FAILED") {
+				if isIntermediateTimedOut(batch, nowUTC, interTimeout) {
+					timeoutReason := "intermediate_state_timeout:" + targetStatus
+					batch["status"] = "TIMED_OUT_REQUEUED"
+					batch["updated_at"] = nowISO
+					appendUniqueError(batch, timeoutReason)
+					for _, aid := range actionIDs {
+						if act, ok := actionsMap[aid].(map[string]any); ok {
+							act["execution_status"] = "REQUEUED"
+							act["updated_at"] = nowISO
+						}
+					}
+					res.Actions = append(res.Actions, map[string]any{
+						"batch_id":  batchID,
+						"action":    "requeue_timed_out_batch",
+						"pr_number": prNum,
+					})
+					res.Mutated = true
+					continue
+				}
+			}
+			staleBase := !securityLocked && in.CurrentMainSHA != "" && pr.BaseRefOid != "" && pr.BaseRefOid != in.CurrentMainSHA
 			if targetStatus == "CI_PENDING" {
 				res.ActivePRLocked = true
 				if res.LockReason == "" {
 					res.LockReason = "ci_in_progress"
 				}
-			} else if targetStatus == "MERGE_PENDING" && pr.AutoMergeRequest {
+			} else if targetStatus == "MERGE_PENDING" && pr.AutoMergeRequest && !staleBase {
 				res.ActivePRLocked = true
 				if res.LockReason == "" {
 					res.LockReason = "auto_merge_in_progress"
@@ -1772,12 +1949,20 @@ func ReconcileMaintenanceState(state map[string]any, in MaintenanceReconcileInpu
 			}
 			res.Actions = append(res.Actions, act)
 
-			if in.CurrentMainSHA != "" && pr.BaseRefOid != "" && pr.BaseRefOid != in.CurrentMainSHA && !res.ActivePRLocked {
+			if staleBase && targetStatus != "CI_PENDING" {
 				res.NeedsReplanOnNewBase = true
+				res.StalePRNumbers = append(res.StalePRNumbers, prNum)
 				if appendUniqueError(batch, "base_sha_changed") {
 					batch["updated_at"] = nowISO
 					res.Mutated = true
 				}
+				res.Actions = append(res.Actions, map[string]any{
+					"batch_id":     batchID,
+					"action":       "refresh_stale_pr",
+					"pr_number":    prNum,
+					"old_base_sha": pr.BaseRefOid,
+					"new_base_sha": in.CurrentMainSHA,
+				})
 			}
 
 		case "CLOSED":
@@ -1804,10 +1989,14 @@ func ReconcileMaintenanceState(state map[string]any, in MaintenanceReconcileInpu
 		case "MERGED":
 			mergeSHA := strings.TrimSpace(pr.MergeCommitOid)
 			batch["merge_sha"] = mergeSHA
+			batchActions := collectBatchActions()
 			pubOK := IsMergePublished(mergeSHA, in.PublishedManifest, in.PublishedReleaseConfirmed, in.IsAncestor)
+			fixVerified := in.VerifyPublishedFix == nil || in.VerifyPublishedFix(batch, batchActions)
 			newSt := "APPLIED"
-			if pubOK {
+			if pubOK && fixVerified {
 				newSt = "PUBLISHED"
+			} else if pubOK && !fixVerified {
+				appendUniqueError(batch, "published_fix_not_confirmed_in_db")
 			}
 			batch["status"] = newSt
 			batch["updated_at"] = nowISO
@@ -1816,6 +2005,15 @@ func ReconcileMaintenanceState(state map[string]any, in MaintenanceReconcileInpu
 					act["execution_status"] = newSt
 					act["merge_sha"] = mergeSHA
 					act["updated_at"] = nowISO
+				}
+				if newSt == "PUBLISHED" {
+					res.PublishedActionIDs = append(res.PublishedActionIDs, aid)
+				}
+			}
+			if newSt == "PUBLISHED" {
+				closed := autoClosePublishedFindings(in.FindingsState, batchActions, mergeSHA, nowISO)
+				if len(closed) > 0 {
+					res.AutoClosedFindings = append(res.AutoClosedFindings, closed...)
 				}
 			}
 			res.Actions = append(res.Actions, map[string]any{
@@ -1826,7 +2024,101 @@ func ReconcileMaintenanceState(state map[string]any, in MaintenanceReconcileInpu
 		}
 	}
 
+	sort.Strings(res.AutoClosedFindings)
 	return res
+}
+
+func parseLifecycleTime(raw any) time.Time {
+	s := strings.TrimSpace(researchText(raw))
+	if s == "" {
+		return time.Time{}
+	}
+	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		return t.UTC()
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.UTC()
+	}
+	return time.Time{}
+}
+
+func isIntermediateTimedOut(batch map[string]any, now time.Time, timeout time.Duration) bool {
+	if timeout <= 0 || batch == nil {
+		return false
+	}
+	ts := parseLifecycleTime(batch["updated_at"])
+	if ts.IsZero() {
+		ts = parseLifecycleTime(batch["created_at"])
+	}
+	if ts.IsZero() {
+		return false
+	}
+	return now.Sub(ts) >= timeout
+}
+
+func isCandidateIntermediateTimedOut(cand map[string]any, now time.Time, timeout time.Duration) bool {
+	if timeout <= 0 || cand == nil {
+		return false
+	}
+	ts := parseLifecycleTime(cand["state_changed_at"])
+	if ts.IsZero() {
+		ts = parseLifecycleTime(cand["updated_at"])
+	}
+	if ts.IsZero() {
+		return false
+	}
+	return now.Sub(ts) >= timeout
+}
+
+func autoClosePublishedFindings(findingsState map[string]any, actions []map[string]any, mergeSHA, nowISO string) []string {
+	if findingsState == nil || len(actions) == 0 {
+		return nil
+	}
+	findings, ok := findingsState["findings"].(map[string]any)
+	if !ok || findings == nil {
+		return nil
+	}
+	corrective, _ := findingsState["corrective_actions"].(map[string]any)
+	closedSet := map[string]bool{}
+	for _, act := range actions {
+		if researchText(act["source"]) != "findings" {
+			continue
+		}
+		key := strings.TrimSpace(researchText(act["source_key"]))
+		if key == "" {
+			continue
+		}
+		f, ok := findings[key].(map[string]any)
+		if !ok || f == nil {
+			continue
+		}
+		if researchText(f["status"]) != "RESOLVED" {
+			f["status"] = "RESOLVED"
+			f["sub_status"] = "PUBLISHED_FIX_CONFIRMED"
+			f["recommended_action"] = "NONE"
+			f["next_recheck"] = ""
+			f["resolved_at"] = nowISO
+			f["updated_at"] = nowISO
+			f["published_merge_sha"] = mergeSHA
+			f["corrective_action_status"] = "PUBLISHED"
+			closedSet[key] = true
+		}
+		if corrective != nil {
+			if ca, ok := corrective[key].(map[string]any); ok && ca != nil && researchText(ca["status"]) != "PUBLISHED" {
+				ca["status"] = "PUBLISHED"
+				ca["updated_at"] = nowISO
+			}
+		}
+	}
+	if len(closedSet) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(closedSet))
+	for k := range closedSet {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func sortedIntKeys(m map[int]bool) []int {
