@@ -1,5 +1,26 @@
 {
-  "active_incident": null,
+  "active_incident": {
+    "cdn_repair_count": 0,
+    "failed_jobs": [
+      "publish"
+    ],
+    "failed_steps": [
+      "Publish GitHub Release"
+    ],
+    "failure_class": "TELEGRAM_PRIVATE_VIOLATION",
+    "fingerprint": "feeafee7d89d8842",
+    "generation": "",
+    "head_sha": "3b0a1dc8857806ea75560358e5e10d1119045225",
+    "initial_run_id": 53189571271,
+    "last_recovery_action": "NONE",
+    "last_state_hash": "cc12894bb084",
+    "latest_run_id": 53189571271,
+    "opened_at": "2027-01-01T19:49:02Z",
+    "recovery_run_id": null,
+    "retry_count": 0,
+    "status": "POLICY_VIOLATION",
+    "updated_at": "2027-01-01T19:49:02Z"
+  },
   "cdn_repair_generation": "832f575cb8cbe362876c856589175ec6111c611a:424c97b389653379cbe444a04fab0012b61254140a7ab4cee02dabef822c8406:53016434468:1:geoip-v41-snapshot-53016434468.1",
   "cdn_repair_generation_count": 1,
   "history": [
@@ -178,6 +199,6 @@
     "verified_at": "2027-01-01T19:19:03Z"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 89,
-  "updated_at": "2027-01-01T19:19:03Z"
+  "state_version": 90,
+  "updated_at": "2027-01-01T19:49:02Z"
 }
