@@ -343,8 +343,8 @@ func xrayConfig(inbound, direct, proxy, dns int) map[string]any {
 		"log":      map[string]any{"loglevel": "debug"},
 		"inbounds": []any{map[string]any{"listen": localAddr, "port": inbound, "protocol": "socks", "settings": map[string]any{"auth": "noauth"}}},
 		"outbounds": []any{
-			map[string]any{"protocol": "socks", "tag": "proxy", "settings": map[string]any{"servers": []any{map[string]any{"address": localAddr, "port": proxy}}}},
-			map[string]any{"protocol": "socks", "tag": "direct", "settings": map[string]any{"servers": []any{map[string]any{"address": localAddr, "port": direct}}}},
+			map[string]any{"protocol": "socks", "tag": "proxy", "settings": map[string]any{"address": localAddr, "port": proxy}},
+			map[string]any{"protocol": "socks", "tag": "direct", "settings": map[string]any{"address": localAddr, "port": direct}},
 			map[string]any{"protocol": "freedom", "tag": "dns-loopback"},
 		},
 		"dns": map[string]any{
