@@ -698,3 +698,32 @@ func TestNativeRUVPNOptInAndReleaseHints(t *testing.T) {
 		}
 	}
 }
+
+func TestQueueRUReachabilityDeltaRegressions(t *testing.T) {
+	cases := []struct {
+		name              string
+		previous, current [2]string
+		queued            bool
+	}{
+		{"ipv4 TP missing AAAA", [2]string{"TP", "UNKNOWN"}, [2]string{"TP", "NO_AAAA"}, false},
+		{"ipv4 TN missing AAAA", [2]string{"TN", "UNKNOWN"}, [2]string{"TN", "NO_AAAA"}, false},
+		{"recovery", [2]string{"FN", "NO_AAAA"}, [2]string{"TP", "NO_AAAA"}, false},
+		{"ipv4 regression", [2]string{"TP", "TP"}, [2]string{"FN", "TP"}, true},
+		{"ipv6 regression", [2]string{"TP", "TP"}, [2]string{"TP", "UNKNOWN"}, true},
+		{"no AAAA to unknown", [2]string{"TP", "NO_AAAA"}, [2]string{"TP", "UNKNOWN"}, false},
+		{"policy", [2]string{"TP", "TN"}, [2]string{"DOMAIN_POLICY", "TN"}, false},
+		{"unchanged FN", [2]string{"FN", "UNKNOWN"}, [2]string{"FN", "NO_AAAA"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := map[string]any{"deltas_vs_previous": []map[string]any{{"domain": "example.ru", "previous": tc.previous, "current": tc.current}}}
+			targets := QueueRUReachabilityFromDNSBGP(report, time.Time{})
+			if (len(targets) != 0) != tc.queued {
+				t.Fatalf("targets = %+v, queued = %v", targets, tc.queued)
+			}
+			if tc.queued && targets[0].Reason != reachability.ReasonRegression {
+				t.Fatalf("reason = %v", targets[0].Reason)
+			}
+		})
+	}
+}

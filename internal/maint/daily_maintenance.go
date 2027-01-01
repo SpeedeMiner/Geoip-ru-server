@@ -1286,14 +1286,24 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 			}
 		}
 	}
-	if len(selected) > 0 || len(blocked) > 0 || len(deferred) > 0 {
+	if len(selected) > 0 || len(blocked) > 0 || len(deferred) > 0 || len(regUpdated) > 0 {
 		mState["last_plan_has_changes"] = hasChanges
 		mState["last_plan_batch_id"] = batchID
 		mState["last_planned_at"] = nowISO
 	}
 	if !opts.DryRun {
-		if _, err := persistStateIfChanged(opts.StatePath, mState, mStateBefore, now); err != nil {
+		persisted, err := persistStateIfChanged(opts.StatePath, mState, mStateBefore, now)
+		if err != nil {
 			return err
+		}
+		if !persisted && opts.StatePath != "" {
+			if _, err := os.Stat(opts.StatePath); os.IsNotExist(err) {
+				if err := writeJSON(opts.StatePath, mState); err != nil {
+					return err
+				}
+			} else if err != nil {
+				return err
+			}
 		}
 	}
 
