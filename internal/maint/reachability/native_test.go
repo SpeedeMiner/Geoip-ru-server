@@ -25,7 +25,10 @@ func TestNativeReceiptAndIndependentConsensus(t *testing.T) {
 	}
 	exit := vpntunnel.ExitIdentity{IP: native.EgressIP, Country: "RU", ASN: native.RUASN,
 		MetadataURLs: []string{"https://ipinfo.io/json", "https://4.ident.me/json"}, BGPURL: "https://stat.ripe.net"}
-	canary := vpntunnel.CanaryReceipt{URL: "https://www.gstatic.com/generate_204", StatusCode: 204}
+	canary := vpntunnel.CanaryReceipt{
+		RUURL: "https://ya.ru/", RUStatusCode: http.StatusOK,
+		GlobalURL: "https://www.iana.org/", GlobalStatusCode: http.StatusMovedPermanently,
+	}
 	receipt := &vpntunnel.ExitReceipt{Before: exit, PreCanary: canary, PostCanary: canary, After: exit}
 	globalping := native
 	globalping.Source, globalping.Collector = SourceGlobalping, "globalping:Moscow:AS12389:0"
@@ -50,11 +53,23 @@ func TestNativeReceiptAndIndependentConsensus(t *testing.T) {
 		}
 	}
 
-	receipt.PostCanary.StatusCode = 500
 	native.Status, native.FailureLayer = ObsUnreachable, FailureIPLayerDenied
-	got := sealNativeObservation(native, receipt)
-	if got.Status != ObsUnknown || got.FailureLayer != FailureNone || got.ControlOK {
-		t.Fatalf("degraded tunnel became target evidence: %+v", got)
+	for _, tc := range []struct {
+		name string
+		edit func(*vpntunnel.ExitReceipt)
+	}{
+		{"pre canary outside RU allowlist", func(r *vpntunnel.ExitReceipt) { r.PreCanary.RUURL = r.PreCanary.GlobalURL }},
+		{"post canary outside global allowlist", func(r *vpntunnel.ExitReceipt) { r.PostCanary.GlobalURL = "https://unrelated.example/" }},
+		{"post canary HTTP error", func(r *vpntunnel.ExitReceipt) { r.PostCanary.GlobalStatusCode = http.StatusInternalServerError }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			badReceipt := *receipt
+			tc.edit(&badReceipt)
+			got := sealNativeObservation(native, &badReceipt)
+			if got.Status != ObsUnknown || got.FailureLayer != FailureNone || got.ControlOK {
+				t.Fatalf("degraded tunnel became target evidence: %+v", got)
+			}
+		})
 	}
 }
 

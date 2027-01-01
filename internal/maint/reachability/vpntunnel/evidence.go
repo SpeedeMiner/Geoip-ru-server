@@ -6,8 +6,10 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,8 +23,10 @@ type ExitIdentity struct {
 }
 
 type CanaryReceipt struct {
-	URL        string `json:"url"`
-	StatusCode int    `json:"status_code"`
+	RUURL            string `json:"ru_url"`
+	RUStatusCode     int    `json:"ru_status_code"`
+	GlobalURL        string `json:"global_url"`
+	GlobalStatusCode int    `json:"global_status_code"`
 }
 
 type ExitReceipt struct {
@@ -32,8 +36,6 @@ type ExitReceipt struct {
 	After      ExitIdentity  `json:"after"`
 }
 
-const canaryURL = "https://www.gstatic.com/generate_204"
-
 func (r ExitReceipt) Verifies(ip string, asn uint32) bool {
 	for _, exit := range []ExitIdentity{r.Before, r.After} {
 		if !vpnPublicExit(ip) || asn == 0 || exit.IP != ip || exit.Country != "RU" ||
@@ -41,14 +43,14 @@ func (r ExitReceipt) Verifies(ip string, asn uint32) bool {
 			return false
 		}
 	}
-	return r.PreCanary.URL == canaryURL && r.PostCanary.URL == canaryURL &&
-		r.PreCanary.StatusCode == http.StatusNoContent && r.PostCanary.StatusCode == http.StatusNoContent
+	return r.PreCanary.valid() && r.PostCanary.valid()
 }
 
 var metadataURLs = []string{"https://ipinfo.io/json", "https://4.ident.me/json", "https://ipleak.net/json/"}
 
+const maxExitJSON = 64 << 10
+
 func verifyExit(ctx context.Context, fetch catalogFetch) (ExitIdentity, error) {
-	const maxJSON = 64 << 10
 	var exit ExitIdentity
 	var candidateASN uint32
 	for _, endpoint := range metadataURLs {
@@ -61,7 +63,7 @@ func verifyExit(ctx context.Context, fetch catalogFetch) (ExitIdentity, error) {
 			CC          string          `json:"cc"`
 			ASN         json.RawMessage `json:"asn"`
 		}
-		raw, err := fetch(ctx, endpoint, maxJSON)
+		raw, err := fetch(ctx, endpoint, maxExitJSON)
 		if err != nil || json.Unmarshal(raw, &data) != nil || !vpnPublicExit(data.IP) {
 			continue
 		}
@@ -102,37 +104,154 @@ func verifyExit(ctx context.Context, fetch catalogFetch) (ExitIdentity, error) {
 	if len(exit.MetadataURLs) < 2 {
 		return ExitIdentity{}, errors.New("insufficient independent exit metadata")
 	}
-	exit.BGPURL = "https://stat.ripe.net/data/network-info/data.json?resource=" + exit.IP
-	var response struct {
+	asn, bgpURL, holder := ripeOrigin(ctx, fetch, exit.IP)
+	if asn == 0 {
+		return ExitIdentity{}, errors.New("exit BGP origin unavailable or ambiguous")
+	}
+	if candidateASN != 0 && candidateASN != asn {
+		return ExitIdentity{}, errors.New("exit BGP origin conflict")
+	}
+	exit.ASN, exit.BGPURL = asn, bgpURL
+	if exit.Operator == "" {
+		exit.Operator = holder
+	}
+	return exit, nil
+}
+
+func ripeOrigin(ctx context.Context, fetch catalogFetch, ip string) (asn uint32, evidenceURL, holder string) {
+	const base = "https://stat.ripe.net/data/"
+	networkURL := base + "network-info/data.json?resource=" + ip
+	var network struct {
 		Data struct {
 			ASNs []json.Number `json:"asns"`
 		} `json:"data"`
 	}
-	raw, err := fetch(ctx, exit.BGPURL, maxJSON)
-	if err != nil || json.Unmarshal(raw, &response) != nil || len(response.Data.ASNs) != 1 {
-		return ExitIdentity{}, errors.New("exit BGP origin unavailable or ambiguous")
+	raw, err := fetch(ctx, networkURL, maxExitJSON)
+	if err == nil && json.Unmarshal(raw, &network) == nil && len(network.Data.ASNs) == 1 {
+		if n, err := strconv.ParseUint(network.Data.ASNs[0].String(), 10, 32); err == nil && n != 0 {
+			return uint32(n), networkURL, ""
+		}
 	}
-	asn, err := strconv.ParseUint(response.Data.ASNs[0].String(), 10, 32)
-	if err != nil || asn == 0 || (candidateASN != 0 && candidateASN != uint32(asn)) {
-		return ExitIdentity{}, errors.New("exit BGP origin conflict")
+
+	overviewURL := base + "prefix-overview/data.json?resource=" + ip
+	var overview struct {
+		Data struct {
+			ASNs []struct {
+				ASN    json.Number `json:"asn"`
+				Holder string      `json:"holder"`
+			} `json:"asns"`
+		} `json:"data"`
 	}
-	exit.ASN = uint32(asn)
-	return exit, nil
+	raw, err = fetch(ctx, overviewURL, maxExitJSON)
+	if err != nil || json.Unmarshal(raw, &overview) != nil || len(overview.Data.ASNs) != 1 {
+		return 0, "", ""
+	}
+	origin := overview.Data.ASNs[0]
+	n, err := strconv.ParseUint(origin.ASN.String(), 10, 32)
+	if err != nil || n == 0 {
+		return 0, "", ""
+	}
+	return uint32(n), overviewURL, strings.TrimSpace(origin.Holder)
 }
 
-func probeCanary(ctx context.Context, client *http.Client) (CanaryReceipt, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, canaryURL, nil)
+type canarySite struct {
+	url   string
+	alias string
+}
+
+var (
+	ruCanarySites = []canarySite{
+		{url: "https://ya.ru/", alias: "www.ya.ru"},
+		{url: "https://www.cbr.ru/", alias: "cbr.ru"},
+	}
+	globalCanarySites = []canarySite{
+		{url: "https://stat.ripe.net/"},
+		{url: "https://www.iana.org/", alias: "iana.org"},
+		{url: "https://example.com/", alias: "www.example.com"},
+	}
+)
+
+type canaryResponse struct {
+	url    string
+	status int
+}
+
+func (r canaryResponse) validFor(sites []canarySite) bool {
+	return canaryStatusOK(r.status) && slices.ContainsFunc(sites, func(site canarySite) bool {
+		return site.url == r.url
+	})
+}
+
+func (r CanaryReceipt) valid() bool {
+	ru := canaryResponse{url: r.RUURL, status: r.RUStatusCode}
+	global := canaryResponse{url: r.GlobalURL, status: r.GlobalStatusCode}
+	return ru.validFor(ruCanarySites) && global.validFor(globalCanarySites)
+}
+
+func canaryStatusOK(status int) bool {
+	return status >= http.StatusOK && status < http.StatusBadRequest
+}
+
+func probeCanarySite(ctx context.Context, client *http.Client, site canarySite) int {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, site.url, nil)
 	if err != nil {
-		return CanaryReceipt{}, err
+		return 0
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return CanaryReceipt{}, err
+		return 0
 	}
 	defer resp.Body.Close()
-	receipt := CanaryReceipt{URL: canaryURL, StatusCode: resp.StatusCode}
-	if resp.StatusCode != http.StatusNoContent {
-		return receipt, errors.New("canary did not return HTTP 204")
+	if !canaryStatusOK(resp.StatusCode) {
+		return 0
+	}
+	if location := resp.Header.Get("Location"); resp.StatusCode >= http.StatusMultipleChoices && location != "" {
+		target, err := req.URL.Parse(location)
+		if err != nil || target.Scheme != "https" || target.User != nil ||
+			(target.Port() != "" && target.Port() != "443") {
+			return 0
+		}
+		host := target.Hostname()
+		if !strings.EqualFold(host, req.URL.Hostname()) && (site.alias == "" || !strings.EqualFold(host, site.alias)) {
+			return 0
+		}
+	}
+	return resp.StatusCode
+}
+
+func probeCanaryGroup(ctx context.Context, client *http.Client, sites []canarySite) canaryResponse {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var first sync.Once
+	var wg sync.WaitGroup
+	var winner canaryResponse
+	for _, site := range sites {
+		wg.Go(func() {
+			if status := probeCanarySite(ctx, client, site); status != 0 {
+				first.Do(func() {
+					winner = canaryResponse{url: site.url, status: status}
+					cancel()
+				})
+			}
+		})
+	}
+	wg.Wait()
+	return winner
+}
+
+func probeCanary(ctx context.Context, client *http.Client) (CanaryReceipt, error) {
+	// A redirect is evidence from the responding host when its destination is
+	// allowed. Keep the original response so the destination can be checked locally.
+	canaryClient := *client
+	canaryClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	var wg sync.WaitGroup
+	var ru, global canaryResponse
+	wg.Go(func() { ru = probeCanaryGroup(ctx, &canaryClient, ruCanarySites) })
+	wg.Go(func() { global = probeCanaryGroup(ctx, &canaryClient, globalCanarySites) })
+	wg.Wait()
+	receipt := CanaryReceipt{RUURL: ru.url, RUStatusCode: ru.status, GlobalURL: global.url, GlobalStatusCode: global.status}
+	if !receipt.valid() {
+		return receipt, errors.New("canary requires a valid response from both RU and global groups")
 	}
 	return receipt, nil
 }
