@@ -8,6 +8,7 @@ import (
 	"time"
 
 	mainthealth "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/health"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/reachability"
 )
 
 const reviewInvestigationRulesVersion = "v42-review-investigate-v1"
@@ -32,24 +33,25 @@ func isRegionalCountryCode(cc string) bool {
 // ReviewProbeEvidence carries mock/fixture-supplied observations for a dated
 // registry entry. No live network I/O is performed.
 type ReviewProbeEvidence struct {
-	SourceStatus                     string             `json:"source_status"` // AVAILABLE, UNAVAILABLE, TIMEOUT, ERROR
-	BGPState                         string             `json:"bgp_state,omitempty"`
-	ObservedOrigins                  []uint32           `json:"observed_origins,omitempty"`
-	RegistrationCountry              string             `json:"registration_country,omitempty"`
-	Holder                           string             `json:"holder,omitempty"`
-	InCompanyRegistry                bool               `json:"in_company_registry,omitempty"`
-	FixedInputWithoutOverrideCovered *bool              `json:"fixed_input_without_override_covered,omitempty"`
-	BGPLossResilient                 *bool              `json:"bgp_loss_resilient,omitempty"`
-	GlobalGuardOverlap               bool               `json:"global_guard_overlap,omitempty"`
-	DATCoveredIPs                    uint64             `json:"dat_covered_ips,omitempty"`
-	TotalIPs                         uint64             `json:"total_ips,omitempty"`
-	ConfirmedRetentionFailure        bool               `json:"confirmed_retention_failure,omitempty"`
-	PreviousHoldState                map[string]any     `json:"previous_hold_state,omitempty"`
-	RecoveryEvidence                 map[string]any     `json:"recovery_evidence,omitempty"`
-	ExactEndpointConfirmed           bool               `json:"exact_endpoint_confirmed,omitempty"`
-	IndependentIPLayerBlockConfirmed bool               `json:"independent_ip_layer_block_confirmed,omitempty"`
-	RoutingFixtureMatchesDAT         *bool              `json:"routing_fixture_matches_dat,omitempty"`
-	MixedHosting                     *MixedHostingInput `json:"mixed_hosting,omitempty"`
+	SourceStatus                     string                         `json:"source_status"` // AVAILABLE, UNAVAILABLE, TIMEOUT, ERROR
+	BGPState                         string                         `json:"bgp_state,omitempty"`
+	ObservedOrigins                  []uint32                       `json:"observed_origins,omitempty"`
+	RegistrationCountry              string                         `json:"registration_country,omitempty"`
+	Holder                           string                         `json:"holder,omitempty"`
+	InCompanyRegistry                bool                           `json:"in_company_registry,omitempty"`
+	FixedInputWithoutOverrideCovered *bool                          `json:"fixed_input_without_override_covered,omitempty"`
+	BGPLossResilient                 *bool                          `json:"bgp_loss_resilient,omitempty"`
+	GlobalGuardOverlap               bool                           `json:"global_guard_overlap,omitempty"`
+	DATCoveredIPs                    uint64                         `json:"dat_covered_ips,omitempty"`
+	TotalIPs                         uint64                         `json:"total_ips,omitempty"`
+	ConfirmedRetentionFailure        bool                           `json:"confirmed_retention_failure,omitempty"`
+	PreviousHoldState                map[string]any                 `json:"previous_hold_state,omitempty"`
+	RecoveryEvidence                 map[string]any                 `json:"recovery_evidence,omitempty"`
+	ExactEndpointConfirmed           bool                           `json:"exact_endpoint_confirmed,omitempty"`
+	IndependentIPLayerBlockConfirmed bool                           `json:"independent_ip_layer_block_confirmed,omitempty"`
+	Reachability                     *reachability.TargetAssessment `json:"reachability,omitempty"`
+	RoutingFixtureMatchesDAT         *bool                          `json:"routing_fixture_matches_dat,omitempty"`
+	MixedHosting                     *MixedHostingInput             `json:"mixed_hosting,omitempty"`
 }
 
 // ReviewInvestigationRequest describes a single dated-registry item to evaluate.
@@ -135,6 +137,36 @@ func foreignOrigins(origins []uint32, expected uint32) []uint32 {
 	return out
 }
 
+func preserveReviewHoldDiagnostics(prev map[string]any) map[string]any {
+	if len(prev) == 0 {
+		return nil
+	}
+	var srcDiag map[string]any
+	if raw, ok := prev["hold_diagnostics"].(map[string]any); ok && len(raw) > 0 {
+		srcDiag = raw
+	}
+	firstFailed, _ := prev["first_failed_at"].(string)
+	if strings.TrimSpace(firstFailed) == "" && srcDiag != nil {
+		firstFailed, _ = srcDiag["first_failed_at"].(string)
+	}
+	if strings.TrimSpace(firstFailed) == "" {
+		return nil
+	}
+	diag := map[string]any{}
+	for k, v := range srcDiag {
+		diag[k] = v
+	}
+	diag["first_failed_at"] = firstFailed
+	for _, k := range []string{"hold_failure_state", "hold_deadline", "hold_recovery", "effective_as_of", "hold_age_hours", "hold_remaining_hours"} {
+		if _, exists := diag[k]; !exists {
+			if v, ok := prev[k]; ok && v != nil {
+				diag[k] = v
+			}
+		}
+	}
+	return diag
+}
+
 // InvestigateReviewEntry performs a pure, deterministic investigation for one
 // dated registry entry. Unavailable/timeout/error sources never produce
 // negative removal or UNREACHABLE verdicts.
@@ -160,6 +192,11 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 	probe := req.Probe
 	// Strict invariant: unavailable/timeout/error source is never negative evidence.
 	if IsUnavailableSource(probe.SourceStatus) && req.File != "v41-temporary-release-retention.tsv" {
+		if req.File == "v41-reviewed-reachable-cdn.tsv" || req.File == "v41-reviewed-unreachable.tsv" {
+			if preserved := preserveReviewHoldDiagnostics(probe.PreviousHoldState); len(preserved) > 0 {
+				res.HoldDiagnostics = preserved
+			}
+		}
 		res.Decision = "INCONCLUSIVE"
 		res.Status = "SOURCE_UNAVAILABLE"
 		res.SafeAction = "RETAIN_AND_RECHECK"
@@ -311,11 +348,72 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 	case "v41-reviewed-reachable-cdn.tsv":
 		bgp := strings.ToUpper(strings.TrimSpace(probe.BGPState))
 		if IsUnavailableSource(bgp) || bgp != "ANNOUNCED" {
+			if preserved := preserveReviewHoldDiagnostics(probe.PreviousHoldState); len(preserved) > 0 {
+				res.HoldDiagnostics = preserved
+			}
 			res.Decision = "INCONCLUSIVE"
 			res.Status = "DEFERRED"
 			res.SafeAction = "RETAIN_AND_RECHECK"
 			res.RecommendedNextReview = today.AddDate(0, 0, 7).Format(time.DateOnly)
 			res.Note = "BGP observation is not confirmed ANNOUNCED; recheck required without inferring retirement"
+			break
+		}
+		if probe.Reachability != nil {
+			ra := probe.Reachability
+			if len(ra.HoldDiagnostics) > 0 {
+				res.HoldDiagnostics = ra.HoldDiagnostics
+			} else if ra.Verdict == reachability.VerdictUnknown || ra.Verdict == reachability.VerdictOperatorDivergence {
+				if preserved := preserveReviewHoldDiagnostics(probe.PreviousHoldState); len(preserved) > 0 {
+					res.HoldDiagnostics = preserved
+				}
+			}
+			switch ra.Verdict {
+			case reachability.VerdictReachable:
+				if ra.ExactEndpointConfirmed && ra.IndependentRUASNCount >= reachability.MinIndependentRUASNs {
+					res.Decision = "RETAIN_AND_RENEW"
+					res.Status = "CONFIRMED"
+					res.SafeAction = "RENEW_REVIEW_DATE"
+					res.RecommendedNextReview = today.AddDate(0, 0, 60).Format(time.DateOnly)
+					res.Note = ra.Note
+				} else {
+					res.Decision = "INCONCLUSIVE"
+					res.Status = "REGIONAL_PROBE_REQUIRED"
+					res.SafeAction = "RETAIN_AND_RECHECK"
+					res.RecommendedNextReview = today.AddDate(0, 0, 7).Format(time.DateOnly)
+					res.Note = "Independent RU ASN consensus threshold not yet met; retaining entry"
+				}
+			case reachability.VerdictOperatorDivergence:
+				res.Decision = "INCONCLUSIVE"
+				res.Status = "OPERATOR_DIVERGENCE"
+				res.SafeAction = "MANUAL_REVIEW_OPERATOR_DIVERGENCE"
+				res.RecommendedNextReview = today.AddDate(0, 0, 1).Format(time.DateOnly)
+				res.Note = ra.Note
+			case reachability.VerdictHoldPending:
+				res.Decision = "HOLD_ACTIVE"
+				res.Status = "NEEDS_RECHECK"
+				res.SafeAction = ra.SafeAction
+				res.RecommendedNextReview = today.AddDate(0, 0, 1).Format(time.DateOnly)
+				res.Note = ra.Note
+			case reachability.VerdictUnreachable:
+				if ra.IndependentIPLayerBlockConfirmed && ra.IndependentRUASNCount >= reachability.MinIndependentRUASNs {
+					res.Decision = "INCONCLUSIVE"
+					res.Status = "IP_BLOCK_CONFIRMED"
+					res.SafeAction = "MANUAL_REVIEW_REACHABLE_CDN_LOSS"
+					res.Note = ra.Note
+				} else {
+					res.Decision = "INCONCLUSIVE"
+					res.Status = "REGIONAL_PROBE_REQUIRED"
+					res.SafeAction = "RETAIN_AND_RECHECK"
+					res.RecommendedNextReview = today.AddDate(0, 0, 1).Format(time.DateOnly)
+					res.Note = ra.Note
+				}
+			default:
+				res.Decision = "INCONCLUSIVE"
+				res.Status = "SOURCE_UNAVAILABLE"
+				res.SafeAction = "RETAIN_AND_RECHECK"
+				res.RecommendedNextReview = today.AddDate(0, 0, 1).Format(time.DateOnly)
+				res.Note = ra.Note
+			}
 			break
 		}
 		if !probe.ExactEndpointConfirmed {
@@ -335,11 +433,64 @@ func InvestigateReviewEntry(req ReviewInvestigationRequest, now time.Time) (Revi
 	case "v41-reviewed-unreachable.tsv":
 		bgp := strings.ToUpper(strings.TrimSpace(probe.BGPState))
 		if IsUnavailableSource(bgp) || bgp != "ANNOUNCED" {
+			if preserved := preserveReviewHoldDiagnostics(probe.PreviousHoldState); len(preserved) > 0 {
+				res.HoldDiagnostics = preserved
+			}
 			res.Decision = "INCONCLUSIVE"
 			res.Status = "DEFERRED"
 			res.SafeAction = "RETAIN_AND_RECHECK"
 			res.RecommendedNextReview = today.AddDate(0, 0, 7).Format(time.DateOnly)
 			res.Note = "BGP observation is not confirmed ANNOUNCED; withdrawal is independent of IP-layer denial"
+			break
+		}
+		if probe.Reachability != nil {
+			ra := probe.Reachability
+			if len(ra.HoldDiagnostics) > 0 {
+				res.HoldDiagnostics = ra.HoldDiagnostics
+			} else if ra.Verdict == reachability.VerdictUnknown || ra.Verdict == reachability.VerdictOperatorDivergence {
+				if preserved := preserveReviewHoldDiagnostics(probe.PreviousHoldState); len(preserved) > 0 {
+					res.HoldDiagnostics = preserved
+				}
+			}
+			switch ra.Verdict {
+			case reachability.VerdictUnreachable:
+				if ra.IndependentIPLayerBlockConfirmed && ra.IndependentRUASNCount >= reachability.MinIndependentRUASNs {
+					res.Decision = "RETAIN_AND_RENEW"
+					res.Status = "IP_BLOCK_CONFIRMED"
+					res.SafeAction = "RENEW_REVIEW_DATE"
+					res.RecommendedNextReview = today.AddDate(0, 0, 90).Format(time.DateOnly)
+					res.Note = ra.Note
+				} else {
+					res.Decision = "INCONCLUSIVE"
+					res.Status = "REGIONAL_PROBE_REQUIRED"
+					res.SafeAction = "RETAIN_AND_RECHECK"
+					res.RecommendedNextReview = today.AddDate(0, 0, 7).Format(time.DateOnly)
+					res.Note = ra.Note
+				}
+			case reachability.VerdictOperatorDivergence:
+				res.Decision = "INCONCLUSIVE"
+				res.Status = "OPERATOR_DIVERGENCE"
+				res.SafeAction = "MANUAL_REVIEW_OPERATOR_DIVERGENCE"
+				res.RecommendedNextReview = today.AddDate(0, 0, 1).Format(time.DateOnly)
+				res.Note = ra.Note
+			case reachability.VerdictHoldPending:
+				res.Decision = "HOLD_ACTIVE"
+				res.Status = "NEEDS_RECHECK"
+				res.SafeAction = ra.SafeAction
+				res.RecommendedNextReview = today.AddDate(0, 0, 1).Format(time.DateOnly)
+				res.Note = ra.Note
+			case reachability.VerdictReachable:
+				res.Decision = "INCONCLUSIVE"
+				res.Status = "CONFIRMED"
+				res.SafeAction = "MANUAL_REVIEW_UNBLOCKED_ROUTE"
+				res.Note = ra.Note
+			default:
+				res.Decision = "INCONCLUSIVE"
+				res.Status = "SOURCE_UNAVAILABLE"
+				res.SafeAction = "RETAIN_AND_RECHECK"
+				res.RecommendedNextReview = today.AddDate(0, 0, 1).Format(time.DateOnly)
+				res.Note = ra.Note
+			}
 			break
 		}
 		if !probe.IndependentIPLayerBlockConfirmed {

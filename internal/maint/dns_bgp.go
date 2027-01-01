@@ -25,6 +25,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/asn"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/reachability"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
@@ -609,6 +610,9 @@ type DNSBGPAuditOptions struct {
 	DomainsPath              string // Defaults to ".github/data/v42-dns-audit-domains.tsv"
 	OutPath                  string
 	SummaryPath              string
+	EnableRUReachability     bool
+	RUProbeMaxTargets        int
+	ReachabilityRunner       *reachability.Runner
 	HTTPClient               *http.Client
 	Now                      func() time.Time
 }
@@ -838,6 +842,37 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 		policies[domain.domain] = domain.policy
 	}
 	report["routing_verification"] = verifyRoutingFindings(verification, report["findings"].([]map[string]any), space, manifest, policies)
+	if opts.EnableRUReachability || opts.ReachabilityRunner != nil {
+		probeTargets := QueueRUReachabilityFromDNSBGP(report, now)
+		if len(probeTargets) > 0 {
+			runner := opts.ReachabilityRunner
+			if runner == nil {
+				runner = DefaultRUReachabilityRunner(client, opts.RUProbeMaxTargets)
+			} else if opts.RUProbeMaxTargets > 0 && runner.Budget <= 0 {
+				runner.Budget = opts.RUProbeMaxTargets
+			}
+			if runner.Now == nil {
+				runner.Now = func() time.Time { return now }
+			}
+			reachReport := EvaluateDisputedRoutesReachability(ctx, runner, probeTargets)
+			report["ru_reachability"] = reachReport
+			byDomainIP := map[string]reachability.TargetAssessment{}
+			for _, a := range reachReport.Assessments {
+				byDomainIP[a.Target.Domain+"|"+a.Target.IP] = a
+			}
+			if findings, ok := report["findings"].([]map[string]any); ok {
+				for _, f := range findings {
+					key := fmt.Sprint(f["domain"]) + "|" + fmt.Sprint(f["ip"])
+					if a, ok := byDomainIP[key]; ok {
+						f["ru_reachability_verdict"] = string(a.Verdict)
+						f["ru_independent_asns"] = a.IndependentRUASNs
+						f["ru_operator_divergence"] = a.OperatorDivergence.Detected
+						f["ru_hold_active"] = a.HoldActive
+					}
+				}
+			}
+		}
+	}
 	if err := enqueueDNSBGPTargets(report, opts, now); err != nil {
 		return err
 	}

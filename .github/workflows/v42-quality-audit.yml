@@ -345,6 +345,8 @@ jobs:
             --previous-report "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json" \
             --update-baseline "$RUNNER_TEMP/v42-state/dns_bgp_audit_prev.json" \
             --release-dir "$RUNNER_TEMP/v42-release" \
+            --ru-reachability \
+            --ru-probe-max-targets 10 \
             --output "$RUNNER_TEMP/v42-quality-out/dns_bgp_audit.json" \
             --summary "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/run_operator_origin_audit.sh /tmp/geoip-ctl \

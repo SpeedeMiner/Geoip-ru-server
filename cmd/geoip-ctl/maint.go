@@ -298,6 +298,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		fs := flag.NewFlagSet("maint review-schedule", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		state := fs.String("state", "", "managed review state JSON (v42-review-state.json)")
+		findingsState := fs.String("findings-state", "", "optional managed findings state JSON (v42-findings-state.json)")
 		researchState := fs.String("research-state", "", "optional managed ASN research state JSON")
 		relDir := fs.String("release-dir", "", "optional release directory containing geoip_RU.dat")
 		dataDir := fs.String("data-dir", ".github/data", "data directory containing dated registries")
@@ -306,6 +307,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		investigate := fs.Bool("investigate", false, "perform bounded due review investigations and emit proposed actions")
 		dueOnly := fs.Bool("due-only", false, "mark report as due-only daily maintenance pass")
 		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
+		ruReachability := fs.Bool("ru-reachability", false, "enable bounded public RU reachability probing for disputed review items")
+		ruProbeMaxTargets := fs.Int("ru-probe-max-targets", 10, "maximum prioritized targets for RU reachability probing")
 		actionsOut := fs.String("actions-out", "", "optional path to write proposed maintenance actions JSON")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
@@ -317,7 +320,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if *state != "" || *researchState != "" || *relDir != "" || *asOf != "" || *investigate || *dueOnly || *dryRun || *actionsOut != "" || *out != "" || *sum != "" || *evidence != "" || *evidenceSHA != "" || *evidenceDAT != "" {
+			if *state != "" || *findingsState != "" || *researchState != "" || *relDir != "" || *asOf != "" || *investigate || *dueOnly || *dryRun || *actionsOut != "" || *out != "" || *sum != "" || *evidence != "" || *evidenceSHA != "" || *evidenceDAT != "" {
 				fmt.Fprintln(stderr, "ERROR: review-schedule --dry-run-fixture is stdout-only and cannot be combined with state, output, or investigation flags")
 				return exitIOError
 			}
@@ -339,6 +342,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			FixedInputDAT:         *evidenceDAT,
 			DataDir:               *dataDir,
 			StatePath:             *state,
+			FindingsStatePath:     *findingsState,
 			ResearchStatePath:     *researchState,
 			ReleaseDir:            *relDir,
 			OutPath:               *out,
@@ -350,6 +354,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			Investigate:           *investigate,
 			DueOnly:               *dueOnly,
 			DryRun:                *dryRun,
+			EnableRUReachability:  *ruReachability,
+			RUProbeMaxTargets:     *ruProbeMaxTargets,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
@@ -418,6 +424,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		domains := fs.String("domains", "", "")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
+		ruReachability := fs.Bool("ru-reachability", false, "enable bounded public RU reachability probing for disputed/regressing findings")
+		ruProbeMaxTargets := fs.Int("ru-probe-max-targets", 10, "maximum prioritized targets for RU reachability probing")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
@@ -431,6 +439,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			DomainsPath:              *domains,
 			OutPath:                  *out,
 			SummaryPath:              *sum,
+			EnableRUReachability:     *ruReachability,
+			RUProbeMaxTargets:        *ruProbeMaxTargets,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError

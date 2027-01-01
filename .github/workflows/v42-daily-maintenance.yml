@@ -356,8 +356,11 @@ jobs:
           timeout 10m /tmp/geoip-ctl maint review-schedule \
             --investigate \
             --due-only \
+            --ru-reachability \
+            --ru-probe-max-targets 10 \
             --max-items "$MAX_REVIEW_ITEMS" \
             --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
+            --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
             --research-state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
             --release-dir "$RUNNER_TEMP/v42-release" \
             --output "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
