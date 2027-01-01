@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
 
 const (
@@ -1131,9 +1133,13 @@ func buildAdmissionPRBody(plan map[string]any, batchID string) string {
 }
 
 // admissionAutoMergeEligible requires a complete, consistent selection with no
-// explicit blockers. Research's manual_review_required flag describes the
-// research workflow, so the validated plan carries only explicit blockers.
+// explicit blockers and delegates per-action policy evaluation to
+// EvaluateActionAutoMergePolicy.
 func admissionAutoMergeEligible(plan map[string]any) bool {
+	return admissionAutoMergeEligibleAt(plan, time.Now().UTC())
+}
+
+func admissionAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
 	noBlockers := func(m map[string]any, keys ...string) bool {
 		for _, key := range keys {
 			if raw := m[key]; raw != nil {
@@ -1169,31 +1175,45 @@ func admissionAutoMergeEligible(plan map[string]any) bool {
 	}
 	wanted := map[uint32]string{}
 	for _, asn := range asns {
-		class := classes[fmt.Sprint(asn)]
-		if asn == 0 || wanted[asn] != "" || (class != "SHARED_INFRA" && class != "CORE_CORPORATE") {
+		class := strings.TrimSpace(classes[fmt.Sprint(asn)])
+		if asn == 0 || wanted[asn] != "" || class == "" {
 			return false
 		}
 		wanted[asn] = class
 	}
-	seen := map[uint32]bool{}
+	entriesByASN := make(map[uint32]map[string]any, len(entries))
 	for _, entry := range entries {
 		asn, ok := planningASN(entry["asn"])
 		class := wanted[asn]
 		dec, hasDecision := entry["decision_record"].(map[string]any)
-		if !ok || class == "" || seen[asn] || entry["recommended_class"] != class ||
-			(class == "CORE_CORPORATE" && entry["false_direct_risk"] != "LOW") || !hasDecision ||
+		if !ok || class == "" || entriesByASN[asn] != nil || entry["recommended_class"] != class ||
+			!hasDecision ||
+			IsMandatoryHardExclusionAction(entry) || IsMandatoryHardExclusionAction(dec) ||
 			!noBlockers(entry, "blockers", "manual_blockers", "manual_review_blockers") ||
 			!noBlockers(dec, "conflicts", "mandatory_source_errors", "blockers", "manual_blockers", "manual_review_blockers") {
 			return false
 		}
-		seen[asn] = true
+		entriesByASN[asn] = entry
 	}
-	seen = map[uint32]bool{}
+	seen := map[uint32]bool{}
 	for _, action := range actions {
 		asn, ok := planningASN(action["asn"])
 		if !ok || wanted[asn] == "" || seen[asn] || action["action_type"] != "ADD_ASN" ||
 			action["recommended_class"] != wanted[asn] || action["policy_class"] != admissionPolicyClassForTSV(wanted[asn]) ||
 			!noBlockers(action, "blockers", "manual_blockers", "manual_review_blockers") {
+			return false
+		}
+		evalAction := clonePRMap(action)
+		entry := entriesByASN[asn]
+		actRisk := strings.TrimSpace(researchText(evalAction["false_direct_risk"]))
+		entryRisk := strings.TrimSpace(researchText(entry["false_direct_risk"]))
+		if actRisk != "" && entryRisk != "" && actRisk != entryRisk {
+			return false
+		}
+		if actRisk == "" && entryRisk != "" {
+			evalAction["false_direct_risk"] = entryRisk
+		}
+		if !EvaluateActionAutoMergePolicy(evalAction, "admission", now).AutoMerge {
 			return false
 		}
 		seen[asn] = true
@@ -2035,7 +2055,7 @@ func RunManagedPRPublish(opts ManagedPRPublishOptions) (SyncManagedPRResult, err
 		Title:                  prTitle,
 		Body:                   prBody,
 		EvidenceFingerprint:    fp,
-		AutoMergeEnabled: (kind == "admission" && admissionAutoMergeEligible(plan)) ||
+		AutoMergeEnabled: (kind == "admission" && admissionAutoMergeEligibleAt(plan, now)) ||
 			(kind == "maintenance" && maintenanceAutoMergeEligibleAt(plan, now) && maintenanceChangesSafe),
 		AllowStaleRefresh:  allowStaleRefresh,
 		MaxRetries:         DefaultMaxPRRetries,
@@ -2056,6 +2076,7 @@ type ManagedPRReconcileOptions struct {
 	MainSHA           string
 	DataDir           string
 	ManifestPath      string
+	ReleaseDir        string
 	ReleaseConfirmed  bool
 	SnapshotTag       string
 	HasValidToken     bool
@@ -2122,6 +2143,22 @@ func RunAdmissionPRReconcileWithOptions(opts ManagedPRReconcileOptions) error {
 		} else if !os.IsNotExist(err) {
 			return fmt.Errorf("read manifest: %w", err)
 		}
+	} else if opts.ReleaseDir != "" {
+		relManPath := filepath.Join(opts.ReleaseDir, replay.ReleaseManifestName)
+		if m, err := readJSONMap(relManPath); err == nil {
+			manifest = m
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("read manifest: %w", err)
+		}
+	}
+
+	dataDir := opts.DataDir
+	if dataDir == "" {
+		dataDir = ".github/data"
+	}
+	var snap *publishedReleaseSnapshot
+	if opts.ReleaseDir != "" && opts.ReleaseConfirmed {
+		snap = loadPublishedReleaseSnapshot(opts.ReleaseDir, dataDir)
 	}
 
 	repoDir := opts.RepoDir
@@ -2146,14 +2183,14 @@ func RunAdmissionPRReconcileWithOptions(opts ManagedPRReconcileOptions) error {
 			return err
 		}
 		knownMain := map[int]bool{}
-		dataDir := opts.DataDir
-		if dataDir == "" {
-			dataDir = ".github/data"
-		}
 		if targets, _, tErr := readASNMonitorTargets(dataDir); tErr == nil {
 			for _, t := range targets {
 				knownMain[int(t.asn)] = true
 			}
+		}
+		var verifyEntry func(asn int) bool
+		if snap != nil {
+			verifyEntry = snap.verifyPublishedEntry(state)
 		}
 		res := ReconcileAdmissionState(state, AdmissionReconcileInput{
 			GitHubPRs:                 prs,
@@ -2165,6 +2202,7 @@ func RunAdmissionPRReconcileWithOptions(opts ManagedPRReconcileOptions) error {
 			IsAncestor:                isAnc,
 			HasValidToken:             opts.HasValidToken,
 			TokenError:                opts.TokenError,
+			VerifyPublishedEntry:      verifyEntry,
 			Now:                       now,
 		})
 		if res.Mutated && !opts.DryRun {
@@ -2196,6 +2234,10 @@ func RunAdmissionPRReconcileWithOptions(opts ManagedPRReconcileOptions) error {
 			return fmt.Errorf("load findings-state: %w", fErr)
 		}
 	}
+	var verifyFix func(batch map[string]any, actions []map[string]any) bool
+	if snap != nil {
+		verifyFix = snap.verifyPublishedFix(manifest, findingsState, isAnc)
+	}
 	res := ReconcileMaintenanceState(state, MaintenanceReconcileInput{
 		GitHubPRs:                 prs,
 		CurrentMainSHA:            opts.MainSHA,
@@ -2205,6 +2247,7 @@ func RunAdmissionPRReconcileWithOptions(opts ManagedPRReconcileOptions) error {
 		IsAncestor:                isAnc,
 		HasValidToken:             opts.HasValidToken,
 		TokenError:                opts.TokenError,
+		VerifyPublishedFix:        verifyFix,
 		Now:                       now,
 	})
 	if res.Mutated && !opts.DryRun {

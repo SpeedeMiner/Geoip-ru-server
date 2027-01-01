@@ -727,6 +727,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		prsJSON := fs.String("prs-json", "", "optional local PR snapshot JSON for reconciliation")
 		mainSHA := fs.String("main-sha", "", "current main branch SHA")
 		manifestJSON := fs.String("manifest-json", "", "optional published release manifest JSON")
+		releaseDir := fs.String("release-dir", "", "optional verified release directory containing geoip_RU.dat and manifests")
 		releaseConfirmed := fs.Bool("release-confirmed", false, "whether published release manifest was verified")
 		snapshotTag := fs.String("snapshot-tag", "", "latest published release snapshot tag")
 		hasValidToken := fs.Bool("has-valid-token", false, "whether AUTO_ADMISSION_TOKEN preflight succeeded")
@@ -769,6 +770,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 				MainSHA:           *mainSHA,
 				DataDir:           *dataDir,
 				ManifestPath:      *manifestJSON,
+				ReleaseDir:        *releaseDir,
 				ReleaseConfirmed:  *releaseConfirmed,
 				SnapshotTag:       *snapshotTag,
 				HasValidToken:     *hasValidToken,

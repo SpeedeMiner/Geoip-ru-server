@@ -312,6 +312,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY"
             --main-sha "$GITHUB_SHA"
             --manifest-json "$RUNNER_TEMP/v42-release/geoip_RU_v41_release_manifest.json"
+            --release-dir "$RUNNER_TEMP/v42-release"
             --token-error "$TOKEN_REASON"
           )
           if [[ "$RELEASE_CONFIRMED" == "true" ]]; then
