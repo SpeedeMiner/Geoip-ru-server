@@ -82,14 +82,14 @@ type RegressionFixtureDomainRow struct {
 
 // RegressionFixtureCandidate represents a confirmed, deduplicated regression fixture ready for panel addition.
 type RegressionFixtureCandidate struct {
-	Domain            string                        `json:"domain"`
-	Family            string                        `json:"family"`
-	IP                string                        `json:"ip"`
-	TargetCIDR        string                        `json:"target_cidr"`
-	Outcome           string                        `json:"outcome"`
-	ExpectedRoute     string                        `json:"expected_route"`
-	ConfirmationCount int                           `json:"confirmation_count"`
-	EvidenceURL       string                        `json:"evidence_url"`
+	Domain            string                      `json:"domain"`
+	Family            string                      `json:"family"`
+	IP                string                      `json:"ip"`
+	TargetCIDR        string                      `json:"target_cidr"`
+	Outcome           string                      `json:"outcome"`
+	ExpectedRoute     string                      `json:"expected_route"`
+	ConfirmationCount int                         `json:"confirmation_count"`
+	EvidenceURL       string                      `json:"evidence_url"`
 	RoutingFixtureRow gate.RoutingFixtureRow      `json:"routing_fixture_row"`
 	GroundTruthRow    RegressionGroundTruthRow    `json:"ground_truth_row"`
 	DomainRow         *RegressionFixtureDomainRow `json:"domain_row,omitempty"`

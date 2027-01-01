@@ -108,17 +108,17 @@ type FixVerificationOptions struct {
 // FixVerificationReport records whether a candidate fix genuinely resolves localized regressions
 // without introducing new regressions or masking failures via UNKNOWN / sample shrinkage.
 type FixVerificationReport struct {
-	Schema              string              `json:"schema"`
-	Status              string              `json:"status"`
-	Verified            bool                `json:"verified"`
-	BaselineMetrics     GroundTruthMetrics  `json:"baseline_metrics"`
-	FixedMetrics        GroundTruthMetrics  `json:"fixed_metrics"`
-	MetricsDelta        QualityMetricsDelta `json:"metrics_delta"`
-	RemainingEntryIDs   []string            `json:"remaining_entry_ids,omitempty"`
-	NewRegressionIDs    []string            `json:"new_regression_ids,omitempty"`
-	RUPrivateOverlapV4  string              `json:"ru_private_overlap_v4"`
-	RUPrivateOverlapV6  string              `json:"ru_private_overlap_v6"`
-	FailureReasons      []string            `json:"failure_reasons,omitempty"`
+	Schema             string              `json:"schema"`
+	Status             string              `json:"status"`
+	Verified           bool                `json:"verified"`
+	BaselineMetrics    GroundTruthMetrics  `json:"baseline_metrics"`
+	FixedMetrics       GroundTruthMetrics  `json:"fixed_metrics"`
+	MetricsDelta       QualityMetricsDelta `json:"metrics_delta"`
+	RemainingEntryIDs  []string            `json:"remaining_entry_ids,omitempty"`
+	NewRegressionIDs   []string            `json:"new_regression_ids,omitempty"`
+	RUPrivateOverlapV4 string              `json:"ru_private_overlap_v4"`
+	RUPrivateOverlapV6 string              `json:"ru_private_overlap_v6"`
+	FailureReasons     []string            `json:"failure_reasons,omitempty"`
 }
 
 var localizationRuleFiles = []struct {
