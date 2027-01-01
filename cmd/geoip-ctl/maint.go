@@ -412,6 +412,79 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 
+	case "regression-fixtures":
+		fs := flag.NewFlagSet("maint regression-fixtures", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		dnsBGPPath := fs.String("dns-bgp", "", "DNS/BGP audit report JSON path")
+		routingPath := fs.String("routing-fixtures", ".github/data/v41-routing-fixtures.tsv", "routing fixtures TSV path")
+		gtPath := fs.String("ground-truth-panel", ".github/eval/v42-ground-truth-panel.tsv", "ground truth panel TSV path")
+		domainsPath := fs.String("domains", ".github/data/v42-dns-audit-domains.tsv", "control domains TSV path")
+		telegramPath := fs.String("telegram-feed", ".github/data/v41-telegram-official-cidrs.txt", "official Telegram CIDR feed path")
+		minConf := fs.Int("min-confirmations", 2, "minimum independent release confirmations to promote a finding")
+		asOf := fs.String("as-of", "", "optional RFC3339 or YYYY-MM-DD reference timestamp")
+		apply := fs.Bool("apply", false, "append validated fixtures to target TSV panels")
+		out := fs.String("output", "", "optional JSON output path")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 || *dnsBGPPath == "" {
+			fmt.Fprintln(stderr, "ERROR: --dns-bgp is required")
+			return exitIOError
+		}
+		raw, err := os.ReadFile(*dnsBGPPath)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		var report map[string]any
+		if err := json.Unmarshal(raw, &report); err != nil {
+			fmt.Fprintf(stderr, "ERROR: invalid DNS/BGP report JSON: %v\n", err)
+			return exitIOError
+		}
+		refTime := time.Now().UTC()
+		if *asOf != "" {
+			if t, err := time.Parse(time.RFC3339Nano, *asOf); err == nil {
+				refTime = t.UTC()
+			} else if t, err := time.Parse(time.DateOnly, *asOf); err == nil {
+				refTime = t.UTC()
+			} else {
+				fmt.Fprintf(stderr, "ERROR: invalid --as-of %q\n", *asOf)
+				return exitIOError
+			}
+		}
+		opts := maint.RegressionFixtureOptions{
+			MinConfirmations:     *minConf,
+			AsOf:                 refTime,
+			RoutingFixturesPath:  *routingPath,
+			GroundTruthPanelPath: *gtPath,
+			ControlDomainsPath:   *domainsPath,
+			TelegramFeedPath:     *telegramPath,
+			Apply:                *apply,
+		}
+		plan, err := maint.PlanRegressionFixtures(report, opts)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		if *apply {
+			if err := maint.ApplyRegressionFixtures(plan, opts); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		}
+		encoded, err := json.MarshalIndent(plan, "", "  ")
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		encoded = append(encoded, '\n')
+		if *out != "" {
+			if err := os.WriteFile(*out, encoded, 0o644); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		} else {
+			_, _ = stdout.Write(encoded)
+		}
+		return exitOK
+
 	case "dns-bgp-audit":
 		fs := flag.NewFlagSet("maint dns-bgp-audit", flag.ContinueOnError)
 		fs.SetOutput(stderr)

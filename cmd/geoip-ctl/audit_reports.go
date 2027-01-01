@@ -11,8 +11,26 @@ import (
 	"strings"
 
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/audit"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
 )
+
+func parseEntryIDSet(values []string) map[string]bool {
+	var out map[string]bool
+	for _, raw := range values {
+		for _, tok := range strings.Split(raw, ",") {
+			id := strings.TrimSpace(tok)
+			if id == "" {
+				continue
+			}
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[id] = true
+		}
+	}
+	return out
+}
 
 type stringSliceFlag []string
 
@@ -24,7 +42,7 @@ func (s *stringSliceFlag) Set(v string) error {
 
 func runAudit(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|discovery-gaps|direct-provenance|bgp-observations|prefix-candidates|asn-regressions|ground-truth|ris-visibility|rpki-validity> [flags]")
+		fmt.Fprintln(stderr, "usage: geoip-ctl audit <normalized|discovery-gaps|direct-provenance|bgp-observations|prefix-candidates|asn-regressions|ground-truth|ris-visibility|rpki-validity|localize-regression|verify-fix> [flags]")
 		return exitIOError
 	}
 	sub, rest := args[0], args[1:]
@@ -256,6 +274,132 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
+		}
+		return exitOK
+
+	case "localize-regression":
+		fs := flag.NewFlagSet("audit localize-regression", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := audit.RegressionLocalizationOptions{}
+		var counterfactuals, baseUnavailable, candUnavailable stringSliceFlag
+		fs.StringVar(&opts.PanelPath, "panel", ".github/eval/v42-ground-truth-panel.tsv", "ground truth panel TSV path")
+		fs.StringVar(&opts.BaselineDAT, "baseline-dat", "", "baseline geoip_RU.dat path")
+		fs.StringVar(&opts.CandidateDAT, "candidate-dat", "", "candidate geoip_RU.dat path")
+		fs.StringVar(&opts.LOOReportPath, "loo-report", "", "optional loo-report.json path")
+		fs.Var(&counterfactuals, "counterfactual", "counterfactual DAT as name=path (repeatable)")
+		fs.Var(&baseUnavailable, "baseline-unavailable", "comma-separated or repeatable entry_id values unavailable in baseline")
+		fs.Var(&candUnavailable, "candidate-unavailable", "comma-separated or repeatable entry_id values unavailable in candidate")
+		fs.StringVar(&opts.BaselineBuildManifest, "baseline-build-manifest", "", "optional baseline build-manifest.json")
+		fs.StringVar(&opts.CandidateBuildManifest, "candidate-build-manifest", "", "optional candidate build-manifest.json")
+		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "policy tables directory")
+		fs.StringVar(&opts.BaselineReleaseManifest, "baseline-release-manifest", "", "optional baseline release manifest JSON")
+		fs.StringVar(&opts.CandidateReleaseManifest, "candidate-release-manifest", "", "optional candidate release manifest JSON")
+		fs.StringVar(&opts.BaselineCASIndex, "baseline-cas-index", "", "optional baseline CAS index JSON")
+		fs.StringVar(&opts.CandidateCASIndex, "candidate-cas-index", "", "optional candidate CAS index JSON")
+		fs.StringVar(&opts.BaselineReplayDigests, "baseline-replay-digests", "", "optional baseline replay-digests.json")
+		fs.StringVar(&opts.CandidateReplayDigests, "candidate-replay-digests", "", "optional candidate replay-digests.json")
+		out := fs.String("output", "", "optional JSON output path")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
+			return exitIOError
+		}
+		if opts.BaselineDAT == "" || opts.CandidateDAT == "" {
+			fmt.Fprintln(stderr, "ERROR: --baseline-dat and --candidate-dat are required")
+			return exitIOError
+		}
+		if len(counterfactuals) > 0 {
+			opts.CounterfactualSpaces = make(map[string]map[string]ipset.Space, len(counterfactuals))
+			for _, spec := range counterfactuals {
+				name, path, ok := strings.Cut(spec, "=")
+				name = strings.TrimSpace(name)
+				path = strings.TrimSpace(path)
+				if !ok || name == "" || path == "" {
+					fmt.Fprintf(stderr, "ERROR: invalid --counterfactual %q (expected name=path)\n", spec)
+					return exitIOError
+				}
+				spaces, err := audit.LoadGroundTruthCandidate(path, "")
+				if err != nil {
+					fmt.Fprintf(stderr, "ERROR: load counterfactual %q: %v\n", name, err)
+					return exitIOError
+				}
+				opts.CounterfactualSpaces[name] = spaces
+			}
+		}
+		opts.BaselineUnavailable = parseEntryIDSet(baseUnavailable)
+		opts.CandidateUnavailable = parseEntryIDSet(candUnavailable)
+		rep, err := audit.LocalizeRegression(opts)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		encoded, err := json.MarshalIndent(rep, "", "  ")
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		encoded = append(encoded, '\n')
+		if *out != "" {
+			if err := os.WriteFile(*out, encoded, 0o644); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		} else {
+			_, _ = stdout.Write(encoded)
+		}
+		return exitOK
+
+	case "verify-fix":
+		fs := flag.NewFlagSet("audit verify-fix", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := audit.FixVerificationOptions{}
+		var baseUnavailable, fixedUnavailable stringSliceFlag
+		locPath := fs.String("localization", "", "regression localization report JSON path")
+		fs.StringVar(&opts.PanelPath, "panel", ".github/eval/v42-ground-truth-panel.tsv", "ground truth panel TSV path")
+		fs.StringVar(&opts.BaselineDAT, "baseline-dat", "", "optional baseline geoip_RU.dat path")
+		fs.StringVar(&opts.FixedDAT, "fixed-dat", "", "fixed candidate geoip_RU.dat path")
+		fs.Var(&baseUnavailable, "baseline-unavailable", "comma-separated or repeatable entry_id values unavailable in baseline")
+		fs.Var(&fixedUnavailable, "fixed-unavailable", "comma-separated or repeatable entry_id values unavailable in fixed candidate")
+		out := fs.String("output", "", "optional JSON output path")
+		failOnUnverified := fs.Bool("fail-on-unverified", false, "return integrity error when fix verification fails")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
+			return exitIOError
+		}
+		if *locPath == "" || opts.FixedDAT == "" {
+			fmt.Fprintln(stderr, "ERROR: --localization and --fixed-dat are required")
+			return exitIOError
+		}
+		rawLoc, err := os.ReadFile(*locPath)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: read localization report: %v\n", err)
+			return exitIOError
+		}
+		var loc audit.RegressionLocalizationReport
+		if err := json.Unmarshal(rawLoc, &loc); err != nil {
+			fmt.Fprintf(stderr, "ERROR: parse localization report: %v\n", err)
+			return exitIOError
+		}
+		opts.BaselineUnavailable = parseEntryIDSet(baseUnavailable)
+		opts.FixedUnavailable = parseEntryIDSet(fixedUnavailable)
+		rep, err := audit.VerifyRegressionFix(&loc, opts)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		encoded, err := json.MarshalIndent(rep, "", "  ")
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		encoded = append(encoded, '\n')
+		if *out != "" {
+			if err := os.WriteFile(*out, encoded, 0o644); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		} else {
+			_, _ = stdout.Write(encoded)
+		}
+		if *failOnUnverified && !rep.Verified {
+			return exitIntegrity
 		}
 		return exitOK
 

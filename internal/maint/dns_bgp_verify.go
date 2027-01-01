@@ -12,15 +12,31 @@ import (
 )
 
 type routingVerification struct {
-	Domain          string `json:"domain"`
-	Family          string `json:"family"`
-	IP              string `json:"ip"`
-	Outcome         string `json:"outcome"`
-	ObservedRun     string `json:"observed_run"`
-	ObservedAttempt int    `json:"observed_attempt"`
-	VerifiedRun     string `json:"verified_run,omitempty"`
-	Status          string `json:"status"`
-	Reason          string `json:"reason"`
+	Domain            string   `json:"domain"`
+	Family            string   `json:"family"`
+	IP                string   `json:"ip"`
+	Outcome           string   `json:"outcome"`
+	ObservedRun       string   `json:"observed_run"`
+	ObservedAttempt   int      `json:"observed_attempt"`
+	VerifiedRun       string   `json:"verified_run,omitempty"`
+	Status            string   `json:"status"`
+	Reason            string   `json:"reason"`
+	ConfirmationCount int      `json:"confirmation_count,omitempty"`
+	ConfirmedRuns     []string `json:"confirmed_runs,omitempty"`
+}
+
+func appendUniqueRun(runs []string, run string) []string {
+	if run == "" {
+		return runs
+	}
+	for _, r := range runs {
+		if r == run {
+			return runs
+		}
+	}
+	out := append(append([]string(nil), runs...), run)
+	sort.Strings(out)
+	return out
 }
 
 func routingRunID(run string) (uint64, bool) {
@@ -45,6 +61,15 @@ func verifyRoutingFindings(previous []routingVerification, findings []map[string
 		if err != nil || (v.Family == "ipv4") != addr.Is4() || (v.Family != "ipv4" && v.Family != "ipv6") || (v.Outcome != "FP" && v.Outcome != "FN") {
 			continue
 		}
+		if len(v.ConfirmedRuns) == 0 && v.ObservedRun != "" {
+			v.ConfirmedRuns = []string{v.ObservedRun}
+		}
+		if v.ConfirmationCount < len(v.ConfirmedRuns) {
+			v.ConfirmationCount = len(v.ConfirmedRuns)
+		}
+		if v.ConfirmationCount == 0 {
+			v.ConfirmationCount = 1
+		}
 		if v.Status != "RESOLVED" {
 			oldRun, oldOK := routingRunID(v.ObservedRun)
 			switch {
@@ -63,6 +88,10 @@ func verifyRoutingFindings(previous []routingVerification, findings []map[string
 					v.Status, v.Reason = "RESOLVED", "Address membership matches the expected policy in a later release"
 				} else {
 					v.Status, v.Reason = "WAITING_FIX", "Address membership still disagrees with the expected policy"
+					v.ConfirmedRuns = appendUniqueRun(v.ConfirmedRuns, manifest.WorkflowRun)
+					if len(v.ConfirmedRuns) > v.ConfirmationCount {
+						v.ConfirmationCount = len(v.ConfirmedRuns)
+					}
 				}
 			}
 		}
@@ -77,7 +106,22 @@ func verifyRoutingFindings(previous []routingVerification, findings []map[string
 		if old, ok := items[k]; ok && old.Status != "RESOLVED" {
 			continue
 		}
-		items[k] = routingVerification{Domain: domain, Family: family, IP: ip, Outcome: outcome, ObservedRun: manifest.WorkflowRun, ObservedAttempt: manifest.RunAttempt, Status: "WAITING_NEWER_RELEASE", Reason: "No later release has been observed"}
+		var runs []string
+		if manifest.WorkflowRun != "" {
+			runs = []string{manifest.WorkflowRun}
+		}
+		items[k] = routingVerification{
+			Domain:            domain,
+			Family:            family,
+			IP:                ip,
+			Outcome:           outcome,
+			ObservedRun:       manifest.WorkflowRun,
+			ObservedAttempt:   manifest.RunAttempt,
+			Status:            "WAITING_NEWER_RELEASE",
+			Reason:            "No later release has been observed",
+			ConfirmationCount: 1,
+			ConfirmedRuns:     runs,
+		}
 	}
 	keys := make([]string, 0, len(items))
 	for k := range items {

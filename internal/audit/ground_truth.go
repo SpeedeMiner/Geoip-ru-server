@@ -85,10 +85,15 @@ type GroundTruthMetrics struct {
 	TN                     int             `json:"TN"`
 	Entries                int             `json:"entries"`
 	Labeled                int             `json:"labeled"`
+	SampleSize             int             `json:"sample_size"`
+	Unknown                int             `json:"unknown"`
+	MetricsComplete        bool            `json:"metrics_complete"`
 	FalseProxy             int             `json:"false_proxy"`
 	FalseDirect            int             `json:"false_direct"`
 	Precision              GroundTruthRate `json:"precision"`
 	Recall                 GroundTruthRate `json:"recall"`
+	PrecisionLowerBound    GroundTruthRate `json:"precision_lower_bound"`
+	RecallLowerBound       GroundTruthRate `json:"recall_lower_bound"`
 	F1                     GroundTruthRate `json:"f1"`
 	FalseDirectRate        GroundTruthRate `json:"false_direct_rate"`
 	FalseProxyRate         GroundTruthRate `json:"false_proxy_rate"`
@@ -96,6 +101,61 @@ type GroundTruthMetrics struct {
 	PrivateLeak            int             `json:"private_leak"`
 	PrivateMissing         int             `json:"private_missing"`
 	Observe                map[string]int  `json:"observe"`
+}
+
+// QualityMetricsDelta compares baseline vs candidate Ground Truth metrics while
+// ensuring unavailable observations (UNKNOWN) or sample shrinkage never look like an improvement.
+type QualityMetricsDelta struct {
+	SampleSizeBefore    int      `json:"sample_size_before"`
+	SampleSizeAfter     int      `json:"sample_size_after"`
+	SampleSizeDelta     int      `json:"sample_size_delta"`
+	UnknownBefore       int      `json:"unknown_before"`
+	UnknownAfter        int      `json:"unknown_after"`
+	UnknownDelta        int      `json:"unknown_delta"`
+	PrecisionDelta      *float64 `json:"precision_delta"`
+	RecallDelta         *float64 `json:"recall_delta"`
+	PrecisionLBDelta    *float64 `json:"precision_lower_bound_delta"`
+	RecallLBDelta       *float64 `json:"recall_lower_bound_delta"`
+	SourceFailureMasked bool     `json:"source_failure_masked"`
+	Improved            bool     `json:"improved"`
+}
+
+// CompareQualityMetrics compares before and after metrics conservatively.
+func CompareQualityMetrics(before, after GroundTruthMetrics) QualityMetricsDelta {
+	diffOpt := func(b, a *float64) *float64 {
+		if b == nil || a == nil {
+			return nil
+		}
+		d := *a - *b
+		return &d
+	}
+	masked := after.Unknown > before.Unknown || after.SampleSize < before.SampleSize
+	precDelta := diffOpt(before.Precision.Value, after.Precision.Value)
+	recDelta := diffOpt(before.Recall.Value, after.Recall.Value)
+	precLBDelta := diffOpt(before.PrecisionLowerBound.Value, after.PrecisionLowerBound.Value)
+	recLBDelta := diffOpt(before.RecallLowerBound.Value, after.RecallLowerBound.Value)
+	improved := false
+	if !masked {
+		pUp := precDelta != nil && *precDelta > 0
+		rUp := recDelta != nil && *recDelta > 0
+		pNoDrop := precDelta == nil || *precDelta >= 0
+		rNoDrop := recDelta == nil || *recDelta >= 0
+		improved = (pUp || rUp) && pNoDrop && rNoDrop
+	}
+	return QualityMetricsDelta{
+		SampleSizeBefore:    before.SampleSize,
+		SampleSizeAfter:     after.SampleSize,
+		SampleSizeDelta:     after.SampleSize - before.SampleSize,
+		UnknownBefore:       before.Unknown,
+		UnknownAfter:        after.Unknown,
+		UnknownDelta:        after.Unknown - before.Unknown,
+		PrecisionDelta:      precDelta,
+		RecallDelta:         recDelta,
+		PrecisionLBDelta:    precLBDelta,
+		RecallLBDelta:       recLBDelta,
+		SourceFailureMasked: masked,
+		Improved:            improved,
+	}
 }
 
 // GroundTruthEntryResult is the per-sentinel evaluation row.
@@ -491,7 +551,7 @@ func gtRate(num, den int) GroundTruthRate {
 }
 
 func computeGTMetrics(rows []GroundTruthEntryResult) GroundTruthMetrics {
-	var tp, fp, fn, tn, privLeak, privMissing int
+	var tp, fp, fn, tn, unknown, privLeak, privMissing int
 	obs := map[string]int{"NONE": 0, "PARTIAL": 0, "FULL": 0}
 	for _, r := range rows {
 		switch r.Result {
@@ -503,26 +563,34 @@ func computeGTMetrics(rows []GroundTruthEntryResult) GroundTruthMetrics {
 			fn++
 		case "TN":
 			tn++
+		case "UNKNOWN":
+			unknown++
 		case "PRIVATE_LEAK":
 			privLeak++
 		case "OBSERVE":
 			obs[r.DirectState]++
 		}
-		if r.ExpectedRoute == "PRIVATE" && r.PrivateAddresses != r.TotalAddresses {
+		if r.ExpectedRoute == "PRIVATE" && r.Result != "UNKNOWN" && r.PrivateAddresses != r.TotalAddresses {
 			privMissing++
 		}
 	}
+	labeled := tp + fp + fn + tn
 	return GroundTruthMetrics{
 		TP:                     tp,
 		FP:                     fp,
 		FN:                     fn,
 		TN:                     tn,
 		Entries:                len(rows),
-		Labeled:                tp + fp + fn + tn,
+		Labeled:                labeled,
+		SampleSize:             labeled,
+		Unknown:                unknown,
+		MetricsComplete:        unknown == 0,
 		FalseProxy:             fn,
 		FalseDirect:            fp,
 		Precision:              gtRate(tp, tp+fp),
 		Recall:                 gtRate(tp, tp+fn),
+		PrecisionLowerBound:    gtRate(tp, tp+fp+unknown),
+		RecallLowerBound:       gtRate(tp, tp+fn+unknown),
 		F1:                     gtRate(2*tp, 2*tp+fp+fn),
 		FalseDirectRate:        gtRate(fp, fp+tn),
 		FalseProxyRate:         gtRate(fn, fn+tp),
@@ -535,12 +603,33 @@ func computeGTMetrics(rows []GroundTruthEntryResult) GroundTruthMetrics {
 
 // EvaluateGroundTruth evaluates a candidate against the validated panel.
 func EvaluateGroundTruth(panel []GroundTruthPanelEntry, candidate map[string]ipset.Space) *GroundTruthEval {
+	return EvaluateGroundTruthWithAvailability(panel, candidate, nil)
+}
+
+// EvaluateGroundTruthWithAvailability evaluates a candidate against the validated panel,
+// marking any entry in unavailableEntryIDs as UNKNOWN so outages never count as TP or TN.
+func EvaluateGroundTruthWithAvailability(panel []GroundTruthPanelEntry, candidate map[string]ipset.Space, unavailableEntryIDs map[string]bool) *GroundTruthEval {
 	ruSpace := candidate["RU"]
 	privSpace := candidate["PRIVATE"]
 	rows := make([]GroundTruthEntryResult, 0, len(panel))
 	for _, entry := range panel {
 		af := entry.AF
 		total := spaceCountForAF(entry.EffectiveSpace, af)
+		if unavailableEntryIDs[entry.EntryID] {
+			rows = append(rows, GroundTruthEntryResult{
+				EntryID:          entry.EntryID,
+				TargetCIDR:       entry.TargetCIDR,
+				AF:               af,
+				Stratum:          entry.Stratum,
+				ExpectedRoute:    entry.ExpectedRoute,
+				TotalAddresses:   total,
+				DirectAddresses:  "0",
+				PrivateAddresses: "0",
+				DirectState:      "UNKNOWN",
+				Result:           "UNKNOWN",
+			})
+			continue
+		}
 		ruHit := entry.EffectiveSpace.Intersect(ruSpace)
 		privHit := entry.EffectiveSpace.Intersect(privSpace)
 		d := spaceCountForAF(ruHit, af)
@@ -687,7 +776,8 @@ func RenderGroundTruthMarkdown(report *GroundTruthReport) string {
 		"# v42 ground truth — IP-only policy sentinels", "",
 		fmt.Sprintf("Panel SHA-256: %s", report.PanelSHA256), "",
 		"Unweighted descriptive sample, not national or end-to-end client accuracy.",
-		"Rates with zero denominator are N/A; OBSERVE and PRIVATE are excluded from confusion.", "",
+		"Precision and Recall are always paired with sample_size and UNKNOWN; unavailable observations never improve metrics.",
+		"Rates with zero denominator are N/A; OBSERVE, PRIVATE, and UNKNOWN are excluded from confusion.", "",
 	)
 	display := func(r GroundTruthRate) string {
 		if r.Denominator == 0 || r.Value == nil {
@@ -708,8 +798,8 @@ func RenderGroundTruthMarkdown(report *GroundTruthReport) string {
 		data := item.data
 		lines = append(lines,
 			fmt.Sprintf("## %s", item.name), "",
-			"| Group | N | TP | FP | FN | TN | Precision | Recall | F1 | FPR | FNR | PRIVATE leak/missing | OBSERVE none/partial/full |",
-			"|---|---:|---:|---:|---:|---:|---|---|---|---|---|---|---|",
+			"| Group | N | Sample | UNKNOWN | TP | FP | FN | TN | Precision | Recall | F1 | FPR | FNR | PRIVATE leak/missing | OBSERVE none/partial/full |",
+			"|---|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|---|---|",
 		)
 		type groupRow struct {
 			name string
@@ -729,8 +819,8 @@ func RenderGroundTruthMarkdown(report *GroundTruthReport) string {
 		}
 		for _, g := range groups {
 			m := g.m
-			lines = append(lines, fmt.Sprintf("| %s | %d | %d | %d | %d | %d | %s | %s | %s | %s | %s | %d/%d | %d/%d/%d |",
-				g.name, m.Entries, m.TP, m.FP, m.FN, m.TN,
+			lines = append(lines, fmt.Sprintf("| %s | %d | %d | %d | %d | %d | %d | %d | %s | %s | %s | %s | %s | %d/%d | %d/%d/%d |",
+				g.name, m.Entries, m.SampleSize, m.Unknown, m.TP, m.FP, m.FN, m.TN,
 				display(m.Precision), display(m.Recall), display(m.F1),
 				display(m.FalseDirectRate), display(m.FalseProxyRate),
 				m.PrivateLeak, m.PrivateMissing,
