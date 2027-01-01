@@ -509,19 +509,24 @@ func auditMetrics(rows []auditDomainRow, ipv6 bool) map[string]any {
 		}
 	}
 	tp, tn, fp, fn := counts["TP"], counts["TN"], counts["FP"], counts["FN"]
+	unknown := counts["UNKNOWN"]
 	evaluated := tp + tn + fp + fn
 	m := map[string]any{
 		"total_domains":     len(rows),
 		"evaluated_domains": evaluated,
+		"sample_size":       evaluated,
+		"unknown":           unknown,
+		"metrics_complete":  unknown == 0,
 		"resolved_domains":  resolved,
 		"resolved_share":    auditRate(resolved, len(rows)),
-		"unknown_share":     auditRate(counts["UNKNOWN"], len(rows)),
+		"unknown_share":     auditRate(unknown, len(rows)),
 		"no_aaaa_share":     auditRate(counts["NO_AAAA"], len(rows)),
 	}
 	for k, n := range counts {
 		m[k] = n
 	}
 	m["recall"], m["precision"] = auditRate(tp, tp+fn), auditRate(tp, tp+fp)
+	m["recall_lower_bound"], m["precision_lower_bound"] = auditRate(tp, tp+fn+unknown), auditRate(tp, tp+fp+unknown)
 	m["specificity"], m["fpr"] = auditRate(tn, tn+fp), auditRate(fp, fp+tn)
 	return m
 }
@@ -1092,6 +1097,15 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 	if err := enqueueDNSBGPTargets(report, opts, now); err != nil {
 		return err
 	}
+	if regPlan, regErr := PlanRegressionFixtures(report, RegressionFixtureOptions{
+		AsOf:                 now,
+		RoutingFixturesPath:  filepath.Join(dataDir, "v41-routing-fixtures.tsv"),
+		GroundTruthPanelPath: filepath.Join(filepath.Dir(dataDir), "eval", "v42-ground-truth-panel.tsv"),
+		ControlDomainsPath:   domainsPath,
+		TelegramFeedPath:     filepath.Join(dataDir, "v41-telegram-official-cidrs.txt"),
+	}); regErr == nil {
+		report["regression_fixture_candidates"] = regPlan
+	}
 	if err := writeJSON(opts.OutPath, report); err != nil {
 		return err
 	}
@@ -1105,7 +1119,7 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(f, "## DNS/BGP Recall & Precision Audit (Control Sample)\n\n- Status: %s\n- Advisory findings: %d\n- Not a global accuracy claim.\n", report["status"], len(report["findings"].([]map[string]any)))
+		_, err = fmt.Fprintf(f, "## DNS/BGP Recall & Precision Audit (Control Sample)\n\n- Status: %s\n- Advisory findings: %d\n- Not a global accuracy claim. Precision and Recall are paired with sample_size and UNKNOWN; unavailable observations never improve metrics.\n\n%s", report["status"], len(report["findings"].([]map[string]any)), formatDNSBGPMetricsSummary(report))
 		closeErr := f.Close()
 		if err != nil {
 			return err

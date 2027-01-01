@@ -1,0 +1,266 @@
+package maint
+
+import (
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/gate"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/replay"
+)
+
+func setupTestPanels(t *testing.T) (rfPath, gtPath, domPath string) {
+	t.Helper()
+	dir := t.TempDir()
+	rfPath = filepath.Join(dir, "v41-routing-fixtures.tsv")
+	rfContent := strings.Join([]string{
+		"service\taddress\texpected\tevidence_type\tevidence_url\tverified_date\treview_after",
+		"Existing RU\t77.88.8.8\tDIRECT\tOFFICIAL_SERVICE_IP\thttps://dns.yandex.com/\t2026-11-16\t2027-02-16",
+	}, "\n") + "\n"
+	if err := os.WriteFile(rfPath, []byte(rfContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	gtPath = filepath.Join(dir, "v42-ground-truth-panel.tsv")
+	gtContent := strings.Join([]string{
+		"entry_id\ttarget_cidr\taf\tstratum\texpected_route\tscope\tentity_name\tprovenance_source\tverified_at\trationale\tpriority",
+		"existing-ru\t77.88.8.8/32\tipv4\tRU_CORE_SERVICES\tDIRECT\tHOST\tYandex DNS\thttps://dns.yandex.com/\t2026-11-16T00:00:00Z\texisting\t0",
+	}, "\n") + "\n"
+	if err := os.WriteFile(gtPath, []byte(gtContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	domPath = filepath.Join(dir, "v42-dns-audit-domains.tsv")
+	domContent := strings.Join([]string{
+		"domain\tcategory\texpected_policy\tnotes",
+		"existing.ru\tgov\tDIRECT_REQUIRED\texisting domain",
+	}, "\n") + "\n"
+	if err := os.WriteFile(domPath, []byte(domContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return rfPath, gtPath, domPath
+}
+
+func TestRegressionFixturesPlanAndApplyDeterministic(t *testing.T) {
+	rfPath, gtPath, domPath := setupTestPanels(t)
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	report := map[string]any{
+		"status": "REVIEW_REQUIRED",
+		"findings": []map[string]any{
+			// Confirmed FN IPv4 with uppercase domain and trailing dot.
+			{
+				"domain":             "Bank.Example.RU.",
+				"family":             "ipv4",
+				"outcome":            "FN",
+				"ip":                 "198.51.100.10",
+				"confirmation_count": 2,
+			},
+			// Confirmed FP IPv6 with uppercase non-canonical representation.
+			{
+				"domain":             "Foreign.Example.COM",
+				"family":             "ipv6",
+				"outcome":            "FP",
+				"ip":                 "2001:0DB8:0000:0000:0000:0000:0000:0001",
+				"confirmation_count": 3,
+			},
+			// Duplicate of Foreign.Example.COM in same batch (canonical match).
+			{
+				"domain":             "foreign.example.com",
+				"family":             "ipv6",
+				"outcome":            "FP",
+				"ip":                 "2001:db8::1",
+				"confirmation_count": 3,
+			},
+			// Already exists in both routing fixtures and ground truth.
+			{
+				"domain":             "existing.ru",
+				"family":             "ipv4",
+				"outcome":            "FN",
+				"ip":                 "77.88.8.8",
+				"confirmation_count": 5,
+			},
+			// Single-observation flap (unconfirmed).
+			{
+				"domain":             "flap.example.ru",
+				"family":             "ipv4",
+				"outcome":            "FN",
+				"ip":                 "198.51.100.99",
+				"confirmation_count": 1,
+			},
+			// Origin source unavailable.
+			{
+				"domain":                    "outage.example.ru",
+				"family":                    "ipv4",
+				"outcome":                   "FN",
+				"ip":                        "198.51.100.77",
+				"origin_source_unavailable": true,
+				"confirmation_count":        3,
+			},
+			// Disputed reachability HOLD.
+			{
+				"domain":                  "hold.example.ru",
+				"family":                  "ipv4",
+				"outcome":                 "FN",
+				"ip":                      "198.51.100.88",
+				"ru_reachability_verdict": "HOLD",
+				"confirmation_count":      3,
+			},
+			// Non-FP/FN outcome.
+			{
+				"domain":             "unknown.example.ru",
+				"family":             "ipv4",
+				"outcome":            "UNKNOWN",
+				"ip":                 "198.51.100.55",
+				"confirmation_count": 5,
+			},
+		},
+		"routing_verification": []routingVerification{
+			{
+				Domain:            "bank.example.ru",
+				Family:            "ipv4",
+				IP:                "198.51.100.10",
+				Outcome:           "FN",
+				ObservedRun:       "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/100",
+				VerifiedRun:       "https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/101",
+				ConfirmationCount: 2,
+				ConfirmedRuns: []string{
+					"https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/100",
+					"https://github.com/SpeedeMiner/Geoip-ru-server/actions/runs/101",
+				},
+				Status: "WAITING_FIX",
+			},
+		},
+	}
+
+	opts := RegressionFixtureOptions{
+		MinConfirmations:     2,
+		AsOf:                 now,
+		RoutingFixturesPath:  rfPath,
+		GroundTruthPanelPath: gtPath,
+		ControlDomainsPath:   domPath,
+	}
+	plan1, err := PlanRegressionFixtures(report, opts)
+	if err != nil {
+		t.Fatalf("PlanRegressionFixtures failed: %v", err)
+	}
+	plan2, err := PlanRegressionFixtures(report, opts)
+	if err != nil {
+		t.Fatalf("second PlanRegressionFixtures failed: %v", err)
+	}
+	if len(plan1.Candidates) != 2 || len(plan2.Candidates) != 2 {
+		t.Fatalf("expected 2 candidates, got %d / %d (skipped=%+v)", len(plan1.Candidates), len(plan2.Candidates), plan1.Skipped)
+	}
+	// Deterministic order and IDs.
+	for i := range plan1.Candidates {
+		if plan1.Candidates[i].GroundTruthRow.EntryID != plan2.Candidates[i].GroundTruthRow.EntryID {
+			t.Fatalf("non-deterministic entry ID: %s vs %s", plan1.Candidates[i].GroundTruthRow.EntryID, plan2.Candidates[i].GroundTruthRow.EntryID)
+		}
+	}
+
+	// Verify skip reasons.
+	skipReasons := map[string]int{}
+	for _, s := range plan1.Skipped {
+		skipReasons[s.Reason]++
+	}
+	for _, want := range []string{"DUPLICATE_IN_BATCH", "DUPLICATE_EXISTING_PANEL", "SINGLE_FLAP_UNCONFIRMED", "SOURCE_UNAVAILABLE", "REACHABILITY_HOLD", "INVALID_NORMALIZATION"} {
+		if skipReasons[want] != 1 {
+			t.Errorf("expected skip reason %s count=1, got %d (all=%v)", want, skipReasons[want], skipReasons)
+		}
+	}
+
+	// Apply and verify strict validators pass + LF/no-BOM.
+	if err := ApplyRegressionFixtures(plan1, opts); err != nil {
+		t.Fatalf("ApplyRegressionFixtures failed: %v", err)
+	}
+	for _, p := range []string{rfPath, gtPath, domPath} {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.ContainsRune(string(b), '\r') {
+			t.Fatalf("CRLF written to %s", p)
+		}
+	}
+	if rfRows, err := gate.ReadRoutingFixtures(rfPath, "", now, nil); err != nil || len(rfRows) != 3 {
+		t.Fatalf("unexpected routing fixtures after apply: len=%d err=%v", len(rfRows), err)
+	}
+	if gtRows, err := readExistingGroundTruthPanel(gtPath); err != nil || len(gtRows) != 3 {
+		t.Fatalf("unexpected ground truth panel after apply: len=%d err=%v", len(gtRows), err)
+	}
+	if domCount, err := ValidateControlDomainsFile(domPath); err != nil || domCount != 3 {
+		t.Fatalf("unexpected control domains after apply: len=%d err=%v", domCount, err)
+	}
+
+	// Re-running planner after apply must produce zero new candidates.
+	plan3, err := PlanRegressionFixtures(report, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan3.Candidates) != 0 {
+		t.Fatalf("expected 0 candidates on idempotent re-plan, got %+v", plan3.Candidates)
+	}
+}
+
+func TestRoutingVerificationConfirmationCount(t *testing.T) {
+	old, _ := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")})
+	r1 := &replay.ReleaseManifest{WorkflowRun: "https://github.com/owner/repo/actions/runs/10", RunAttempt: 1}
+	r2 := &replay.ReleaseManifest{WorkflowRun: "https://github.com/owner/repo/actions/runs/11", RunAttempt: 1}
+	policies := map[string]string{"bank.example": "DIRECT_REQUIRED"}
+	findings := []map[string]any{{"domain": "bank.example", "family": "ipv4", "ip": "198.51.100.1", "outcome": "FN"}}
+
+	v1 := verifyRoutingFindings(nil, findings, old, r1, policies)
+	if len(v1) != 1 || v1[0].ConfirmationCount != 1 {
+		t.Fatalf("expected confirmation_count=1 after first run, got %+v", v1)
+	}
+	// Same release must NOT increment confirmation count.
+	v1Same := verifyRoutingFindings(v1, nil, old, r1, policies)
+	if v1Same[0].ConfirmationCount != 1 {
+		t.Fatalf("same release incremented confirmation_count: %+v", v1Same)
+	}
+	// Later release still failing increments confirmation count to 2.
+	v2 := verifyRoutingFindings(v1Same, nil, old, r2, policies)
+	if v2[0].Status != "WAITING_FIX" || v2[0].ConfirmationCount != 2 || len(v2[0].ConfirmedRuns) != 2 {
+		t.Fatalf("expected WAITING_FIX with confirmation_count=2, got %+v", v2)
+	}
+}
+
+func TestDNSBGPAuditMetricsHonestWithUnknown(t *testing.T) {
+	rows := []auditDomainRow{
+		{Domain: "a.ru", Policy: "DIRECT_REQUIRED", IPv4: auditFamily{IPs: []string{"1.1.1.1"}, Outcome: "TP"}},
+		{Domain: "b.ru", Policy: "DIRECT_REQUIRED", IPv4: auditFamily{IPs: []string{"2.2.2.2"}, Outcome: "FN"}},
+		{Domain: "c.com", Policy: "PROXY_REQUIRED", IPv4: auditFamily{IPs: []string{"3.3.3.3"}, Outcome: "TN"}},
+	}
+	complete := auditMetrics(rows, false)
+	if complete["sample_size"] != 3 || complete["unknown"] != 0 || complete["metrics_complete"] != true {
+		t.Fatalf("unexpected complete metrics: %+v", complete)
+	}
+	if complete["recall"] != 0.5 || complete["recall_lower_bound"] != 0.5 {
+		t.Fatalf("unexpected complete recall: %+v", complete)
+	}
+
+	// Simulate DNS outage on the FN domain -> becomes UNKNOWN.
+	outageRows := []auditDomainRow{
+		{Domain: "a.ru", Policy: "DIRECT_REQUIRED", IPv4: auditFamily{IPs: []string{"1.1.1.1"}, Outcome: "TP"}},
+		{Domain: "b.ru", Policy: "DIRECT_REQUIRED", IPv4: auditFamily{Outcome: "UNKNOWN", DNSStatus: "DNS_UNAVAILABLE"}},
+		{Domain: "c.com", Policy: "PROXY_REQUIRED", IPv4: auditFamily{IPs: []string{"3.3.3.3"}, Outcome: "TN"}},
+	}
+	degraded := auditMetrics(outageRows, false)
+	if degraded["sample_size"] != 2 || degraded["unknown"] != 1 || degraded["metrics_complete"] != false {
+		t.Fatalf("unexpected degraded metrics: %+v", degraded)
+	}
+	// While observed recall is 1.0 over sample_size=2, recall_lower_bound MUST stay 0.5 (1 / (1+0+1)).
+	if degraded["recall_lower_bound"] != 0.5 {
+		t.Fatalf("expected recall_lower_bound=0.5 under outage, got %+v", degraded["recall_lower_bound"])
+	}
+	summary := formatDNSBGPMetricsSummary(map[string]any{"metrics": map[string]any{"ipv4": degraded}})
+	for _, want := range []string{"Precision", "Recall", "Sample size", "UNKNOWN", "LB 50.00%"} {
+		if !strings.Contains(summary, want) {
+			t.Fatalf("summary missing %q:\n%s", want, summary)
+		}
+	}
+}

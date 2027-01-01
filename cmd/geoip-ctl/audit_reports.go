@@ -259,6 +259,52 @@ func runAudit(args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 
+	case "localize-regression":
+		fs := flag.NewFlagSet("audit localize-regression", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		opts := audit.RegressionLocalizationOptions{}
+		fs.StringVar(&opts.PanelPath, "panel", ".github/eval/v42-ground-truth-panel.tsv", "ground truth panel TSV path")
+		fs.StringVar(&opts.BaselineDAT, "baseline-dat", "", "baseline geoip_RU.dat path")
+		fs.StringVar(&opts.CandidateDAT, "candidate-dat", "", "candidate geoip_RU.dat path")
+		fs.StringVar(&opts.LOOReportPath, "loo-report", "", "optional loo-report.json path")
+		fs.StringVar(&opts.BaselineBuildManifest, "baseline-build-manifest", "", "optional baseline build-manifest.json")
+		fs.StringVar(&opts.CandidateBuildManifest, "candidate-build-manifest", "", "optional candidate build-manifest.json")
+		fs.StringVar(&opts.DataDir, "data-dir", ".github/data", "policy tables directory")
+		fs.StringVar(&opts.BaselineReleaseManifest, "baseline-release-manifest", "", "optional baseline release manifest JSON")
+		fs.StringVar(&opts.CandidateReleaseManifest, "candidate-release-manifest", "", "optional candidate release manifest JSON")
+		fs.StringVar(&opts.BaselineCASIndex, "baseline-cas-index", "", "optional baseline CAS index JSON")
+		fs.StringVar(&opts.CandidateCASIndex, "candidate-cas-index", "", "optional candidate CAS index JSON")
+		fs.StringVar(&opts.BaselineReplayDigests, "baseline-replay-digests", "", "optional baseline replay-digests.json")
+		fs.StringVar(&opts.CandidateReplayDigests, "candidate-replay-digests", "", "optional candidate replay-digests.json")
+		out := fs.String("output", "", "optional JSON output path")
+		if err := fs.Parse(rest); err != nil || fs.NArg() != 0 {
+			return exitIOError
+		}
+		if opts.BaselineDAT == "" || opts.CandidateDAT == "" {
+			fmt.Fprintln(stderr, "ERROR: --baseline-dat and --candidate-dat are required")
+			return exitIOError
+		}
+		rep, err := audit.LocalizeRegression(opts)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		encoded, err := json.MarshalIndent(rep, "", "  ")
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return exitIOError
+		}
+		encoded = append(encoded, '\n')
+		if *out != "" {
+			if err := os.WriteFile(*out, encoded, 0o644); err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return exitIOError
+			}
+		} else {
+			_, _ = stdout.Write(encoded)
+		}
+		return exitOK
+
 	default:
 		fmt.Fprintf(stderr, "unknown audit subcommand %q\n", sub)
 		return exitIOError
