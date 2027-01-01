@@ -174,7 +174,9 @@ func QueueRUReachabilityFromDNSBGP(report map[string]any, now time.Time) []reach
 	if deltas, ok := report["deltas_vs_previous"].([]map[string]any); ok {
 		for _, d := range deltas {
 			domain, _ := d["domain"].(string)
-			if domain == "" {
+			previous, prevOK := d["previous"].([2]string)
+			current, currOK := d["current"].([2]string)
+			if domain == "" || !prevOK || !currOK || !reachabilityDeltaRegression(previous, current) {
 				continue
 			}
 			targets = append(targets, reachability.Target{
@@ -210,6 +212,19 @@ func QueueRUReachabilityFromDNSBGP(report map[string]any, now time.Time) []reach
 		}
 	}
 	return targets
+}
+
+func reachabilityDeltaRegression(previous, current [2]string) bool {
+	for i, after := range current {
+		before := previous[i]
+		if before == after {
+			continue
+		}
+		if after == "FN" || after == "FP" || (after == "UNKNOWN" && (before == "TP" || before == "TN")) {
+			return true
+		}
+	}
+	return false
 }
 
 // QueueRUReachabilityFromMaintenanceState builds prioritized targets from

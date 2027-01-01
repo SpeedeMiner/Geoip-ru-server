@@ -499,3 +499,48 @@ func TestConfirmedFindingPlannerActionCarriesRoutingContext(t *testing.T) {
 		t.Fatalf("existing review semantics changed: %#v", plan)
 	}
 }
+
+func TestMaintenanceActionsInitializesMissingState(t *testing.T) {
+	dataDir, _ := setupMinimalMaintenanceDataDir(t)
+	statePath := filepath.Join(t.TempDir(), "v42-maintenance-actions-state.json")
+	if err := RunMaintenanceActionsFromReportsWithOptions(MaintenanceActionsOptions{DataDir: dataDir, StatePath: statePath, OutPath: filepath.Join(t.TempDir(), "plan.json"), AsOf: "2027-01-01T12:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	state, err := readJSONMap(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state["schema"] != "v42-maintenance-actions-v1" || stateInt(state["state_version"]) != 0 || len(state["actions"].(map[string]any)) != 0 || len(state["batches"].(map[string]any)) != 0 {
+		t.Fatalf("unexpected state: %v", state)
+	}
+}
+
+func TestMaintenanceActionsRegressionOnlyUpdatesState(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	dataDir, gtPath := setupMinimalMaintenanceDataDir(t)
+	dir := t.TempDir()
+	report := map[string]any{"status": "REVIEW_REQUIRED", "findings": []map[string]any{{"domain": "bank.example.ru", "family": "ipv4", "outcome": "FN", "ip": "198.51.100.42", "confirmation_count": 2}}}
+	regPlan, err := PlanRegressionFixtures(report, RegressionFixtureOptions{MinConfirmations: 2, AsOf: now, RoutingFixturesPath: filepath.Join(dataDir, "v41-routing-fixtures.tsv"), GroundTruthPanelPath: gtPath, ControlDomainsPath: filepath.Join(dataDir, "v42-dns-audit-domains.tsv")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	regPath := filepath.Join(dir, "reg.json")
+	if err := writeJSON(regPath, regPlan); err != nil {
+		t.Fatal(err)
+	}
+	statePath, planPath := filepath.Join(dir, "v42-maintenance-actions-state.json"), filepath.Join(dir, "plan.json")
+	if err := RunMaintenanceActionsFromReportsWithOptions(MaintenanceActionsOptions{DataDir: dataDir, StatePath: statePath, RegressionFixturesPath: regPath, GroundTruthPanelPath: gtPath, AsOf: now.Format(time.RFC3339), OutPath: planPath}); err != nil {
+		t.Fatal(err)
+	}
+	state, err := readJSONMap(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := readJSONMap(planPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state["actions"].(map[string]any)) != 0 || plan["has_changes"] != true || state["last_plan_has_changes"] != true || state["last_plan_batch_id"] != plan["batch_id"] || researchText(state["last_plan_batch_id"]) == "" || state["last_planned_at"] != findingISO(now) {
+		t.Fatalf("state = %v, plan = %v", state, plan)
+	}
+}
