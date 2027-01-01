@@ -352,12 +352,24 @@ const defaultGlobalpingControlTarget = "ya.ru"
 // It is the only source enabled out-of-the-box without an external adapter gateway.
 type GlobalpingSource struct {
 	BaseURL       string
+	Token         string // optional Globalping v1 API bearer token (anonymous when empty)
 	HTTPClient    *http.Client
 	Limit         int           // max RU probes requested per measurement (default 4)
 	PollInterval  time.Duration // default 500ms; tests can set 1ms
 	MaxPolls      int           // default 8
 	ControlTarget string        // RU control target verified on the same probes (default "ya.ru")
 	ControlOK     *bool         // optional override for testing control probe state
+}
+
+func redactTokenError(err error, token string) error {
+	if err == nil || token == "" {
+		return err
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, token) {
+		return err
+	}
+	return errors.New(strings.ReplaceAll(msg, token, "[REDACTED]"))
 }
 
 func (s *GlobalpingSource) Name() string     { return SourceGlobalping }
@@ -773,25 +785,29 @@ func (s *GlobalpingSource) Probe(ctx context.Context, target Target, now time.Ti
 }
 
 func (s *GlobalpingSource) runMeasurement(ctx context.Context, client *http.Client, baseURL string, body globalpingMeasurementReq, pollInterval time.Duration, maxPolls int) (*globalpingMeasurementResp, error) {
+	token := strings.TrimSpace(s.Token)
 	payload, err := json.Marshal(body)
 	if err != nil {
-		return nil, err
+		return nil, redactTokenError(err, token)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/measurements", bytes.NewReader(payload))
 	if err != nil {
-		return nil, err
+		return nil, redactTokenError(err, token)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "Geoip-ru-server-v42-reachability/1.0")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, redactTokenError(err, token)
 	}
 	raw, readErr := readLimited(resp.Body, defaultMaxResponseBytes)
 	_ = resp.Body.Close()
 	if readErr != nil {
-		return nil, readErr
+		return nil, redactTokenError(readErr, token)
 	}
 	if resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("globalping create HTTP %d", resp.StatusCode)
@@ -809,29 +825,32 @@ func (s *GlobalpingSource) runMeasurement(ctx context.Context, client *http.Clie
 			case <-timer.C:
 			case <-ctx.Done():
 				timer.Stop()
-				return nil, ctx.Err()
+				return nil, redactTokenError(ctx.Err(), token)
 			}
 		}
 		getReq, err := http.NewRequestWithContext(ctx, http.MethodGet, pollURL, nil)
 		if err != nil {
-			return nil, err
+			return nil, redactTokenError(err, token)
 		}
 		getReq.Header.Set("Accept", "application/json")
+		if token != "" {
+			getReq.Header.Set("Authorization", "Bearer "+token)
+		}
 		getResp, err := client.Do(getReq)
 		if err != nil {
-			return nil, err
+			return nil, redactTokenError(err, token)
 		}
 		getRaw, err := readLimited(getResp.Body, defaultMaxResponseBytes)
 		_ = getResp.Body.Close()
 		if err != nil {
-			return nil, err
+			return nil, redactTokenError(err, token)
 		}
 		if getResp.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("globalping poll HTTP %d", getResp.StatusCode)
 		}
 		var doc globalpingMeasurementResp
 		if err := json.Unmarshal(getRaw, &doc); err != nil {
-			return nil, err
+			return nil, redactTokenError(err, token)
 		}
 		if doc.Status == "finished" {
 			return &doc, nil

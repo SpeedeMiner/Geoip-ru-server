@@ -925,3 +925,126 @@ func TestRunnerSkipsProbingAggregatedCIDRWithoutConcreteHost(t *testing.T) {
 		t.Fatalf("aggregated CIDR must yield UNKNOWN (NO_CONCRETE_HOST_FOR_PREFIX): %+v", a)
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestGlobalpingSourceTokenHeaderAndRedaction(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	const dummyToken = "gp_dummy_test_token_12345"
+
+	runCase := func(t *testing.T, token string) []string {
+		t.Helper()
+		var mu sync.Mutex
+		var authHeaders []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			authHeaders = append(authHeaders, r.Header.Get("Authorization"))
+			mu.Unlock()
+			switch r.Method {
+			case http.MethodPost:
+				w.WriteHeader(http.StatusAccepted)
+				_ = json.NewEncoder(w).Encode(map[string]any{"id": "meas-token-1"})
+			case http.MethodGet:
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"id":     "meas-token-1",
+					"status": "finished",
+					"results": []map[string]any{
+						{
+							"probe": map[string]any{
+								"country": "RU",
+								"city":    "Moscow",
+								"asn":     12389,
+								"network": "Rostelecom",
+							},
+							"result": map[string]any{
+								"status":     "finished",
+								"statusCode": 200,
+							},
+						},
+					},
+				})
+			default:
+				http.Error(w, "unexpected method", http.StatusMethodNotAllowed)
+			}
+		}))
+		defer srv.Close()
+
+		ctrlOK := true
+		src := &GlobalpingSource{
+			BaseURL:      srv.URL,
+			Token:        token,
+			HTTPClient:   srv.Client(),
+			PollInterval: time.Millisecond,
+			MaxPolls:     3,
+			ControlOK:    &ctrlOK,
+		}
+		obs := src.Probe(context.Background(), Target{ID: "t1", IP: "93.184.216.34", Port: 443}, now)
+		if len(obs) != 1 || obs[0].Status != ObsReachable {
+			t.Fatalf("expected reachable observation, got %+v", obs)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), authHeaders...)
+	}
+
+	t.Run("with token sends bearer auth on POST and GET", func(t *testing.T) {
+		headers := runCase(t, "  "+dummyToken+"  ")
+		if len(headers) < 2 {
+			t.Fatalf("expected POST and GET calls, got %d", len(headers))
+		}
+		want := "Bearer " + dummyToken
+		for i, h := range headers {
+			if h != want {
+				t.Fatalf("request %d Authorization header = %q, want %q", i, h, want)
+			}
+		}
+	})
+
+	t.Run("without token omits Authorization header", func(t *testing.T) {
+		headers := runCase(t, "")
+		if len(headers) < 2 {
+			t.Fatalf("expected POST and GET calls, got %d", len(headers))
+		}
+		for i, h := range headers {
+			if h != "" {
+				t.Fatalf("request %d unexpected Authorization header = %q", i, h)
+			}
+		}
+	})
+
+	t.Run("token never leaks in error or observation JSON", func(t *testing.T) {
+		client := &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return nil, fmt.Errorf("upstream failed with header Bearer %s", dummyToken)
+			}),
+		}
+		src := &GlobalpingSource{
+			BaseURL:      "https://globalping.invalid",
+			Token:        dummyToken,
+			HTTPClient:   client,
+			PollInterval: time.Millisecond,
+			MaxPolls:     1,
+		}
+		obs := src.Probe(context.Background(), Target{ID: "t-err", IP: "93.184.216.34", Port: 443}, now)
+		if len(obs) != 1 || obs[0].Status != ObsUnknown {
+			t.Fatalf("expected UNKNOWN observation, got %+v", obs)
+		}
+		if strings.Contains(obs[0].UnknownReason, dummyToken) {
+			t.Fatalf("dummy token leaked into UnknownReason: %q", obs[0].UnknownReason)
+		}
+		if !strings.Contains(obs[0].UnknownReason, "[REDACTED]") {
+			t.Fatalf("expected [REDACTED] placeholder in UnknownReason: %q", obs[0].UnknownReason)
+		}
+		encoded, err := json.Marshal(obs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(encoded), dummyToken) {
+			t.Fatalf("dummy token leaked into serialized observation JSON: %s", string(encoded))
+		}
+	})
+}

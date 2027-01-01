@@ -744,6 +744,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		reviewDates := fs.String("review-dates", "", "optional verify-review-dates report JSON (for RKN freshness owner review)")
 		ruBlockedFP := fs.String("ru-blocked-fp", "", "optional RU-BLOCKED FP audit report JSON")
 		telegramCIDR := fs.String("telegram-cidr-audit", "", "official Telegram CIDR audit JSON")
+		regressionFixtures := fs.String("regression-fixtures", "", "optional regression fixture plan JSON")
+		groundTruthPanel := fs.String("ground-truth-panel", ".github/eval/v42-ground-truth-panel.tsv", "ground truth panel TSV path")
 		dataDir := fs.String("data-dir", ".github/data", "data directory containing registries")
 		companyTXT := fs.String("company-txt", "geoip_RU_company_asns.txt", "root company ASNs mirror path")
 		baseSHA := fs.String("base-sha", "", "base commit SHA for plan metadata")
@@ -755,7 +757,7 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			return exitIOError
 		}
 		if *fixture != "" {
-			if *state != "" || *findingsState != "" || *researchState != "" || *releaseDir != "" || *asnAudit != "" || *review != "" || *reviewDates != "" || *ruBlockedFP != "" || *telegramCIDR != "" || *baseSHA != "" || *asOf != "" || *dryRun || *out != "" {
+			if *state != "" || *findingsState != "" || *researchState != "" || *releaseDir != "" || *asnAudit != "" || *review != "" || *reviewDates != "" || *ruBlockedFP != "" || *telegramCIDR != "" || *regressionFixtures != "" || *baseSHA != "" || *asOf != "" || *dryRun || *out != "" {
 				fmt.Fprintln(stderr, "ERROR: dry-run fixture cannot be combined with managed-state or output flags")
 				return exitIOError
 			}
@@ -772,23 +774,25 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			}
 		})
 		if err := maint.RunMaintenanceActionsFromReportsWithOptions(maint.MaintenanceActionsOptions{
-			StatePath:         *state,
-			FindingsStatePath: *findingsState,
-			ResearchStatePath: *researchState,
-			ReleaseDir:        *releaseDir,
-			ASNAuditPath:      *asnAudit,
-			ReviewPath:        *review,
-			ReviewDatesPath:   *reviewDates,
-			RUBlockedFPPath:   *ruBlockedFP,
-			TelegramCIDRPath:  *telegramCIDR,
-			DataDir:           *dataDir,
-			CompanyTXTPath:    *companyTXT,
-			BaseSHA:           *baseSHA,
-			MaxActions:        *maxActions,
-			SetMaxActions:     setMaxActions,
-			AsOf:              *asOf,
-			DryRun:            *dryRun,
-			OutPath:           *out,
+			StatePath:              *state,
+			FindingsStatePath:      *findingsState,
+			ResearchStatePath:      *researchState,
+			ReleaseDir:             *releaseDir,
+			ASNAuditPath:           *asnAudit,
+			ReviewPath:             *review,
+			ReviewDatesPath:        *reviewDates,
+			RUBlockedFPPath:        *ruBlockedFP,
+			TelegramCIDRPath:       *telegramCIDR,
+			RegressionFixturesPath: *regressionFixtures,
+			GroundTruthPanelPath:   *groundTruthPanel,
+			DataDir:                *dataDir,
+			CompanyTXTPath:         *companyTXT,
+			BaseSHA:                *baseSHA,
+			MaxActions:             *maxActions,
+			SetMaxActions:          setMaxActions,
+			AsOf:                   *asOf,
+			DryRun:                 *dryRun,
+			OutPath:                *out,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError

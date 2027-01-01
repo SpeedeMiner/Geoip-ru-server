@@ -846,3 +846,213 @@ func ApplyRegressionFixtures(plan *RegressionFixturePlan, opts RegressionFixture
 	}
 	return nil
 }
+
+// RenderRegressionFixtureUpdates applies confirmed, deduplicated regression
+// fixture candidates to temporary copies of the existing control panels and
+// returns in-memory updated contents and repo-relative touched file paths
+// without mutating files on disk.
+func RenderRegressionFixtureUpdates(plan *RegressionFixturePlan, opts RegressionFixtureOptions, existingOverrides map[string]string) (map[string]string, []string, int, error) {
+	if plan == nil || len(plan.Candidates) == 0 {
+		return nil, nil, 0, nil
+	}
+	minConf := plan.MinConfirmations
+	if minConf < defaultRegressionMinConfirmations {
+		minConf = defaultRegressionMinConfirmations
+	}
+	if opts.MinConfirmations > minConf {
+		minConf = opts.MinConfirmations
+	}
+	asOf := opts.AsOf.UTC()
+	if asOf.IsZero() {
+		asOf = time.Now().UTC()
+	}
+
+	tmpDir, err := os.MkdirTemp("", "v42-regfix-*")
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	defer os.RemoveAll(tmpDir)
+
+	type panelSpec struct {
+		srcPath  string
+		baseName string
+		relPath  string
+	}
+	panels := []panelSpec{
+		{srcPath: opts.RoutingFixturesPath, baseName: "v41-routing-fixtures.tsv", relPath: ".github/data/v41-routing-fixtures.tsv"},
+		{srcPath: opts.GroundTruthPanelPath, baseName: "v42-ground-truth-panel.tsv", relPath: ".github/eval/v42-ground-truth-panel.tsv"},
+		{srcPath: opts.ControlDomainsPath, baseName: "v42-dns-audit-domains.tsv", relPath: ".github/data/v42-dns-audit-domains.tsv"},
+	}
+
+	origBytes := map[string][]byte{}
+	tmpPaths := map[string]string{}
+	for _, p := range panels {
+		if p.srcPath == "" {
+			continue
+		}
+		var data []byte
+		if existingOverrides != nil {
+			if ov, ok := existingOverrides[p.baseName]; ok {
+				data = []byte(ov)
+			}
+		}
+		if data == nil {
+			raw, rErr := os.ReadFile(p.srcPath)
+			if rErr != nil {
+				if os.IsNotExist(rErr) {
+					continue
+				}
+				return nil, nil, 0, rErr
+			}
+			data = raw
+		}
+		tmpFile := filepath.Join(tmpDir, p.baseName)
+		if wErr := os.WriteFile(tmpFile, data, 0o644); wErr != nil {
+			return nil, nil, 0, wErr
+		}
+		origBytes[p.baseName] = data
+		tmpPaths[p.baseName] = tmpFile
+	}
+
+	existingAddrs, err := loadExistingRoutingAddrs(tmpPaths["v41-routing-fixtures.tsv"], opts.TelegramFeedPath, asOf)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	existingGT, existingGTIDs, gtHasPriority, err := loadExistingGroundTruthPanel(tmpPaths["v42-ground-truth-panel.tsv"])
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	existingDomains, err := loadExistingControlDomains(tmpPaths["v42-dns-audit-domains.tsv"])
+	if err != nil {
+		return nil, nil, 0, err
+	}
+
+	filtered := &RegressionFixturePlan{
+		Schema:           plan.Schema,
+		GeneratedAt:      plan.GeneratedAt,
+		MinConfirmations: minConf,
+		Candidates:       []RegressionFixtureCandidate{},
+	}
+	batchAddrs := map[string]bool{}
+	batchGTIDs := map[string]bool{}
+	batchDomains := map[string]bool{}
+
+	for _, c := range plan.Candidates {
+		if c.ConfirmationCount < minConf {
+			continue
+		}
+		domain, okD := normalizeRegressionDomain(c.Domain)
+		if !okD {
+			continue
+		}
+		addr, pfx, af, okIP := normalizeRegressionIP(c.IP)
+		if !okIP {
+			continue
+		}
+		ipStr := addr.String()
+		if batchAddrs[ipStr] {
+			continue
+		}
+
+		candCopy := c
+		candCopy.Domain = domain
+		candCopy.Family = af
+		candCopy.IP = ipStr
+		candCopy.TargetCIDR = pfx.String()
+
+		hasPanelDelta := false
+		if candCopy.RoutingFixtureRow.Address != "" && tmpPaths["v41-routing-fixtures.tsv"] != "" {
+			if rfAddr, _, _, rfOK := normalizeRegressionIP(candCopy.RoutingFixtureRow.Address); rfOK && !existingAddrs[rfAddr.String()] {
+				candCopy.RoutingFixtureRow.Address = rfAddr.String()
+				existingAddrs[rfAddr.String()] = true
+				hasPanelDelta = true
+			} else {
+				candCopy.RoutingFixtureRow = gate.RoutingFixtureRow{}
+			}
+		} else {
+			candCopy.RoutingFixtureRow = gate.RoutingFixtureRow{}
+		}
+
+		if candCopy.GroundTruthRow.EntryID != "" && tmpPaths["v42-ground-truth-panel.tsv"] != "" {
+			gtRow := candCopy.GroundTruthRow
+			gtRow.EntryID = strings.ToLower(strings.TrimSpace(gtRow.EntryID))
+			covered, childPrio := groundTruthAlreadyCovered(existingGT, pfx, gtRow.ExpectedRoute)
+			if gtRow.Priority > 0 {
+				childPrio = gtRow.Priority
+			}
+			if covered || existingGTIDs[gtRow.EntryID] || batchGTIDs[gtRow.EntryID] || (childPrio > 0 && !gtHasPriority) {
+				candCopy.GroundTruthRow = RegressionGroundTruthRow{}
+			} else {
+				gtRow.TargetCIDR = pfx.String()
+				gtRow.AF = af
+				gtRow.Priority = childPrio
+				gtRow.Prefix = pfx
+				candCopy.GroundTruthRow = gtRow
+				existingGT = append(existingGT, gtRow)
+				existingGTIDs[gtRow.EntryID] = true
+				batchGTIDs[gtRow.EntryID] = true
+				hasPanelDelta = true
+			}
+		} else {
+			candCopy.GroundTruthRow = RegressionGroundTruthRow{}
+		}
+
+		if candCopy.DomainRow != nil && tmpPaths["v42-dns-audit-domains.tsv"] != "" {
+			domNorm, domOK := normalizeRegressionDomain(candCopy.DomainRow.Domain)
+			if domOK && !existingDomains[domNorm] && !batchDomains[domNorm] {
+				domCopy := *candCopy.DomainRow
+				domCopy.Domain = domNorm
+				candCopy.DomainRow = &domCopy
+				existingDomains[domNorm] = true
+				batchDomains[domNorm] = true
+				hasPanelDelta = true
+			} else {
+				candCopy.DomainRow = nil
+			}
+		} else {
+			candCopy.DomainRow = nil
+		}
+
+		if !hasPanelDelta {
+			continue
+		}
+		batchAddrs[ipStr] = true
+		filtered.Candidates = append(filtered.Candidates, candCopy)
+	}
+
+	if len(filtered.Candidates) == 0 {
+		return nil, nil, 0, nil
+	}
+
+	tmpOpts := RegressionFixtureOptions{
+		MinConfirmations:     minConf,
+		AsOf:                 asOf,
+		RoutingFixturesPath:  tmpPaths["v41-routing-fixtures.tsv"],
+		GroundTruthPanelPath: tmpPaths["v42-ground-truth-panel.tsv"],
+		ControlDomainsPath:   tmpPaths["v42-dns-audit-domains.tsv"],
+		TelegramFeedPath:     opts.TelegramFeedPath,
+		Apply:                true,
+	}
+	if err := ApplyRegressionFixtures(filtered, tmpOpts); err != nil {
+		return nil, nil, 0, err
+	}
+
+	updatedContents := map[string]string{}
+	touchedFiles := []string{}
+	for _, p := range panels {
+		tmpFile, ok := tmpPaths[p.baseName]
+		if !ok {
+			continue
+		}
+		after, rErr := os.ReadFile(tmpFile)
+		if rErr != nil {
+			return nil, nil, 0, rErr
+		}
+		if string(after) != string(origBytes[p.baseName]) {
+			updatedContents[p.baseName] = string(after)
+			touchedFiles = append(touchedFiles, p.relPath)
+		}
+	}
+	sort.Strings(touchedFiles)
+	return updatedContents, touchedFiles, len(filtered.Candidates), nil
+}

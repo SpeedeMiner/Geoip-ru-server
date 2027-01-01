@@ -1243,7 +1243,34 @@ func maintenanceTelegramActions(plan map[string]any) []map[string]any {
 	return out
 }
 
+const (
+	groundTruthPanelFile = "v42-ground-truth-panel.tsv"
+	controlDomainsFile   = "v42-dns-audit-domains.tsv"
+)
+
+func planHasRegressionFixtureUpdates(plan map[string]any) bool {
+	if plan == nil {
+		return false
+	}
+	reg, ok := plan["regression_fixtures"].(map[string]any)
+	if !ok || reg == nil {
+		return false
+	}
+	return reg["has_changes"] == true
+}
+
 func maintenanceAutoMergeEligibleAt(plan map[string]any, now time.Time) bool {
+	if planHasRegressionFixtureUpdates(plan) {
+		return false
+	}
+	if rawFiles, err := planningDecode[[]string](plan["touched_files"]); err == nil {
+		for _, file := range rawFiles {
+			base := filepath.Base(strings.ReplaceAll(file, "\\", "/"))
+			if base == groundTruthPanelFile || base == controlDomainsFile {
+				return false
+			}
+		}
+	}
 	for _, key := range []string{"blockers", "manual_blockers", "manual_review_blockers", "blocked_actions", "conflicts"} {
 		if plan[key] == nil {
 			continue
@@ -1513,13 +1540,16 @@ func resolveManagedPlanTargets(kind string, plan map[string]any) (map[string]str
 			}
 		} else {
 			telegramTarget := name == telegramPlanFile && len(maintenanceTelegramActions(plan)) == 1
-			if planningImmutableFiles[name] || (!planningCoverageFiles[name] && !telegramTarget) {
+			regFixtureTarget := (name == groundTruthPanelFile || name == controlDomainsFile) && planHasRegressionFixtureUpdates(plan)
+			if planningImmutableFiles[name] || (!planningCoverageFiles[name] && !telegramTarget && !regFixtureTarget) {
 				return nil, nil, fmt.Errorf("disallowed maintenance target file %q", name)
 			}
 		}
 		rel := ".github/data/" + name
 		if name == companyTXTPlanFile {
 			rel = companyTXTPlanFile
+		} else if name == groundTruthPanelFile {
+			rel = ".github/eval/" + groundTruthPanelFile
 		}
 		targets[rel] = text
 		relPaths = append(relPaths, rel)

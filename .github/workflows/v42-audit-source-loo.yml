@@ -27,6 +27,12 @@ on:
       - 'go.mod'
       - 'go.sum'
   workflow_dispatch:
+    inputs:
+      localization_artifact_run_id:
+        description: "Optional prior LOO workflow run ID containing regression-localization.json for fix verification"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -39,6 +45,7 @@ jobs:
   source-loo:
     permissions:
       contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -73,6 +80,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          LOCALIZATION_RUN_ID: ${{ inputs.localization_artifact_run_id || '' }}
         run: |
           set -euo pipefail
           golden="$PWD/testdata/golden/core-v1/$SNAPSHOT_ID/manifest.v1.json"
@@ -122,6 +130,28 @@ jobs:
           echo "Policy source: $source_sha"
           (cd "$data_dir"; sha256sum -- *) > "$RUNNER_TEMP/loo-registry-sha256.txt"
           printf 'REVIEW_AS_OF=%s\n' "$(jq -er '.review_as_of' "$golden")" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/loo-prev-evidence"
+          if [[ "$LOCALIZATION_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
+            gh run download "$LOCALIZATION_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name "wave0-wave15a-$SNAPSHOT_ID" --dir "$RUNNER_TEMP/loo-prev-evidence" >/dev/null 2>&1 || true
+          elif [[ "$GITHUB_EVENT_NAME" == "pull_request" && -n "${GITHUB_HEAD_REF:-}" ]]; then
+            mapfile -t failed_runs < <(
+              gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/v42-audit-source-loo.yml/runs" \
+                -f branch="$GITHUB_HEAD_REF" -f status=failure -f per_page=5 \
+                --jq '.workflow_runs[].id' 2>/dev/null || true
+            )
+            for run_id in "${failed_runs[@]}"; do
+              [[ "$run_id" =~ ^[1-9][0-9]*$ ]] || continue
+              rm -rf "$RUNNER_TEMP/loo-prev-evidence"
+              mkdir -p "$RUNNER_TEMP/loo-prev-evidence"
+              if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+                --name "wave0-wave15a-$SNAPSHOT_ID" --dir "$RUNNER_TEMP/loo-prev-evidence" >/dev/null 2>&1 &&
+                [[ -s "$RUNNER_TEMP/loo-prev-evidence/regression-localization.json" ]]; then
+                break
+              fi
+              rm -f "$RUNNER_TEMP/loo-prev-evidence/regression-localization.json"
+            done
+          fi
       - name: Run Go replay, build, Source LOO and Wave 15A offline
         shell: bash
         run: |
@@ -206,6 +236,15 @@ jobs:
               --data-dir "$data_dir" \
               --output "$evidence/regression-localization.json" || true
             exit "$gt_rc"
+          fi
+          prev_loc="$RUNNER_TEMP/loo-prev-evidence/regression-localization.json"
+          if [[ -s "$prev_loc" ]]; then
+            "$tools/geoip-ctl" audit verify-fix \
+              --localization "$prev_loc" \
+              --panel "$PWD/.github/eval/v42-ground-truth-panel.tsv" \
+              --baseline-dat "$inputs/geoip_RU.dat" \
+              --fixed-dat "$artifacts/geoip_RU.dat" \
+              --output "$evidence/fix-verification.json" || echo "::warning::audit verify-fix could not verify against prior localization report"
           fi
           "$tools/geoip-ctl" rulesets verify-mrs --full "$artifacts/geoip_RU.dat" \
             --manifest "$artifacts/geoip_RU_v41_manifest.json" --ru-srs "$artifacts/geoip_RU.srs" \
