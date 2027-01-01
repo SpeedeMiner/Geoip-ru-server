@@ -377,10 +377,54 @@ func enqueueResearchCandidates(state map[string]any, rows []map[string]any, now 
 			entry = map[string]any{"asn": asn, "lifecycle_status": "NEW", "first_seen_at": now.UTC().Format(time.RFC3339Nano), "organization": row["organization"], "presumed_group": row["presumed_group"], "recheck_attempts": 0}
 			candidates[key] = entry
 		}
+		if researchText(entry["organization"]) == "" && researchText(row["organization"]) != "" {
+			entry["organization"] = row["organization"]
+		}
+		if researchText(entry["presumed_group"]) == "" && researchText(row["presumed_group"]) != "" {
+			entry["presumed_group"] = row["presumed_group"]
+		}
+		if researchText(entry["registration_country"]) == "" && researchText(row["registration_country"]) != "" {
+			entry["registration_country"] = row["registration_country"]
+		}
+		if mergedCats := researchStrings(entry["priority_categories"], row["priority_categories"]); len(mergedCats) > 0 {
+			entry["priority_categories"] = mergedCats
+		}
+		if incomingRank, err := researchCounter(row["priority_rank"]); err == nil && incomingRank > 0 {
+			if existingRank, err := researchCounter(entry["priority_rank"]); err != nil || existingRank == 0 || incomingRank < existingRank {
+				entry["priority_rank"] = incomingRank
+			}
+		}
 		entry["evidence_sources"] = researchStrings(entry["evidence_sources"], row["discovery_sources"])
 		entry["discovery_reasons"] = researchStrings(entry["discovery_reasons"], row["discovery_reasons"])
 		if entry["discovery_source"] == nil && row["discovery_source"] != nil {
 			entry["discovery_source"], entry["discovery_reason"] = row["discovery_source"], row["discovery_reason"]
+		}
+		if row["noisy_pr_suppressed"] == true && row["lifecycle_status"] == "ALREADY_COVERED" && (!ok || entry["lifecycle_status"] == "NEW") {
+			entry["lifecycle_status"] = "ALREADY_COVERED"
+			entry["monitoring_mode"] = "MONITORING_ONLY"
+			entry["pr_eligible"] = false
+			entry["noisy_pr_suppressed"] = true
+			entry["next_recheck_at"] = researchBackoff(0, now)
+			if row["coverage"] != nil {
+				entry["coverage"] = row["coverage"]
+			}
+			if row["discovery_evaluation"] != nil {
+				entry["discovery_evaluation"] = row["discovery_evaluation"]
+			}
+		}
+		if row["lifecycle_status"] == "INACTIVE_MONITORING" && (!ok || entry["lifecycle_status"] == "NEW") {
+			entry["lifecycle_status"] = "INACTIVE_MONITORING"
+			entry["pr_eligible"] = false
+			entry["next_recheck_at"] = researchBackoff(0, now)
+		}
+		if row["admission_mode"] == "classification-only" && entry["admission_mode"] == nil {
+			if row["recommended_class"] != nil {
+				entry["recommended_class"] = row["recommended_class"]
+			}
+			entry["admission_mode"] = "classification-only"
+			if row["pr_eligible"] != nil {
+				entry["pr_eligible"] = row["pr_eligible"]
+			}
 		}
 		entry["automatic_admission"] = false
 	}
