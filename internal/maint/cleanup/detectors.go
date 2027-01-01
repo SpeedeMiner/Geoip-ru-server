@@ -173,14 +173,29 @@ func buildSplitAction(c Candidate, split SplitResult, reason string, evidenceFP 
 		}
 	}
 
-	checks := map[string]any{
-		"coverage_delta_verified": "PASS",
-		"fixed_input_comparison":  "PASS",
-		"protected_coverage_lost": 0,
+	fixedCovered := c.FixedInputCovered != nil && *c.FixedInputCovered
+	bgpResilient := c.BGPLossResilient != nil && *c.BGPLossResilient
+	zeroProtectedLoss := c.ZeroProtectedLoss != nil && *c.ZeroProtectedLoss
+
+	checks := map[string]any{}
+	if fixedCovered {
+		checks["fixed_input_comparison"] = "PASS"
+	}
+	if zeroProtectedLoss {
+		checks["protected_coverage_lost"] = 0
+		if fixedCovered {
+			checks["coverage_delta_verified"] = "PASS"
+		}
+	} else if c.ZeroProtectedLoss != nil && !*c.ZeroProtectedLoss {
+		checks["protected_coverage_lost"] = true
 	}
 	if actionType == "ADJUST_STATIC_OVERRIDE" {
-		checks["bgp_loss_resilient"] = "PASS"
-		checks["coverage_delta"] = "ZERO"
+		if bgpResilient {
+			checks["bgp_loss_resilient"] = "PASS"
+		}
+		if fixedCovered && bgpResilient && (c.ZeroProtectedLoss == nil || *c.ZeroProtectedLoss) {
+			checks["coverage_delta"] = "ZERO"
+		}
 	}
 
 	act := map[string]any{
@@ -335,9 +350,9 @@ func DetectRangeOwnerChanged(c Candidate, now time.Time) Finding {
 		return finalizeFinding(base, c, now)
 	}
 
-	if c.ZeroProtectedLoss != nil && !*c.ZeroProtectedLoss {
+	if c.ZeroProtectedLoss == nil || !*c.ZeroProtectedLoss {
 		base.Disposition = DispositionOwnerReview
-		base.Reason = fmt.Sprintf("confirmed owner change (%s -> %s) affects protected coverage; escalating to owner review", expOwner, obsOwner)
+		base.Reason = fmt.Sprintf("confirmed owner change (%s -> %s) without verified zero protected coverage loss; escalating to owner review", expOwner, obsOwner)
 		base.OwnerReview = buildOwnerReviewPacket(c, base.Reason, "OWNER_REVIEW_OWNERSHIP_CHANGE", nil, base.Evidence, now)
 		return finalizeFinding(base, c, now)
 	}
@@ -440,9 +455,9 @@ func DetectPrefixOriginMigrated(c Candidate, now time.Time) Finding {
 	}
 	base.Evidence["migrated_to_global_guard"] = globalGuardTarget
 
-	if c.ZeroProtectedLoss != nil && !*c.ZeroProtectedLoss && !globalGuardTarget {
+	if (c.ZeroProtectedLoss == nil || !*c.ZeroProtectedLoss) && !globalGuardTarget {
 		base.Disposition = DispositionOwnerReview
-		base.Reason = fmt.Sprintf("confirmed migration from AS%d to %v impacts protected coverage; owner review required", c.ASN, origins)
+		base.Reason = fmt.Sprintf("confirmed migration from AS%d to %v without verified zero protected coverage loss; owner review required", c.ASN, origins)
 		base.OwnerReview = buildOwnerReviewPacket(c, base.Reason, "OWNER_REVIEW_ORIGIN_MIGRATION", nil, base.Evidence, now)
 		return finalizeFinding(base, c, now)
 	}
@@ -519,9 +534,9 @@ func DetectBGPAnnouncementsCeased(c Candidate, now time.Time) Finding {
 		return finalizeFinding(base, c, now)
 	}
 
-	if c.ZeroProtectedLoss != nil && !*c.ZeroProtectedLoss {
+	if c.ZeroProtectedLoss == nil || !*c.ZeroProtectedLoss {
 		base.Disposition = DispositionOwnerReview
-		base.Reason = fmt.Sprintf("sustained BGP cessation (%dd) on protected entry without zero-loss proof; owner review required", c.UnannouncedDays)
+		base.Reason = fmt.Sprintf("sustained BGP cessation (%dd) without verified zero protected coverage loss; owner review required", c.UnannouncedDays)
 		base.OwnerReview = buildOwnerReviewPacket(c, base.Reason, "OWNER_REVIEW_BGP_CESSATION", nil, base.Evidence, now)
 		return finalizeFinding(base, c, now)
 	}
@@ -592,9 +607,9 @@ func DetectDedicatedToSharedHosting(c Candidate, now time.Time) Finding {
 			base.ProposedAction = buildSplitAction(c, *split, base.Reason, fp, now)
 			return finalizeFinding(base, c, now)
 		}
-		if c.ZeroProtectedLoss != nil && !*c.ZeroProtectedLoss {
+		if c.ZeroProtectedLoss == nil || !*c.ZeroProtectedLoss {
 			base.Disposition = DispositionOwnerReview
-			base.Reason = "confirmed transition to shared hosting requires owner review to preserve protected coverage"
+			base.Reason = "confirmed transition to shared hosting without verified zero protected coverage loss; owner review required"
 			base.OwnerReview = buildOwnerReviewPacket(c, base.Reason, "OWNER_REVIEW_RECLASSIFY_SHARED_INFRA", nil, base.Evidence, now)
 			return finalizeFinding(base, c, now)
 		}
@@ -726,6 +741,8 @@ func DetectObsoleteStaticOverride(c Candidate, now time.Time) Finding {
 	base.Evidence["observed_country"] = strings.ToUpper(strings.TrimSpace(c.ObservedCountry))
 
 	// Partial overlap: keep allowed remainder via CIDR splitting instead of deleting entire override.
+	// Without verified FixedInputCovered and BGPLossResilient, buildSplitAction will not set
+	// PASS/ZERO in mandatory_check_results so the action cannot bypass the auto-merge gate.
 	if split, err := tryPartialSplit(c); err == nil && split != nil && split.OverlapKind == OverlapPartial {
 		base.ConfirmedStale = true
 		if IsMandatoryHardExclusion(c) {
@@ -734,7 +751,11 @@ func DetectObsoleteStaticOverride(c Candidate, now time.Time) Finding {
 		}
 		base.Disposition = DispositionSplitPrefix
 		base.Split = split
-		base.Reason = fmt.Sprintf("partial overlap on static override %s; preserving %d allowed CIDR(s) via subtraction", c.Prefix, len(split.RetainedCIDRs))
+		if fixedCovered && bgpResilient {
+			base.Reason = fmt.Sprintf("partial overlap on static override %s; preserving %d allowed CIDR(s) via subtraction", c.Prefix, len(split.RetainedCIDRs))
+		} else {
+			base.Reason = fmt.Sprintf("partial overlap on static override %s; preserving %d allowed CIDR(s) via subtraction (pending fixed-input and BGP-loss resilience verification)", c.Prefix, len(split.RetainedCIDRs))
+		}
 		fp := stableFingerprint(base.Evidence)
 		base.EvidenceFingerprint = fp
 		base.ProposedAction = buildSplitAction(c, *split, base.Reason, fp, now)

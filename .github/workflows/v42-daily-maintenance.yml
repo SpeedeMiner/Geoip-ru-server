@@ -377,6 +377,10 @@ jobs:
           if [[ "$TELEGRAM_AUDIT_READY" == "true" ]]; then
             telegram_flags+=(--telegram-cidr-audit "$RUNNER_TEMP/v42-maint-out/telegram_cidr_audit.json")
           fi
+          ru_blocked_fp_flags=()
+          if [[ -f "$RUNNER_TEMP/v42-maint-out/ru_blocked_fp_audit.json" ]]; then
+            ru_blocked_fp_flags+=(--ru-blocked-fp "$RUNNER_TEMP/v42-maint-out/ru_blocked_fp_audit.json")
+          fi
           /tmp/geoip-ctl maint actions from-reports \
             --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
             --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
@@ -386,6 +390,7 @@ jobs:
             --review "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
             --review-dates "$RUNNER_TEMP/v42-maint-out/review-after/report.json" \
             "${telegram_flags[@]}" \
+            "${ru_blocked_fp_flags[@]}" \
             --base-sha "$GITHUB_SHA" \
             --output "$RUNNER_TEMP/v42-maint-out/maintenance_plan.json" \
             "${common_flags[@]}"

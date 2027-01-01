@@ -618,6 +618,30 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 				"rules_version":           res.RulesVersion,
 				"evidence_fingerprint":    res.EvidenceFingerprint,
 			}
+			if req.Prefix != "" {
+				recorded["prefix"] = req.Prefix
+			}
+			if req.Probe.SourceStatus != "" {
+				recorded["source_status"] = req.Probe.SourceStatus
+			}
+			if req.Probe.BGPState != "" {
+				recorded["bgp_state"] = req.Probe.BGPState
+			}
+			if len(req.Probe.ObservedOrigins) > 0 {
+				recorded["observed_origins"] = req.Probe.ObservedOrigins
+			}
+			if req.Probe.RegistrationCountry != "" {
+				recorded["registration_country"] = req.Probe.RegistrationCountry
+			}
+			if req.Probe.InCompanyRegistry {
+				recorded["in_company_registry"] = true
+			}
+			if req.Probe.FixedInputWithoutOverrideCovered != nil {
+				recorded["fixed_input_without_override_covered"] = *req.Probe.FixedInputWithoutOverrideCovered
+			}
+			if req.Probe.BGPLossResilient != nil {
+				recorded["bgp_loss_resilient"] = *req.Probe.BGPLossResilient
+			}
 			if len(res.NewOriginASNs) > 0 {
 				recorded["new_origin_asns"] = res.NewOriginASNs
 				enqueueMigratedOrigins(research, res.NewOriginASNs, companyASNs, guards, "review_schedule:"+entryKey, now)
@@ -723,6 +747,7 @@ type MaintenanceActionsOptions struct {
 	TelegramCIDRPath  string
 	ReviewPath        string
 	ReviewDatesPath   string
+	RUBlockedFPPath   string
 	CleanupCandidates []cleanup.Candidate
 	CleanupCoverage   *cleanup.CoverageSnapshot
 	DataDir           string
@@ -867,8 +892,10 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 			return statErr
 		}
 	}
+	var loadedReviewReport map[string]any
 	if opts.ReviewPath != "" {
 		if rep, err := readJSONMap(opts.ReviewPath); err == nil {
+			loadedReviewReport = rep
 			if rawList, ok := rep["proposed_maintenance_actions"]; ok && rawList != nil {
 				decoded, decErr := planningDecode[[]map[string]any](rawList)
 				if decErr != nil {
@@ -928,7 +955,15 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		}
 	}
 
-	filesToLoad := map[string]bool{companyPlanFile: true, policyPlanFile: true, overlayPlanFile: true}
+	filesToLoad := map[string]bool{
+		companyPlanFile:                              true,
+		policyPlanFile:                               true,
+		overlayPlanFile:                              true,
+		"v41-static-overrides.tsv":                   true,
+		"v41-regional-admission-exclusions.tsv":      true,
+		"v41-reviewed-ipv6-admission-exclusions.tsv": true,
+		"v41-reviewed-unreachable.tsv":               true,
+	}
 	for _, a := range rawActions {
 		if target := researchText(a["target_file"]); planningRowKeys[target] != "" {
 			filesToLoad[target] = true
@@ -973,15 +1008,23 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		}
 	}
 
-	cleanupPlan, cleanupErr := EvaluateMaintenanceStaleness(
-		dataDir,
-		loadedFindingsState,
-		registries[companyPlanFile],
-		opts.ReviewDatesPath,
-		opts.CleanupCandidates,
-		opts.CleanupCoverage,
-		now,
-	)
+	companyASNs := map[uint32]bool{}
+	for _, target := range targets {
+		companyASNs[target.asn] = true
+	}
+
+	cleanupPlan, cleanupErr := EvaluateMaintenanceStalenessWithInputs(StalenessInputs{
+		DataDir:         dataDir,
+		FindingsState:   loadedFindingsState,
+		Registries:      registries,
+		CompanyASNs:     companyASNs,
+		GlobalGuards:    guards,
+		ReviewReport:    loadedReviewReport,
+		ReviewDatesPath: opts.ReviewDatesPath,
+		RUBlockedFPPath: opts.RUBlockedFPPath,
+		ExtraCandidates: opts.CleanupCandidates,
+		Coverage:        opts.CleanupCoverage,
+	}, now)
 	if cleanupErr != nil {
 		return cleanupErr
 	}
@@ -1001,7 +1044,7 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		}
 		rawActions = append(rawActions, cleanupPlan.ProposedActions...)
 	}
-	recordOwnerReviewQueue(mState, cleanupPlan.OwnerReviews)
+	recordOwnerReviewQueue(mState, cleanupPlan.OwnerReviews, now)
 
 	// Existing confirmed findings retain their established planner actions. Add
 	// the separately validated address-level context without creating another
@@ -1059,6 +1102,30 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 		}
 	}
 	sort.Strings(touchedFiles)
+
+	// Verify real coverage invariants against the planned before/after registry
+	// state whenever the caller did not supply an explicit CoverageSnapshot override.
+	if opts.CleanupCoverage == nil {
+		plannedSnap, snapErr := buildPlannedCoverageSnapshot(dataDir, opts.ReleaseDir, selected, updatedContents, cleanupPlan)
+		if snapErr != nil {
+			return fmt.Errorf("build planned coverage snapshot: %w", snapErr)
+		}
+		inv := cleanup.VerifyCleanupInvariants(plannedSnap)
+		cleanupPlan.Invariants = &inv
+		if !inv.Passed {
+			cleanupPlan.Approved = false
+			cleanupPlan.BlockedReason = strings.Join(inv.Violations, "; ")
+			cleanupPlan.ProposedActions = []map[string]any{}
+			for _, a := range selected {
+				a["execution_status"] = "REJECTED_INVARIANT"
+				a["rejection_reason"] = "cleanup_invariant_violation:" + cleanupPlan.BlockedReason
+				blocked = append(blocked, a)
+			}
+			selected = []map[string]any{}
+			updatedContents = map[string]string{}
+			touchedFiles = []string{}
+		}
+	}
 
 	hasChanges := len(touchedFiles) > 0
 	batchFP := ""

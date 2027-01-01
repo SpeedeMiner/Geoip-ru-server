@@ -876,7 +876,6 @@ func TestVerifyCleanupInvariantsAndFailClosed(t *testing.T) {
 				BeforeRU:           mustSpace(t, "198.51.100.0/24", "2001:db8:100::/48"),
 				AfterRU:            mustSpace(t, "198.51.100.0/24", "2001:db8:100::/48"),
 				BeforeProtected:    mustSpace(t, "198.51.100.0/24", "2001:db8:100::/48"),
-				AfterProtected:     mustSpace(t, "198.51.100.0/24", "2001:db8:100::/48"),
 				PrivateSpace:       mustSpace(t, "10.0.0.0/8", "fc00::/7"),
 				MandatoryHardSpace: mustSpace(t, "91.108.4.0/22", "2.57.184.180/32"),
 			},
@@ -888,7 +887,6 @@ func TestVerifyCleanupInvariantsAndFailClosed(t *testing.T) {
 				BeforeRU:           mustSpace(t, "198.51.100.0/23"),
 				AfterRU:            mustSpace(t, "198.51.100.0/24"),
 				BeforeProtected:    mustSpace(t, "198.51.100.0/23"),
-				AfterProtected:     mustSpace(t, "198.51.100.0/24"),
 				PrivateSpace:       mustSpace(t, "10.0.0.0/8"),
 				MandatoryHardSpace: mustSpace(t, "91.108.4.0/22"),
 			},
@@ -901,7 +899,6 @@ func TestVerifyCleanupInvariantsAndFailClosed(t *testing.T) {
 				BeforeRU:             mustSpace(t, "198.51.100.0/24"),
 				AfterRU:              mustSpace(t, "198.51.100.0/24", "10.0.0.0/24"),
 				BeforeProtected:      mustSpace(t, "198.51.100.0/24"),
-				AfterProtected:       mustSpace(t, "198.51.100.0/24"),
 				PrivateSpace:         mustSpace(t, "10.0.0.0/8"),
 				MandatoryHardSpace:   mustSpace(t, "91.108.4.0/22"),
 				ExpectedRestorations: mustSpace(t, "10.0.0.0/24"),
@@ -915,7 +912,6 @@ func TestVerifyCleanupInvariantsAndFailClosed(t *testing.T) {
 				BeforeRU:             mustSpace(t, "198.51.100.0/24"),
 				AfterRU:              mustSpace(t, "198.51.100.0/24", "91.108.4.0/24"),
 				BeforeProtected:      mustSpace(t, "198.51.100.0/24"),
-				AfterProtected:       mustSpace(t, "198.51.100.0/24"),
 				PrivateSpace:         mustSpace(t, "10.0.0.0/8"),
 				MandatoryHardSpace:   mustSpace(t, "91.108.4.0/22"),
 				ExpectedRestorations: mustSpace(t, "91.108.4.0/24"),
@@ -929,7 +925,6 @@ func TestVerifyCleanupInvariantsAndFailClosed(t *testing.T) {
 				BeforeRU:           mustSpace(t, "198.51.100.0/24"),
 				AfterRU:            mustSpace(t, "198.51.100.0/24", "203.0.113.0/24"),
 				BeforeProtected:    mustSpace(t, "198.51.100.0/24"),
-				AfterProtected:     mustSpace(t, "198.51.100.0/24"),
 				PrivateSpace:       mustSpace(t, "10.0.0.0/8"),
 				MandatoryHardSpace: mustSpace(t, "91.108.4.0/22"),
 			},
@@ -942,7 +937,6 @@ func TestVerifyCleanupInvariantsAndFailClosed(t *testing.T) {
 				BeforeRU:             mustSpace(t, "198.51.100.0/24"),
 				AfterRU:              mustSpace(t, "198.51.100.0/24", "198.51.110.0/24"),
 				BeforeProtected:      mustSpace(t, "198.51.100.0/24"),
-				AfterProtected:       mustSpace(t, "198.51.100.0/24"),
 				PrivateSpace:         mustSpace(t, "10.0.0.0/8"),
 				MandatoryHardSpace:   mustSpace(t, "91.108.4.0/22"),
 				ExpectedRestorations: mustSpace(t, "198.51.110.0/24"),
@@ -1028,11 +1022,15 @@ func TestScanRegistryDuplicatesAndRKNFreshness(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
 
+	// Includes a broader different-ASN /23 covering a /24 and /25 of AS64500,
+	// an exact duplicate /24 of AS64500, and a different-ASN /25 overlap.
 	files := map[string]string{
 		"v41-reviewed-operator-prefixes.tsv": "country\tprefix\torigin_asn\tchecked_on\treview_after\tevidence_url\n" +
+			"RU\t198.51.100.0/23\tAS64501\t2026-11-13\t2027-02-11\thttps://rdap.db.ripe.net/ip/198.51.100.0/23\n" +
 			"RU\t198.51.100.0/24\tAS64500\t2026-11-13\t2027-02-11\thttps://rdap.db.ripe.net/ip/198.51.100.0/24\n" +
+			"RU\t198.51.100.0/24\tAS64500\t2026-11-14\t2027-02-12\thttps://rdap.db.ripe.net/ip/198.51.100.0/24\n" +
 			"RU\t198.51.100.128/25\tAS64500\t2026-11-13\t2027-02-11\thttps://rdap.db.ripe.net/ip/198.51.100.128/25\n" +
-			"RU\t198.51.100.0/25\tAS64501\t2026-11-13\t2027-02-11\thttps://rdap.db.ripe.net/ip/198.51.100.0/25\n",
+			"RU\t198.51.100.0/25\tAS64502\t2026-11-13\t2027-02-11\thttps://rdap.db.ripe.net/ip/198.51.100.0/25\n",
 		"v41-reviewed-rkn-ip-records.tsv": "CIDR\tKIND\tCHECKED_ON\tEVIDENCE\n" +
 			"203.0.113.0/24\tDIRECT_IP_OR_SUBNET\t2026-12-31\thttps://registry.ctreserve.de/api/v3/snapshot/\n" +
 			"203.0.113.10/32\tDIRECT_IP_OR_SUBNET\t2026-12-31\thttps://registry.ctreserve.de/api/v3/snapshot/\n",
@@ -1055,18 +1053,324 @@ func TestScanRegistryDuplicatesAndRKNFreshness(t *testing.T) {
 	cands = append(cands, rknCands...)
 
 	plan := BuildCleanupPlan(cands, nil, now)
-	if plan.Metrics.AutoCleanupCount != 1 {
-		t.Fatalf("expected 1 auto-cleanup duplicate (same ASN operator subsumption), got %d (findings=%+v)", plan.Metrics.AutoCleanupCount, plan.Findings)
+	// Exact duplicate 198.51.100.0/24|AS64500 + subsumed 198.51.100.128/25|AS64500 (found despite broader /23 AS64501).
+	if plan.Metrics.AutoCleanupCount != 2 {
+		t.Fatalf("expected 2 auto-cleanup duplicates (exact + same-ASN subsumption), got %d (findings=%+v)", plan.Metrics.AutoCleanupCount, plan.Findings)
 	}
-	if plan.Metrics.RetainedCount != 1 {
-		t.Fatalf("expected 1 retained different-ASN overlap, got %d", plan.Metrics.RetainedCount)
+	// Different-semantics overlaps (AS64502 under AS64501/AS64500) must NOT be emitted as duplicate candidates.
+	if plan.Metrics.RetainedCount != 0 {
+		t.Fatalf("expected 0 different-semantics candidates, got %d (findings=%+v)", plan.Metrics.RetainedCount, plan.Findings)
 	}
 	if plan.Metrics.OwnerReviewCount != 2 {
 		t.Fatalf("expected 2 mandatory hard exclusion owner reviews (RKN duplicate + RKN unblocked), got %d", plan.Metrics.OwnerReviewCount)
 	}
+	foundExact, foundSubsumed := false, false
+	for _, f := range plan.Findings {
+		if f.EntryKey == "198.51.100.0/24|AS64500" && f.Disposition == DispositionAutoCleanup {
+			foundExact = true
+			if f.Evidence["exact_duplicate"] != true || f.Evidence["strict_subsumption"] != false {
+				t.Fatalf("exact duplicate must have exact_duplicate=true and strict_subsumption=false, got %v", f.Evidence)
+			}
+		}
+		if f.EntryKey == "198.51.100.128/25|AS64500" && f.Disposition == DispositionAutoCleanup {
+			foundSubsumed = true
+			if f.Evidence["exact_duplicate"] != false || f.Evidence["strict_subsumption"] != true {
+				t.Fatalf("strictly subsumed duplicate must have exact_duplicate=false and strict_subsumption=true, got %v", f.Evidence)
+			}
+		}
+	}
+	if !foundExact || !foundSubsumed {
+		t.Fatalf("missing expected exact (%t) or subsumed (%t) duplicate findings: %+v", foundExact, foundSubsumed, plan.Findings)
+	}
 	for _, act := range plan.ProposedActions {
 		if act["target_file"] == "v41-reviewed-rkn-ip-records.tsv" {
 			t.Fatalf("mandatory hard exclusion file must never appear in proposed_actions: %v", act)
+		}
+	}
+}
+
+func TestCheckPrefixSubsumptionExactVsStrict(t *testing.T) {
+	exact, subsumed, err := CheckPrefixSubsumption("198.51.100.0/24", "198.51.100.0/24")
+	if err != nil || !exact || subsumed {
+		t.Fatalf("exact match: got exact=%t subsumed=%t err=%v, want true/false/nil", exact, subsumed, err)
+	}
+	exact, subsumed, err = CheckPrefixSubsumption("198.51.100.128/25", "198.51.100.0/24")
+	if err != nil || exact || !subsumed {
+		t.Fatalf("strict subsumption: got exact=%t subsumed=%t err=%v, want false/true/nil", exact, subsumed, err)
+	}
+}
+
+func TestBuildSplitActionDoesNotHardcodeUnverifiedChecks(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	trueVal := true
+
+	// 1. Unverified static override partial split must not set PASS/ZERO checks.
+	unverifiedOverride := EvaluateCandidate(Candidate{
+		Class:                 ClassObsoleteStaticOverride,
+		TargetFile:            "v41-static-overrides.tsv",
+		EntryKey:              "198.51.100.0/22|AS64560",
+		ASN:                   64560,
+		Prefix:                "198.51.100.0/22",
+		OriginalRecord:        map[string]any{"cidr": "198.51.100.0/22", "asn": "AS64560"},
+		SourceStatus:          "AVAILABLE",
+		DisallowedSubprefixes: []string{"198.51.101.0/24"},
+	}, now)
+	if unverifiedOverride.Disposition != DispositionSplitPrefix || unverifiedOverride.ProposedAction == nil {
+		t.Fatalf("expected split finding, got %+v", unverifiedOverride)
+	}
+	checks, _ := unverifiedOverride.ProposedAction["mandatory_check_results"].(map[string]any)
+	for _, key := range []string{"fixed_input_comparison", "bgp_loss_resilient", "coverage_delta", "coverage_delta_verified", "protected_coverage_lost"} {
+		if _, exists := checks[key]; exists {
+			t.Fatalf("unverified static override split must not fabricate %q in mandatory_check_results: %v", key, checks)
+		}
+	}
+
+	// 2. Verified static override partial split populates only confirmed checks.
+	verifiedOverride := EvaluateCandidate(Candidate{
+		Class:                 ClassObsoleteStaticOverride,
+		TargetFile:            "v41-static-overrides.tsv",
+		EntryKey:              "198.51.100.0/22|AS64560",
+		ASN:                   64560,
+		Prefix:                "198.51.100.0/22",
+		OriginalRecord:        map[string]any{"cidr": "198.51.100.0/22", "asn": "AS64560"},
+		SourceStatus:          "AVAILABLE",
+		FixedInputCovered:     &trueVal,
+		BGPLossResilient:      &trueVal,
+		ZeroProtectedLoss:     &trueVal,
+		DisallowedSubprefixes: []string{"198.51.101.0/24"},
+	}, now)
+	vChecks, _ := verifiedOverride.ProposedAction["mandatory_check_results"].(map[string]any)
+	if vChecks["fixed_input_comparison"] != "PASS" || vChecks["bgp_loss_resilient"] != "PASS" || vChecks["coverage_delta"] != "ZERO" || vChecks["protected_coverage_lost"] != 0 {
+		t.Fatalf("verified static override split missing expected checks: %v", vChecks)
+	}
+
+	// 3. Unverified operator prefix split must not set coverage_delta_verified/fixed_input_comparison.
+	unverifiedPrefix := EvaluateCandidate(Candidate{
+		Class:                 ClassPrefixOriginMigrated,
+		TargetFile:            "v41-reviewed-operator-prefixes.tsv",
+		EntryKey:              "2001:db8:100::/46|AS64561",
+		ASN:                   64561,
+		Prefix:                "2001:db8:100::/46",
+		OriginalRecord:        map[string]any{"country": "RU", "prefix": "2001:db8:100::/46", "origin_asn": "AS64561"},
+		SourceStatus:          "AVAILABLE",
+		ObservedOrigins:       []uint32{64599},
+		IndependentFamilies:   []string{"RIS", "IPVERSE"},
+		DisallowedSubprefixes: []string{"2001:db8:101::/48"},
+	}, now)
+	pChecks, _ := unverifiedPrefix.ProposedAction["mandatory_check_results"].(map[string]any)
+	if len(pChecks) != 0 {
+		t.Fatalf("unverified prefix split must not fabricate mandatory_check_results, got %v", pChecks)
+	}
+}
+
+func TestZeroProtectedLossNilFailsClosed(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name            string
+		cand            Candidate
+		wantDisposition Disposition
+	}{
+		{
+			name: "1_range_owner_changed_nil_zero_loss_owner_review",
+			cand: Candidate{
+				Class:               ClassRangeOwnerChanged,
+				TargetFile:          "v41-reviewed-corporate-byoip.tsv",
+				EntryKey:            "198.51.100.0/24|ExampleCorp",
+				Prefix:              "198.51.100.0/24",
+				ExpectedOwner:       "ExampleCorp",
+				ObservedOwner:       "OtherCorp",
+				SourceStatus:        "AVAILABLE",
+				IndependentFamilies: []string{"RIR_REGISTRATION", "BGP_ROUTING"},
+				ZeroProtectedLoss:   nil,
+			},
+			wantDisposition: DispositionOwnerReview,
+		},
+		{
+			name: "2_prefix_origin_migrated_non_guard_nil_zero_loss_owner_review",
+			cand: Candidate{
+				Class:               ClassPrefixOriginMigrated,
+				TargetFile:          "v41-reviewed-operator-prefixes.tsv",
+				EntryKey:            "198.51.101.0/24|AS64501",
+				ASN:                 64501,
+				Prefix:              "198.51.101.0/24",
+				SourceStatus:        "AVAILABLE",
+				ObservedOrigins:     []uint32{64599},
+				IndependentFamilies: []string{"RIS", "IPVERSE"},
+				ConsecutiveChecks:   2,
+				ZeroProtectedLoss:   nil,
+			},
+			wantDisposition: DispositionOwnerReview,
+		},
+		{
+			name: "2_prefix_origin_migrated_global_guard_nil_zero_loss_auto_cleanup",
+			cand: Candidate{
+				Class:               ClassPrefixOriginMigrated,
+				TargetFile:          "v41-reviewed-operator-prefixes.tsv",
+				EntryKey:            "198.51.101.0/24|AS64501",
+				ASN:                 64501,
+				Prefix:              "198.51.101.0/24",
+				OriginalRecord:      map[string]any{"country": "RU", "prefix": "198.51.101.0/24", "origin_asn": "AS64501"},
+				SourceStatus:        "AVAILABLE",
+				ObservedOrigins:     []uint32{13335},
+				GlobalGuardASNs:     map[uint32]bool{13335: true},
+				IndependentFamilies: []string{"RIS", "IPVERSE"},
+				ConsecutiveChecks:   2,
+				ZeroProtectedLoss:   nil,
+			},
+			wantDisposition: DispositionAutoCleanup,
+		},
+		{
+			name: "3_bgp_ceased_nil_zero_loss_owner_review",
+			cand: Candidate{
+				Class:             ClassBGPAnnouncementsCeased,
+				TargetFile:        "v41-reviewed-operator-prefixes.tsv",
+				EntryKey:          "203.0.113.0/24|AS64510",
+				ASN:               64510,
+				Prefix:            "203.0.113.0/24",
+				SourceStatus:      "AVAILABLE",
+				UnannouncedDays:   95,
+				ConsecutiveChecks: 4,
+				IndependentRouting: &maintasn.IndependentRoutingStatus{
+					SourceStatus: "AVAILABLE",
+					Active:       false,
+				},
+				ZeroProtectedLoss: nil,
+			},
+			wantDisposition: DispositionOwnerReview,
+		},
+		{
+			name: "4_dedicated_to_shared_nil_zero_loss_owner_review",
+			cand: Candidate{
+				Class:        ClassDedicatedToSharedHosting,
+				TargetFile:   "geoip_RU_company_asn_policy.tsv",
+				EntryKey:     "AS64520",
+				ASN:          64520,
+				PolicyClass:  "CORE_CORPORATE",
+				CompanyGroup: "AcmeHost",
+				SourceStatus: "AVAILABLE",
+				MixedHosting: &maintasn.MixedHostingInput{
+					ASN:                 64520,
+					GroupName:           "AcmeHost",
+					PolicyClass:         "CORE_CORPORATE",
+					SourceStatus:        "AVAILABLE",
+					IndependentFamilies: []string{"RIR_REGISTRATION", "BGP_ROUTING", "PEERINGDB"},
+					OrgName:             "Acme VPS Hosting LLC",
+					Holder:              "ACME-VPS-HOSTING",
+					PeeringDBType:       "NSP",
+				},
+				ZeroProtectedLoss: nil,
+			},
+			wantDisposition: DispositionOwnerReview,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := EvaluateCandidate(tc.cand, now)
+			if f.Disposition != tc.wantDisposition {
+				t.Fatalf("disposition = %s, want %s (reason=%s)", f.Disposition, tc.wantDisposition, f.Reason)
+			}
+			if tc.wantDisposition == DispositionOwnerReview && (f.AutoDelete || f.ProposedAction != nil || f.OwnerReview == nil) {
+				t.Fatalf("expected fail-closed owner review packet with no proposed action, got %+v", f)
+			}
+		})
+	}
+}
+
+func TestCandidatesFromFindingsStateLiveSchema(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	findingsState := map[string]any{
+		"schema": "v42-findings-state-v1",
+		"findings": map[string]any{
+			"AS64501:OWNER_CHANGED": map[string]any{
+				"key":             "AS64501:OWNER_CHANGED",
+				"type":            "OWNER_CHANGED",
+				"asn":             64501,
+				"status":          "CONFIRMED",
+				"evidence":        "OldCorp LLC -> NewForeign Ltd",
+				"last_researched": now.Format(time.RFC3339),
+				"evidence_snapshot": map[string]any{
+					"prev_holder":          "OldCorp LLC",
+					"cur_holder":           "NewForeign Ltd",
+					"independent_families": []any{"BGP_ROUTING", "RIR_REGISTRATION"},
+				},
+			},
+			"AS64502:MOAS_OR_ORIGIN_CHANGE": map[string]any{
+				"key":             "AS64502:MOAS_OR_ORIGIN_CHANGE",
+				"type":            "MOAS_OR_ORIGIN_CHANGE",
+				"asn":             64502,
+				"status":          "CONFIRMED",
+				"attempts":        2,
+				"last_researched": now.Format(time.RFC3339),
+				"evidence_snapshot": map[string]any{
+					"prefix":           "198.51.100.0/24",
+					"observed_origins": []any{64599},
+				},
+			},
+			"AS64503:BGP_ANNOUNCEMENTS_DISAPPEARED": map[string]any{
+				"key":             "AS64503:BGP_ANNOUNCEMENTS_DISAPPEARED",
+				"type":            "BGP_ANNOUNCEMENTS_DISAPPEARED",
+				"asn":             64503,
+				"status":          "RECHECK_PENDING",
+				"attempts":        4,
+				"first_seen":      now.AddDate(0, 0, -100).Format(time.RFC3339),
+				"last_researched": now.Format(time.RFC3339),
+				"evidence_snapshot": map[string]any{
+					"unannounced_days": 100,
+					"independent_routing": map[string]any{
+						"source_status":    "AVAILABLE",
+						"active":           false,
+						"v4_prefixes":      0,
+						"v6_prefixes":      0,
+						"ris_peers_seeing": 0,
+					},
+				},
+			},
+			"AS64504:POSSIBLE_MIXED_HOSTING": map[string]any{
+				"key":             "AS64504:POSSIBLE_MIXED_HOSTING",
+				"type":            "POSSIBLE_MIXED_HOSTING",
+				"asn":             64504,
+				"status":          "CONFIRMED",
+				"last_researched": now.Format(time.RFC3339),
+				"evidence_snapshot": map[string]any{
+					"group_name":           "HostCorp",
+					"policy_class":         "CORE_CORPORATE",
+					"holder":               "HOSTCORP-VPS-HOSTING",
+					"org_name":             "HostCorp VPS Colocation LLC",
+					"peeringdb_type":       "NSP",
+					"independent_families": []any{"RIR_REGISTRATION", "BGP_ROUTING", "PEERINGDB"},
+				},
+			},
+		},
+	}
+
+	companyRows := map[string]map[string]any{
+		"AS64501": {"asn": "AS64501", "group": "OldCorp"},
+		"AS64502": {"asn": "AS64502", "group": "Group2"},
+		"AS64503": {"asn": "AS64503", "group": "Group3"},
+		"AS64504": {"asn": "AS64504", "group": "HostCorp"},
+	}
+	policyRows := map[string]map[string]any{
+		"AS64504": {"asn": "AS64504", "policy_class": "CORE_CORPORATE", "group": "HostCorp"},
+	}
+
+	cands := CandidatesFromFindingsStateWithContext(findingsState, companyRows, policyRows, map[uint32]bool{13335: true}, now)
+	if len(cands) != 4 {
+		t.Fatalf("expected 4 candidates (classes 1..4), got %d: %+v", len(cands), cands)
+	}
+	plan := BuildCleanupPlan(cands, nil, now)
+	if plan.Metrics.ConfirmedStaleCount != 4 || plan.Metrics.OwnerReviewCount != 4 {
+		t.Fatalf("expected all 4 live findings confirmed and routed to owner review, got metrics=%+v findings=%+v", plan.Metrics, plan.Findings)
+	}
+	for _, wantClass := range []StalenessClass{
+		ClassRangeOwnerChanged,
+		ClassPrefixOriginMigrated,
+		ClassBGPAnnouncementsCeased,
+		ClassDedicatedToSharedHosting,
+	} {
+		if plan.Metrics.ByClass[wantClass] != 1 {
+			t.Errorf("expected 1 finding for class %s, got %d", wantClass, plan.Metrics.ByClass[wantClass])
 		}
 	}
 }

@@ -115,9 +115,9 @@ func SubtractPrefixes(allowed, disallowed []string) (SplitResult, error) {
 	}, nil
 }
 
-// CheckPrefixSubsumption reports whether candidatePrefix is identical to or
-// strictly subsumed by coveringPrefix (candidate \ covering == empty) within
-// the same IP address family.
+// CheckPrefixSubsumption reports whether candidatePrefix is an exact match
+// (exact=true, subsumed=false) or strictly subsumed (exact=false, subsumed=true)
+// by coveringPrefix within the same IP address family.
 func CheckPrefixSubsumption(candidatePrefix, coveringPrefix string) (exact bool, subsumed bool, err error) {
 	cand, err := parseCanonicalPrefix(candidatePrefix)
 	if err != nil {
@@ -131,7 +131,7 @@ func CheckPrefixSubsumption(candidatePrefix, coveringPrefix string) (exact bool,
 		return false, false, nil
 	}
 	if cand == cover {
-		return true, true, nil
+		return true, false, nil
 	}
 	candSpace, err := ipset.FromPrefixes([]netip.Prefix{cand})
 	if err != nil {

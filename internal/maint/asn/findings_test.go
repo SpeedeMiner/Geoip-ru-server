@@ -431,3 +431,48 @@ func TestFindingsFingerprintChangeAndDueRecheck(t *testing.T) {
 		t.Fatalf("verified disappearance lost history: %+v", entry)
 	}
 }
+
+func TestFindingsEvidenceSnapshotSyncsCleanupFields(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	snap := &asnSnapshot{
+		ASN:       64512,
+		Holder:    "NEW-CORP-HOSTING",
+		Announced: false,
+		IPv4:      []string{},
+		IPv6:      []string{},
+		Sources:   []string{"ripestat:as-overview", "ripestat:announced-prefixes"},
+	}
+
+	ownerRes := investigateObservedFinding("OWNER_CHANGED", findingObservation{
+		row:        asnMonitorRow{ASN: 64512, PolicyClass: "CORE_CORPORATE", Status: "REVIEW_REQUIRED", Snapshot: snap},
+		evidence:   "OLD-CORP -> NEW-CORP-HOSTING",
+		prevHolder: "OLD-CORP",
+		now:        now,
+	}, map[string]any{"attempts": 0}, researchCoverageMasks{}, findingLayers{})
+	if ownerRes.evidence["prev_holder"] != "OLD-CORP" || ownerRes.evidence["cur_holder"] != "NEW-CORP-HOSTING" {
+		t.Fatalf("OWNER_CHANGED evidence missing holders: %+v", ownerRes.evidence)
+	}
+	if fams, ok := ownerRes.evidence["independent_families"].([]string); !ok || len(fams) != 2 {
+		t.Fatalf("OWNER_CHANGED evidence missing independent_families: %+v", ownerRes.evidence)
+	}
+
+	bgpRes := investigateObservedFinding("BGP_ANNOUNCEMENTS_DISAPPEARED", findingObservation{
+		row:                asnMonitorRow{ASN: 64512, PolicyClass: "CORE_CORPORATE", Status: "REVIEW_REQUIRED", Snapshot: snap},
+		now:                now,
+		independentRouting: &IndependentRoutingStatus{SourceStatus: "AVAILABLE", Active: false},
+	}, map[string]any{"attempts": 3, "first_seen": findingISO(now.AddDate(0, 0, -95))}, researchCoverageMasks{}, findingLayers{})
+	if bgpRes.evidence["unannounced_days"] != 95 {
+		t.Fatalf("BGP_ANNOUNCEMENTS_DISAPPEARED unannounced_days = %v, want 95", bgpRes.evidence["unannounced_days"])
+	}
+	if _, ok := bgpRes.evidence["independent_routing"].(map[string]any); !ok {
+		t.Fatalf("BGP_ANNOUNCEMENTS_DISAPPEARED missing independent_routing: %+v", bgpRes.evidence)
+	}
+
+	mhRes := investigateObservedFinding("POSSIBLE_MIXED_HOSTING", findingObservation{
+		row: asnMonitorRow{ASN: 64512, Group: "TestCorp", PolicyClass: "CORE_CORPORATE", Status: "REVIEW_REQUIRED", Snapshot: snap},
+		now: now,
+	}, map[string]any{"attempts": 0}, researchCoverageMasks{}, findingLayers{})
+	if mhRes.evidence["holder"] != "NEW-CORP-HOSTING" || mhRes.evidence["group_name"] != "TestCorp" {
+		t.Fatalf("POSSIBLE_MIXED_HOSTING evidence missing holder/group_name: %+v", mhRes.evidence)
+	}
+}

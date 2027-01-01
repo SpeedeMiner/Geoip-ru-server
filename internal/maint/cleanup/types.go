@@ -211,7 +211,6 @@ type CoverageSnapshot struct {
 	BeforeRU             ipset.Space
 	AfterRU              ipset.Space
 	BeforeProtected      ipset.Space
-	AfterProtected       ipset.Space
 	PrivateSpace         ipset.Space
 	MandatoryHardSpace   ipset.Space
 	ExplainedRemovals    ipset.Space

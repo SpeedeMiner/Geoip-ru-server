@@ -2,6 +2,7 @@ package maint
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/cleanup"
 	mainthealth "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/health"
 	maintpr "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/pr"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/reachability"
 	maintstate "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/state"
 )
 
@@ -289,7 +291,6 @@ func TestMaintenanceActionsFailsClosedOnProtectedCoverageLoss(t *testing.T) {
 			BeforeRU:           beforeRU,
 			AfterRU:            afterRU, // loses 203.0.113.128/25 of protected coverage without explanation!
 			BeforeProtected:    beforeRU,
-			AfterProtected:     afterRU,
 			PrivateSpace:       priv,
 			MandatoryHardSpace: hard,
 		},
@@ -309,4 +310,323 @@ func TestMaintenanceActionsFailsClosedOnProtectedCoverageLoss(t *testing.T) {
 	if sc["approved"] != false {
 		t.Fatalf("expected staleness_cleanup.approved=false, got %v", sc)
 	}
+}
+
+func TestUnverifiedSplitDeniedByAutoMergePolicy(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	trueVal := true
+
+	// Unverified static override split MUST NOT auto-merge.
+	unverifiedStatic := cleanup.EvaluateCandidate(cleanup.Candidate{
+		Class:                 cleanup.ClassObsoleteStaticOverride,
+		TargetFile:            "v41-static-overrides.tsv",
+		EntryKey:              "198.51.100.0/22|AS64500",
+		ASN:                   64500,
+		Prefix:                "198.51.100.0/22",
+		OriginalRecord:        map[string]any{"cidr": "198.51.100.0/22", "asn": "AS64500"},
+		SourceStatus:          "AVAILABLE",
+		DisallowedSubprefixes: []string{"198.51.101.0/24"},
+	}, now)
+	dec := maintpr.EvaluateActionAutoMergePolicy(unverifiedStatic.ProposedAction, "maintenance", now)
+	if dec.AutoMerge || dec.Tier != maintpr.TierAutoInvestigate {
+		t.Fatalf("unverified ADJUST_STATIC_OVERRIDE split must be denied auto-merge, got %+v", dec)
+	}
+
+	// Verified static override split with FixedInputCovered & BGPLossResilient is eligible for auto-merge.
+	verifiedStatic := cleanup.EvaluateCandidate(cleanup.Candidate{
+		Class:                 cleanup.ClassObsoleteStaticOverride,
+		TargetFile:            "v41-static-overrides.tsv",
+		EntryKey:              "198.51.100.0/22|AS64500",
+		ASN:                   64500,
+		Prefix:                "198.51.100.0/22",
+		OriginalRecord:        map[string]any{"cidr": "198.51.100.0/22", "asn": "AS64500"},
+		SourceStatus:          "AVAILABLE",
+		FixedInputCovered:     &trueVal,
+		BGPLossResilient:      &trueVal,
+		ZeroProtectedLoss:     &trueVal,
+		DisallowedSubprefixes: []string{"198.51.101.0/24"},
+	}, now)
+	dec = maintpr.EvaluateActionAutoMergePolicy(verifiedStatic.ProposedAction, "maintenance", now)
+	if !dec.AutoMerge || dec.Tier != maintpr.TierAutoMerge {
+		t.Fatalf("verified ADJUST_STATIC_OVERRIDE split should be auto-merge eligible, got %+v", dec)
+	}
+
+	// Unverified UPDATE_VERIFIED_PREFIXES split MUST NOT auto-merge.
+	unverifiedPrefix := cleanup.EvaluateCandidate(cleanup.Candidate{
+		Class:                 cleanup.ClassPrefixOriginMigrated,
+		TargetFile:            "v41-reviewed-operator-prefixes.tsv",
+		EntryKey:              "203.0.113.0/24|AS64500",
+		ASN:                   64500,
+		Prefix:                "203.0.113.0/24",
+		OriginalRecord:        map[string]any{"country": "RU", "prefix": "203.0.113.0/24", "origin_asn": "AS64500"},
+		SourceStatus:          "AVAILABLE",
+		ObservedOrigins:       []uint32{64599},
+		IndependentFamilies:   []string{"RIS", "IPVERSE"},
+		DisallowedSubprefixes: []string{"203.0.113.128/25"},
+	}, now)
+	dec = maintpr.EvaluateActionAutoMergePolicy(unverifiedPrefix.ProposedAction, "maintenance", now)
+	if dec.AutoMerge || dec.Tier != maintpr.TierAutoInvestigate {
+		t.Fatalf("unverified UPDATE_VERIFIED_PREFIXES split must be denied auto-merge, got %+v", dec)
+	}
+}
+
+func TestStalenessWiresClasses567AndProductionInvariantsAndQueueSync(t *testing.T) {
+	dataDir, companyTXT := setupStalenessTestRepo(t)
+	tmp := t.TempDir()
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	// Add Class 5 (regional exclusion) and Class 7 non-mandatory (reviewed unreachable) registries.
+	if err := os.WriteFile(filepath.Join(dataDir, "v41-regional-admission-exclusions.tsv"), []byte(
+		"prefix\tdelegated_country\tassignment_country\torigin_asn\tchecked_on\n"+
+			"192.0.2.0/24\tRU\tNL\tAS64500\t2026-11-13\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "v41-reviewed-unreachable.tsv"), []byte(
+		"cidr\tkind\tevidence\tverified_on\treview_after\tlevel\tscope\n"+
+			"198.51.110.0/24\tIP_LAYER_BLOCK\thttps://example.invalid/block\t2026-11-13\t2027-02-11\tSTRICT\tEXACT\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	reviewPath := filepath.Join(tmp, "review_schedule.json")
+	reviewReport := map[string]any{
+		"schema": "v42-review-schedule-v3",
+		"investigations": []any{
+			map[string]any{
+				"file":                 "v41-regional-admission-exclusions.tsv",
+				"entry":                "192.0.2.0/24|AS64500",
+				"status":               "CONFIRMED",
+				"rdap_country":         "RU",
+				"geofeed_country":      "RU",
+				"independent_families": []string{"RDAP", "GEOFEED"},
+				"checked_at":           now.Format(time.RFC3339),
+			},
+			map[string]any{
+				"file":                                 "v41-static-overrides.tsv",
+				"entry":                                "198.51.100.0/22|AS64500",
+				"status":                               "REDUNDANT",
+				"in_company_registry":                  true,
+				"fixed_input_without_override_covered": true,
+				"bgp_loss_resilient":                   true,
+				"checked_at":                           now.Format(time.RFC3339),
+			},
+		},
+		"ru_reachability": reachability.BatchReport{
+			Schema:      "v42-ru-reachability-v1",
+			GeneratedAt: now.Format(time.RFC3339),
+			Assessments: []reachability.TargetAssessment{
+				{
+					Target: reachability.Target{
+						ID:     "v41-reviewed-unreachable.tsv:198.51.110.0/24|IP_LAYER_BLOCK",
+						Prefix: "198.51.110.0/24",
+					},
+					Verdict:                reachability.VerdictReachable,
+					ExactEndpointConfirmed: true,
+					IndependentRUASNCount:  3,
+					IndependentRUASNs:      []uint32{12389, 8359, 31133},
+					EvaluatedAt:            now.Format(time.RFC3339),
+				},
+			},
+		},
+	}
+	if err := writeJSON(reviewPath, reviewReport); err != nil {
+		t.Fatal(err)
+	}
+
+	reviewDatesPath := filepath.Join(tmp, "review_dates.json")
+	if err := writeJSON(reviewDatesPath, map[string]any{
+		"as_of": now.Format(time.RFC3339),
+		"rkn_freshness": map[string]any{
+			"rows":                 1,
+			"snapshot_checked":     true,
+			"still_blocked":        0,
+			"unblocked_candidates": []string{"2.57.184.180/32"},
+			"snapshot_error":       "",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	statePath := filepath.Join(tmp, "v42-maintenance-actions-state.json")
+	planOut := filepath.Join(tmp, "maintenance_plan.json")
+
+	// Run WITHOUT opts.CleanupCoverage so the real planned CoverageSnapshot + VerifyCleanupInvariants executes.
+	if err := RunMaintenanceActionsFromReportsWithOptions(MaintenanceActionsOptions{
+		StatePath:       statePath,
+		ReviewPath:      reviewPath,
+		ReviewDatesPath: reviewDatesPath,
+		DataDir:         dataDir,
+		CompanyTXTPath:  companyTXT,
+		BaseSHA:         strings.Repeat("c", 40),
+		OutPath:         planOut,
+		Now:             func() time.Time { return now },
+	}); err != nil {
+		t.Fatalf("RunMaintenanceActionsFromReportsWithOptions: %v", err)
+	}
+
+	plan, err := readJSONMap(planOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan["has_changes"] != true {
+		t.Fatalf("expected has_changes=true, got %v (blocked=%v, staleness=%v)", plan["has_changes"], plan["blocked_actions"], plan["staleness_cleanup"])
+	}
+	sc, _ := plan["staleness_cleanup"].(map[string]any)
+	inv, _ := sc["invariants"].(map[string]any)
+	if inv == nil || inv["passed"] != true {
+		t.Fatalf("expected real production CoverageSnapshot invariants to run and pass, got %v", inv)
+	}
+	updated, _ := plan["updated_contents"].(map[string]any)
+	for _, wantFile := range []string{
+		"v41-regional-admission-exclusions.tsv",
+		"v41-static-overrides.tsv",
+		"v41-reviewed-unreachable.tsv",
+		"v41-reviewed-operator-prefixes.tsv",
+	} {
+		if _, ok := updated[wantFile]; !ok {
+			t.Errorf("expected %s to be cleaned in updated_contents, got keys=%v", wantFile, sortedKeys(mapFromAnyKeys(updated)))
+		}
+	}
+
+	// Verify owner_review_queue has 1 entry from RKN freshness.
+	stateAfter1, err := readJSONMap(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q1, _ := stateAfter1["owner_review_queue"].(map[string]any); len(q1) != 1 {
+		t.Fatalf("expected 1 owner review entry after first run, got %v", q1)
+	}
+
+	// Second run: RKN record is back in snapshot (0 unblocked_candidates) -> owner_review_queue MUST be cleared!
+	if err := writeJSON(reviewDatesPath, map[string]any{
+		"as_of": now.Add(time.Hour).Format(time.RFC3339),
+		"rkn_freshness": map[string]any{
+			"rows":                 1,
+			"snapshot_checked":     true,
+			"still_blocked":        1,
+			"unblocked_candidates": []string{},
+			"snapshot_error":       "",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunMaintenanceActionsFromReportsWithOptions(MaintenanceActionsOptions{
+		StatePath:       statePath,
+		ReviewDatesPath: reviewDatesPath,
+		DataDir:         dataDir,
+		CompanyTXTPath:  companyTXT,
+		BaseSHA:         strings.Repeat("d", 40),
+		OutPath:         filepath.Join(tmp, "plan2.json"),
+		Now:             func() time.Time { return now.Add(time.Hour) },
+	}); err != nil {
+		t.Fatalf("second RunMaintenanceActionsFromReportsWithOptions: %v", err)
+	}
+	stateAfter2, err := readJSONMap(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q2, _ := stateAfter2["owner_review_queue"].(map[string]any); len(q2) != 0 {
+		t.Fatalf("expected stale owner_review_queue entries to be cleared on sync, got %v", q2)
+	}
+
+	// Semantic state merge with older remote must preserve the newer cleared owner_review_queue.
+	merged := maintstate.MergeMaintenanceActionsStates(stateAfter1, stateAfter2)
+	if qm, _ := merged["owner_review_queue"].(map[string]any); len(qm) != 0 {
+		t.Fatalf("expected merged owner_review_queue to stay empty after newer sync, got %v", qm)
+	}
+}
+
+func TestProductionPlannedCoverageSnapshotFailsClosedOnViolations(t *testing.T) {
+	dataDir, companyTXT := setupStalenessTestRepo(t)
+	tmp := t.TempDir()
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	// Remove duplicate from operator prefixes so only our review action is tested.
+	if err := os.WriteFile(filepath.Join(dataDir, "v41-reviewed-operator-prefixes.tsv"), []byte(
+		"country\tprefix\torigin_asn\tchecked_on\treview_after\tevidence_url\n"+
+			"RU\t203.0.113.0/24\tAS64500\t2026-11-13\t2027-02-11\thttps://rdap.db.ripe.net/ip/203.0.113.0/24\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "v41-reviewed-corporate-byoip.tsv"), []byte(
+		"prefix\tcompany\tevidence_url\tchecked_on\treview_after\n"+
+			"198.51.120.0/24\tTestCorp\thttps://rdap.db.ripe.net/ip/198.51.120.0/24\t2026-11-13\t2027-02-11\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "v41-reviewed-unreachable.tsv"), []byte(
+		"cidr\tkind\tevidence\tverified_on\treview_after\tlevel\tscope\n"+
+			"198.51.110.0/24\tIP_LAYER_BLOCK\thttps://example.invalid/block\t2026-11-13\t2027-02-11\tSTRICT\tEXACT\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Case 1: Unexplained removal of protected BYOIP prefix from review report must fail closed in real CoverageSnapshot check.
+	reviewBadBYOIP := filepath.Join(tmp, "review_bad_byoip.json")
+	if err := writeJSON(reviewBadBYOIP, map[string]any{
+		"schema": "v42-review-schedule-v3",
+		"proposed_maintenance_actions": []any{
+			map[string]any{
+				"action_type":          "REMOVE_STALE_RULE",
+				"source":               "review_schedule",
+				"source_key":           "v41-reviewed-corporate-byoip.tsv:198.51.120.0/24|TestCorp",
+				"target_file":          "v41-reviewed-corporate-byoip.tsv",
+				"original_record":      map[string]any{"prefix": "198.51.120.0/24", "company": "TestCorp", "evidence_url": "https://rdap.db.ripe.net/ip/198.51.120.0/24", "checked_on": "2026-11-13", "review_after": "2027-02-11"},
+				"proposed_record":      map[string]any{},
+				"evidence_fingerprint": "0123456789abcdef",
+				"evidence_fetched_at":  now.Format(time.RFC3339),
+				"rules_version":        planningRules,
+				"reason":               "unexplained removal test",
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	ruBlockedPath := filepath.Join(tmp, "ru_blocked_fp.json")
+	if err := writeJSON(ruBlockedPath, map[string]any{
+		"schema": "v42-ru-blocked-fp-audit-v1",
+		"status": "SOURCE_UNAVAILABLE",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	planOut := filepath.Join(tmp, "plan_bad_byoip.json")
+	if err := RunMaintenanceActionsFromReportsWithOptions(MaintenanceActionsOptions{
+		StatePath:       filepath.Join(tmp, "state_bad.json"),
+		ReviewPath:      reviewBadBYOIP,
+		RUBlockedFPPath: ruBlockedPath,
+		DataDir:         dataDir,
+		CompanyTXTPath:  companyTXT,
+		BaseSHA:         strings.Repeat("e", 40),
+		OutPath:         planOut,
+		Now:             func() time.Time { return now },
+	}); err != nil {
+		t.Fatalf("RunMaintenanceActionsFromReportsWithOptions: %v", err)
+	}
+	plan, err := readJSONMap(planOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan["has_changes"] != false {
+		t.Fatalf("expected fail-closed has_changes=false on unexplained protected BYOIP loss, got %v", plan["has_changes"])
+	}
+	sc, _ := plan["staleness_cleanup"].(map[string]any)
+	inv, _ := sc["invariants"].(map[string]any)
+	if sc["approved"] != false || inv == nil || inv["passed"] != false {
+		t.Fatalf("expected planned invariants to fail closed, got staleness_cleanup=%v", sc)
+	}
+	metrics, _ := sc["metrics"].(map[string]any)
+	if fmt.Sprint(metrics["unknown_count"]) != "1" {
+		t.Fatalf("expected 1 UNKNOWN observation from SOURCE_UNAVAILABLE ru_blocked_fp report, got metrics=%v", metrics)
+	}
+}
+
+func mapFromAnyKeys(m map[string]any) map[string]bool {
+	out := make(map[string]bool, len(m))
+	for k := range m {
+		out[k] = true
+	}
+	return out
 }
