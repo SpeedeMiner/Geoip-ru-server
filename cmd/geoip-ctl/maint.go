@@ -541,6 +541,11 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 	case "asn-audit":
 		fs := flag.NewFlagSet("maint asn-audit", flag.ContinueOnError)
 		caidaASRel := fs.String("caida-as-rel", "", "optional CAIDA serial-1 relationship file (.txt or .bz2)")
+		bgpBaseline := fs.String("bgp-baseline", "", "optional BGP baseline routes JSON")
+		bgpCurrent := fs.String("bgp-current", "", "optional current BGP routes JSON")
+		rirDelegated := fs.String("rir-delegated", "", "optional delegated RIR statistics file")
+		rirTransfers := fs.String("rir-transfers", "", "optional RIR transfers file")
+		officialPublications := fs.String("official-publications-dir", "", "optional official provider publications directory")
 		caidaMin := fs.Int("caida-min-providers", 2, "minimum distinct CAIDA seed providers")
 		candidateTSV := fs.String("import-candidates", "", "import-only candidate TSV into existing state checkpoint")
 		researchImported := fs.Bool("research-imported", false, "research imported candidates only, without monitoring or discovery")
@@ -580,6 +585,10 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		}
 		if *caidaMin < 1 || (*caidaASRel != "" && (*knownShadow || *researchImported || *dueRecheck || *candidateTSV != "" || *seeds != "" || len(rir) != 0)) {
 			fmt.Fprintln(stderr, "ERROR: CAIDA discovery requires a positive provider threshold and normal audit mode")
+			return exitIOError
+		}
+		if (*bgpBaseline != "" || *bgpCurrent != "" || *rirDelegated != "" || *rirTransfers != "" || *officialPublications != "") && (*knownShadow || *researchImported || *dueRecheck || *candidateTSV != "" || *seeds != "" || len(rir) != 0) {
+			fmt.Fprintln(stderr, "ERROR: coverage discovery feeds require normal audit mode")
 			return exitIOError
 		}
 		if *knownShadow {
@@ -642,6 +651,11 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		if err := maint.RunASNAuditWithOptions(maint.ASNAuditOptions{
 			CAIDAASRel:               *caidaASRel,
 			CAIDAMinProviders:        *caidaMin,
+			BGPBaselinePath:          *bgpBaseline,
+			BGPCurrentPath:           *bgpCurrent,
+			RIRDelegatedPath:         *rirDelegated,
+			RIRTransfersPath:         *rirTransfers,
+			OfficialPublicationsDir:  *officialPublications,
 			StatePath:                *state,
 			ResearchImported:         *researchImported,
 			FinalizeCoveredImported:  *finalizeCoveredImported,

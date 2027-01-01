@@ -286,6 +286,18 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Prepare advisory VPN runtime
+        timeout-minutes: 4
+        run: |
+          if [[ ! -c /dev/net/tun ]]; then
+            echo "::warning::VPN TUN device unavailable. Native observations will be UNKNOWN."
+            exit 0
+          fi
+          if ! sudo timeout 90s apt-get -o Acquire::Retries=2 update ||
+             ! sudo timeout 75s apt-get -o Acquire::Retries=2 install -y --no-install-recommends openvpn iptables; then
+            echo "::warning::VPN tools unavailable. Native observations may be UNKNOWN."
+          fi
+
       - name: Reconcile, recheck due findings, investigate reviews and plan maintenance actions
         id: plan
         env:
@@ -299,6 +311,7 @@ jobs:
           MAX_REVIEW_ITEMS: ${{ inputs.max_review_items || '25' }}
           TELEGRAM_AUDIT_READY: ${{ steps.telegram.outputs.ready }}
           GLOBALPING_TOKEN: ${{ secrets.GLOBALPING_TOKEN }}
+          V42_RU_VPN_NETNS_SCRIPT: ${{ github.workspace }}/.github/scripts/vpn_netns_exec.sh
         run: |
           set -euo pipefail
           common_flags=()
@@ -358,6 +371,7 @@ jobs:
             --investigate \
             --due-only \
             --ru-reachability \
+            --ru-vpn-tunnel \
             --ru-probe-max-targets 10 \
             --max-items "$MAX_REVIEW_ITEMS" \
             --state "$RUNNER_TEMP/v42-state/v42-review-state.json" \
@@ -398,6 +412,13 @@ jobs:
           telegram_flags=()
           if [[ "$TELEGRAM_AUDIT_READY" == "true" ]]; then
             telegram_flags+=(--telegram-cidr-audit "$RUNNER_TEMP/v42-maint-out/telegram_cidr_audit.json")
+          fi
+          if ! timeout 5m /tmp/geoip-ctl maint ru-blocked-fp-audit \
+            --release-dir "$RUNNER_TEMP/v42-release" \
+            --output "$RUNNER_TEMP/v42-maint-out/ru_blocked_fp_audit.json" \
+            --summary "$GITHUB_STEP_SUMMARY"; then
+            echo "::warning::RU blocked false-positive audit failed; continuing maintenance"
+            rm -f "$RUNNER_TEMP/v42-maint-out/ru_blocked_fp_audit.json"
           fi
           ru_blocked_fp_flags=()
           if [[ -f "$RUNNER_TEMP/v42-maint-out/ru_blocked_fp_audit.json" ]]; then
@@ -721,6 +742,24 @@ jobs:
             audit_flags+=(--caida-as-rel "$caida_file")
           else
             echo "::warning::CAIDA AS relationships unavailable; continuing without CAIDA discovery"
+          fi
+          # Optional release inputs use the Stage 3 JSON/publication formats.
+          # They are used only when supplied by the release; no secrets are needed.
+          for item in '--bgp-baseline:bgp_baseline.json' '--bgp-current:bgp_current.json' '--rir-transfers:rir_transfers.json'; do
+            flag="${item%%:*}"
+            file="$RUNNER_TEMP/v42-release/${item#*:}"
+            if [[ -s "$file" ]]; then audit_flags+=("$flag" "$file"); fi
+          done
+          if [[ -d "$RUNNER_TEMP/v42-release/official-publications" ]]; then
+            audit_flags+=(--official-publications-dir "$RUNNER_TEMP/v42-release/official-publications")
+          fi
+          delegated="$RUNNER_TEMP/delegated-ripencc-latest"
+          if curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 15 --max-time 60 --max-filesize 33554432 \
+            https://ftp.ripe.net/ripe/stats/delegated-ripencc-latest --output "$delegated" && [[ -s "$delegated" ]]; then
+            audit_flags+=(--rir-delegated "$delegated")
+          else
+            echo "::warning::RIPE delegated statistics unavailable; continuing without RIR discovery"
           fi
           if [[ "$DRY_RUN" == "true" ]]; then
             audit_flags+=(--dry-run)
