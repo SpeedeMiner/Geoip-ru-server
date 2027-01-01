@@ -19,6 +19,19 @@ func TestConfirmRoutingObservationsFailsClosed(t *testing.T) {
 	if len(got) != 1 || got[0]["status"] != "CONFIRMED" || got[0]["recommended_action"] != "INTERVAL_CORRECTION_REQUIRES_REVIEW" || got[0]["evidence_fingerprint"] != findingFingerprint(got[0]["evidence_snapshot"]) {
 		t.Fatalf("invalid confirmation: %#v", got)
 	}
+	if pending := pendingRoutingObservations(64512, entry, masks, now); pending != 1 {
+		t.Fatalf("unexpected pending count: %d", pending)
+	}
+	second := map[string]any{}
+	for key, value := range obs {
+		second[key] = value
+	}
+	second["ip"], second["prefix"], second["decision_reason"] = "203.0.113.1", "203.0.113.0/24", "NEEDS_INVESTIGATION"
+	entry["dns_routing_observations"].(map[string]any)["unresolved"] = second
+	if pending := pendingRoutingObservations(64512, entry, masks, now); pending != 2 || len(confirmRoutingObservations(64512, entry, result, masks, now)) != 1 {
+		t.Fatalf("unconfirmed observation was lost: %d", pending)
+	}
+	delete(entry["dns_routing_observations"].(map[string]any), "unresolved")
 	for _, tc := range []struct {
 		field string
 		value any

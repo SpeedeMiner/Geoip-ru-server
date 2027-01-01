@@ -719,6 +719,34 @@ func loadMaintenanceActionsState(path string) (map[string]any, error) {
 	return state, nil
 }
 
+func linkRoutingReviewEvidence(actions []map[string]any) {
+	for _, action := range actions {
+		if action["source"] != "findings" || (action["action_type"] != "RECLASSIFY_POLICY_CLASS" && action["action_type"] != "REMOVE_STALE_RULE") {
+			continue
+		}
+		subject, ok := planningASN(action["subject_asn"])
+		if !ok {
+			continue
+		}
+		contexts := []map[string]any{}
+		for _, candidate := range actions {
+			if candidate["source"] != "dns_bgp_research" {
+				continue
+			}
+			origin, ok := planningASN(candidate["subject_asn"])
+			if !ok || origin != subject {
+				continue
+			}
+			if observation, ok := candidate["routing_observation"].(map[string]any); ok {
+				contexts = append(contexts, observation)
+			}
+		}
+		if len(contexts) > 0 {
+			action["routing_observations"] = contexts
+		}
+	}
+}
+
 // RunMaintenanceActionsFromReportsWithOptions collects candidate actions from
 // findings state and review/audit reports, validates policy & invariants
 // (strictly forbidding ADD_ASN), resolves conflicts, computes in-memory diffs
@@ -884,31 +912,7 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 	// Existing confirmed findings retain their established planner actions. Add
 	// the separately validated address-level context without creating another
 	// registry edit or replacing any existing finding evidence.
-	for _, action := range rawActions {
-		if action["source"] != "findings" || (action["action_type"] != "RECLASSIFY_POLICY_CLASS" && action["action_type"] != "REMOVE_STALE_RULE") {
-			continue
-		}
-		subject, ok := planningASN(action["subject_asn"])
-		if !ok {
-			continue
-		}
-		contexts := []map[string]any{}
-		for _, candidate := range rawActions {
-			if candidate["source"] != "dns_bgp_research" {
-				continue
-			}
-			origin, ok := planningASN(candidate["subject_asn"])
-			if !ok || origin != subject {
-				continue
-			}
-			if observation, ok := candidate["routing_observation"].(map[string]any); ok {
-				contexts = append(contexts, observation)
-			}
-		}
-		if len(contexts) > 0 {
-			action["routing_observations"] = contexts
-		}
-	}
+	linkRoutingReviewEvidence(rawActions)
 
 	reviewPlan := planMaintenanceReview(rawActions, registries, guards, []string{}, now)
 	selected, _ := reviewPlan["selected_actions"].([]map[string]any)

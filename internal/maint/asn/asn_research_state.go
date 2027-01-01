@@ -624,7 +624,8 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 			unavailable++
 		}
 		if dnsPending {
-			row["routing_confirmations"] = confirmRoutingObservations(asn, entry, row, masks, requested)
+			confirmations := confirmRoutingObservations(asn, entry, row, masks, requested)
+			row["routing_confirmations"] = confirmations
 			results, _ := entry["dns_research_results"].(map[string]any)
 			if results == nil {
 				results = map[string]any{}
@@ -632,7 +633,8 @@ func runPersistentASNResearchWithWorkers(ctx context.Context, path string, state
 			row["dns_research_requested_at"] = requested.UTC().Format(time.RFC3339Nano)
 			results[now.UTC().Format(time.RFC3339Nano)] = row
 			entry["dns_research_results"] = results
-			if unavailableEvidence {
+			pending := pendingRoutingObservations(asn, entry, masks, requested)
+			if unavailableEvidence || pending < 0 || len(confirmations) < pending {
 				entry["dns_research_retry_at"] = now.UTC().Add(time.Hour).Format(time.RFC3339Nano)
 			} else {
 				entry["dns_research_completed_at"] = requested.UTC().Format(time.RFC3339Nano)

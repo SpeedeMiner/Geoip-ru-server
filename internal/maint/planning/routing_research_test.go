@@ -50,6 +50,12 @@ func TestRoutingResearchActionsRequireConfirmedBoundEvidence(t *testing.T) {
 			}
 			candidates := state["candidates"].(map[string]any)
 			entry := candidates["64512"].(map[string]any)
+			// A confirmed observation can be reviewed even if another address
+			// in the same research request still requires retry.
+			delete(entry, "dns_research_completed_at")
+			if len(routingResearchActions(state, map[uint32]bool{64512: true}, nil, now.Add(time.Hour))) != 1 {
+				t.Fatal("partial confirmation was lost")
+			}
 			results := entry["dns_research_results"].(map[string]any)
 			for _, raw := range results {
 				result := raw.(map[string]any)

@@ -16,7 +16,11 @@ import (
 // routingResearchActions only turns a confirmed, self-consistent observation
 // into the existing interval-review disposition. It never admits a prefix.
 func routingResearchActions(state map[string]any, known, guards map[uint32]bool, now time.Time) []map[string]any {
-	out := []map[string]any{}
+	type candidateAction struct {
+		at     time.Time
+		action map[string]any
+	}
+	byObservation := map[string]candidateAction{}
 	candidates, _ := state["candidates"].(map[string]any)
 	keys := make([]string, 0, len(candidates))
 	for key := range candidates {
@@ -72,7 +76,7 @@ func routingResearchActions(state map[string]any, known, guards map[uint32]bool,
 			}
 			fetched := researchTime(decision["fetched_at"])
 			requested := researchTime(result["dns_research_requested_at"])
-			if fetched.IsZero() || requested.IsZero() || fetched.Before(requested) || planningFresh(decision["fetched_at"], now) != "" || researchTime(entry["dns_research_completed_at"]).Before(requested) {
+			if fetched.IsZero() || requested.IsZero() || fetched.Before(requested) || planningFresh(decision["fetched_at"], now) != "" {
 				continue
 			}
 			confirmations, e := planningDecode[[]map[string]any](result["routing_confirmations"])
@@ -161,9 +165,23 @@ func routingResearchActions(state map[string]any, known, guards map[uint32]bool,
 					continue
 				}
 				context := map[string]any{"prefix": prefixText, "family": family, "ip": ipText, "origin_asn": asn, "domain": researchText(obs["domain"]), "outcome": outcome, "decision_reason": reason, "decision_source": source, "attribution_confidence": confidence}
-				out = append(out, map[string]any{"action_type": "INTERVAL_CORRECTION_REQUIRES_REVIEW", "target_file": "", "source": "dns_bgp_research", "source_key": fmt.Sprintf("AS%d:%s", asn, obsID), "subject_asn": asn, "original_record": context, "reason": fmt.Sprintf("Confirmed %s routing mismatch for %s (%s)", outcome, prefixText, reason), "rules_version": planningRules, "evidence_fingerprint": fingerprint, "evidence_fetched_at": fetched.UTC().Format(time.RFC3339Nano), "routing_observation": context})
+				key := fmt.Sprintf("AS%d:%s", asn, obsID)
+				previous, exists := byObservation[key]
+				if exists && (previous.at.After(fetched) || (previous.at.Equal(fetched) && researchText(previous.action["evidence_fingerprint"]) >= fingerprint)) {
+					continue
+				}
+				byObservation[key] = candidateAction{at: fetched, action: map[string]any{"action_type": "INTERVAL_CORRECTION_REQUIRES_REVIEW", "target_file": "", "source": "dns_bgp_research", "source_key": key, "subject_asn": asn, "original_record": context, "reason": fmt.Sprintf("Confirmed %s routing mismatch for %s (%s)", outcome, prefixText, reason), "rules_version": planningRules, "evidence_fingerprint": fingerprint, "evidence_fetched_at": fetched.UTC().Format(time.RFC3339Nano), "routing_observation": context}}
 			}
 		}
+	}
+	ids := make([]string, 0, len(byObservation))
+	for id := range byObservation {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	out := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, byObservation[id].action)
 	}
 	return out
 }
