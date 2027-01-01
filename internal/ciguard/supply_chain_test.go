@@ -1164,24 +1164,43 @@ func TestV42ToolchainUpdateAwkScopedToPinnedTool(t *testing.T) {
 		t.Error("v41_latest_compiler must not contain v41_fetch_compiler")
 	}
 
+	// Verify v41_mihomo_bin_sha256() matches PinnedMihomoLinuxSHA256 in internal/emit/mrs.go.
+	mihomoBlock := extractShellFunction(t, string(installerRaw), "v41_mihomo_bin_sha256")
+	mihomoScriptMatch := regexp.MustCompile(`'([0-9a-f]{64})'`).FindStringSubmatch(mihomoBlock)
+	if len(mihomoScriptMatch) != 2 {
+		t.Fatal("could not extract SHA-256 from v41_mihomo_bin_sha256")
+	}
+	mrsRaw, err := os.ReadFile(filepath.Join(root, "internal", "emit", "mrs.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mrsMatch := regexp.MustCompile(`PinnedMihomoLinuxSHA256\s*=\s*"([0-9a-f]{64})"`).FindSubmatch(mrsRaw)
+	if len(mrsMatch) != 2 {
+		t.Fatal("could not extract PinnedMihomoLinuxSHA256 from internal/emit/mrs.go")
+	}
+	if mihomoScriptMatch[1] != string(mrsMatch[1]) {
+		t.Fatalf("mihomo binary SHA-256 drift: installer=%s mrs.go=%s", mihomoScriptMatch[1], string(mrsMatch[1]))
+	}
+
 	if runtime.GOOS == "windows" {
 		return
 	}
 
 	// Execute the extracted awk replacement against a temporary copy of the installer.
-	tmpDir := t.TempDir()
-	tmpInstaller := filepath.Join(tmpDir, "install_v41_rule_compilers.sh")
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+	tmpInstaller := filepath.Join(srcDir, "install_v41_rule_compilers.sh")
 	if err := os.WriteFile(tmpInstaller, installerRaw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	newURL := "https://github.com/SagerNet/sing-box/releases/download/v1.99.0/sing-box-1.99.0-linux-amd64.tar.gz"
 	newDigest := strings.Repeat("a", 64)
 	runAwk := fmt.Sprintf("set -euo pipefail\nRUNNER_TEMP=%q\ninstaller=%q\ntool=%q\nurl=%q\ndigest=%q\n%s\n",
-		tmpDir, tmpInstaller, "sing-box", newURL, "sha256:"+newDigest, awkBlock)
+		outDir, tmpInstaller, "sing-box", newURL, "sha256:"+newDigest, awkBlock)
 	if out, err := exec.Command("bash", "-c", runAwk).CombinedOutput(); err != nil {
 		t.Fatalf("scoped awk replacement failed: %v: %s", err, out)
 	}
-	updatedRaw, err := os.ReadFile(filepath.Join(tmpDir, "install_v41_rule_compilers.sh"))
+	updatedRaw, err := os.ReadFile(filepath.Join(outDir, "install_v41_rule_compilers.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1197,7 +1216,7 @@ func TestV42ToolchainUpdateAwkScopedToPinnedTool(t *testing.T) {
 
 	// Verify unknown tool triggers END { if (replaced != 1) exit 1 }.
 	runUnknown := fmt.Sprintf("set -euo pipefail\nRUNNER_TEMP=%q\ninstaller=%q\ntool=%q\nurl=%q\ndigest=%q\n%s\n",
-		tmpDir, tmpInstaller, "unknown-tool", newURL, "sha256:"+newDigest, awkBlock)
+		outDir, tmpInstaller, "unknown-tool", newURL, "sha256:"+newDigest, awkBlock)
 	if out, err := exec.Command("bash", "-c", runUnknown).CombinedOutput(); err == nil {
 		t.Fatalf("expected awk to fail when replaced != 1, got output: %s", out)
 	}

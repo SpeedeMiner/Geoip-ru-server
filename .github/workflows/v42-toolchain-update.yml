@@ -126,6 +126,8 @@ jobs:
             mv "$RUNNER_TEMP/install_v41_rule_compilers.sh" "$installer"
             if [[ "$tool" == mihomo ]]; then
               sed -i -E "/^v41_mihomo_bin_sha256\\(\\) \\{/,/^}/ s/[0-9a-f]{64}/$bin_digest/" "$installer"
+              sed -i -E "s|(PinnedMihomoLinuxSHA256 is the official MetaCubeX )v[0-9]+\.[0-9]+\.[0-9]+|\1v$version|" internal/emit/mrs.go
+              sed -i -E "s|(PinnedMihomoLinuxSHA256 = \")[0-9a-f]{64}(\")|\1$bin_digest\2|" internal/emit/mrs.go
             fi
             if [[ "$tool" == go-sdk ]]; then
               sed -i -E "s/^go [0-9]+\.[0-9]+\.[0-9]+$/go $version/" go.mod
@@ -143,7 +145,7 @@ jobs:
           fi
           echo "go_minor_skipped=$go_minor_skipped" >> "$GITHUB_OUTPUT"
           if [[ "$DRY_RUN" == true ]]; then
-            git diff -- .github/scripts/install_v41_rule_compilers.sh go.mod >> "$GITHUB_STEP_SUMMARY"
+            git diff -- .github/scripts/install_v41_rule_compilers.sh go.mod internal/emit/mrs.go >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Push branch and create or update pull request
         if: steps.updates.outputs.changed == 'true' && inputs.dry_run != true
@@ -158,7 +160,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch --force-create "$branch"
-          git add -- .github/scripts/install_v41_rule_compilers.sh go.mod
+          git add -- .github/scripts/install_v41_rule_compilers.sh go.mod internal/emit/mrs.go
           git -c core.hooksPath=/dev/null commit -m 'ci: update pinned toolchains'
           remote_sha="$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)"
           git fetch origin "+refs/heads/${branch}:refs/remotes/origin/${branch}" >/dev/null 2>&1 || true
