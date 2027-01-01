@@ -670,6 +670,7 @@ type MaintenanceActionsOptions struct {
 	StatePath         string
 	FindingsStatePath string
 	ResearchStatePath string
+	ReleaseDir        string
 	ASNAuditPath      string
 	TelegramCIDRPath  string
 	ReviewPath        string
@@ -791,6 +792,7 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 	}
 
 	rawActions := []map[string]any{}
+	routingResearchStatus := "NOT_REQUESTED"
 	if opts.ResearchStatePath != "" {
 		if _, statErr := os.Stat(opts.ResearchStatePath); statErr == nil {
 			research, loadErr := loadResearchProgress(opts.ResearchStatePath)
@@ -801,7 +803,15 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 			for _, target := range targets {
 				known[target.asn] = true
 			}
-			rawActions = append(rawActions, routingResearchActions(research, known, guards, now)...)
+			if opts.ReleaseDir == "" {
+				routingResearchStatus = "RELEASE_UNAVAILABLE"
+			} else if categories, manifest, releaseErr := loadAuditDATSpaces(opts.ReleaseDir); releaseErr != nil {
+				routingResearchStatus = "RELEASE_UNAVAILABLE"
+			} else {
+				ru := categories["RU"]
+				rawActions = append(rawActions, routingResearchActions(research, known, guards, &ru, manifest.Assets["geoip_RU.dat"].SHA256, now)...)
+				routingResearchStatus = "CHECKED"
+			}
 		} else if !os.IsNotExist(statErr) {
 			return statErr
 		}
@@ -1024,31 +1034,32 @@ func RunMaintenanceActionsFromReportsWithOptions(opts MaintenanceActionsOptions)
 	}
 
 	plan := map[string]any{
-		"schema":               "v42-maintenance-plan-v1",
-		"generated_at":         now.Format(time.RFC3339),
-		"as_of":                now.Format(time.DateOnly),
-		"dry_run":              opts.DryRun,
-		"rules_version":        planningRules,
-		"base_sha":             opts.BaseSHA,
-		"state_path":           opts.StatePath,
-		"findings_state_path":  opts.FindingsStatePath,
-		"research_state_path":  opts.ResearchStatePath,
-		"asn_audit_path":       opts.ASNAuditPath,
-		"review_path":          opts.ReviewPath,
-		"has_changes":          hasChanges,
-		"batch_id":             batchID,
-		"evidence_fingerprint": batchFP,
-		"touched_files":        touchedFiles,
-		"selected_action_ids":  selectedIDs,
-		"selected_actions":     selected,
-		"actions":              selected,
-		"blocked_actions":      blocked,
-		"blocked_count":        len(blocked),
-		"deferred":             deferred,
-		"conflicts":            conflicts,
-		"conflict_details":     conflictDetails,
-		"updated_contents":     updatedContents,
-		"automatic_admission":  false,
+		"schema":                  "v42-maintenance-plan-v1",
+		"generated_at":            now.Format(time.RFC3339),
+		"as_of":                   now.Format(time.DateOnly),
+		"dry_run":                 opts.DryRun,
+		"rules_version":           planningRules,
+		"base_sha":                opts.BaseSHA,
+		"state_path":              opts.StatePath,
+		"findings_state_path":     opts.FindingsStatePath,
+		"research_state_path":     opts.ResearchStatePath,
+		"routing_research_status": routingResearchStatus,
+		"asn_audit_path":          opts.ASNAuditPath,
+		"review_path":             opts.ReviewPath,
+		"has_changes":             hasChanges,
+		"batch_id":                batchID,
+		"evidence_fingerprint":    batchFP,
+		"touched_files":           touchedFiles,
+		"selected_action_ids":     selectedIDs,
+		"selected_actions":        selected,
+		"actions":                 selected,
+		"blocked_actions":         blocked,
+		"blocked_count":           len(blocked),
+		"deferred":                deferred,
+		"conflicts":               conflicts,
+		"conflict_details":        conflictDetails,
+		"updated_contents":        updatedContents,
+		"automatic_admission":     false,
 	}
 	if opts.TelegramCIDRPath != "" {
 		plan["telegram_cidr_audit_status"] = telegramAuditStatus

@@ -107,6 +107,34 @@ func TestDNSBGPAuditLeavesResearchStateUntouched(t *testing.T) {
 	}
 }
 
+func TestDNSBGPAuditReschedulesFindingForChangedRelease(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "research.json")
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	report := map[string]any{"status": "REVIEW_REQUIRED", "release_dat_sha256": strings.Repeat("a", 64), "findings": []map[string]any{{"domain": "example.test", "outcome": "FN", "family": "ipv4", "ip": "198.51.100.1", "prefix": "198.51.100.0/24", "origin_asns": []string{"AS64512"}}}}
+	opts := DNSBGPAuditOptions{EnqueueResearchStatePath: path}
+	if err := enqueueDNSBGPTargets(report, opts, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := enqueueDNSBGPTargets(report, opts, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if len(report["enqueued_fn_asns"].([]string)) != 0 {
+		t.Fatalf("unchanged release requeued: %#v", report)
+	}
+	report["release_dat_sha256"] = strings.Repeat("b", 64)
+	if err := enqueueDNSBGPTargets(report, opts, now.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	state, err := loadResearchProgress(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state["candidates"].(map[string]any)["64512"].(map[string]any)
+	if entry["dns_research_requested_dat_sha256"] != strings.Repeat("b", 64) || !researchTime(entry["dns_research_requested_at"]).Equal(now.Add(2*time.Hour)) {
+		t.Fatalf("new release not scheduled: %#v", entry)
+	}
+}
+
 func TestDNSBGPAuditControlSample(t *testing.T) {
 	space, err := ipset.FromPrefixes([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32")})
 	if err != nil {

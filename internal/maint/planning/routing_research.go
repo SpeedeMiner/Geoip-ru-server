@@ -10,12 +10,16 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	maintasn "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/asn"
 )
 
 // routingResearchActions only turns a confirmed, self-consistent observation
 // into the existing interval-review disposition. It never admits a prefix.
-func routingResearchActions(state map[string]any, known, guards map[uint32]bool, now time.Time) []map[string]any {
+func routingResearchActions(state map[string]any, known, guards map[uint32]bool, currentRU *ipset.Space, currentDAT string, now time.Time) []map[string]any {
+	if currentRU == nil || currentDAT == "" {
+		return []map[string]any{}
+	}
 	type candidateAction struct {
 		at     time.Time
 		action map[string]any
@@ -107,7 +111,7 @@ func routingResearchActions(state map[string]any, known, guards map[uint32]bool,
 					continue
 				}
 				dat := researchText(snapshot["dat_sha256"])
-				if len(dat) != 64 || dat != coverage["dat_sha256"] {
+				if len(dat) != 64 || dat != coverage["dat_sha256"] || dat != currentDAT || dat != entry["dns_research_requested_dat_sha256"] {
 					continue
 				}
 				if _, e := hex.DecodeString(dat); e != nil {
@@ -144,6 +148,10 @@ func routingResearchActions(state map[string]any, known, guards map[uint32]bool,
 				}
 				prefix, e := netip.ParsePrefix(prefixText)
 				if e != nil || prefix != prefix.Masked() || !prefix.Contains(ip) || (family != "ipv4" && family != "ipv6") || (family == "ipv4") != ip.Is4() || (outcome != "FP" && outcome != "FN") {
+					continue
+				}
+				inRU := (ip.Is4() && currentRU.V4.ContainsAddr(ip)) || (ip.Is6() && currentRU.V6.ContainsAddr(ip))
+				if (outcome == "FN" && inRU) || (outcome == "FP" && !inRU) {
 					continue
 				}
 				if outcome == "FN" && !known[asn] && !guards[asn] {

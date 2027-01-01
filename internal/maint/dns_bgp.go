@@ -718,6 +718,12 @@ func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now ti
 		before[asn] = string(raw)
 	}
 	enqueueResearchCandidates(state, rows, now)
+	if datSHA, ok := report["release_dat_sha256"].(string); ok && len(datSHA) == 64 {
+		for asn := range before {
+			entry := candidates[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
+			entry["dns_research_requested_dat_sha256"] = datSHA
+		}
+	}
 	for _, row := range rows {
 		asn := row["asn"].(uint32)
 		entry := candidates[strconv.FormatUint(uint64(asn), 10)].(map[string]any)
@@ -825,6 +831,7 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 	}
 	now := nowFn().UTC()
 	report := buildDNSBGPAudit(domains, space, asn.AuditFetcher(ctx, client), previous, now, opts.ECSSubnet)
+	report["release_dat_sha256"] = manifest.Assets["geoip_RU.dat"].SHA256
 	attributeDNSFindings(report["findings"].([]map[string]any), categories, dnsAuditRules(opts.ReleaseDir, manifest, opts.DataDir))
 	policies := map[string]string{}
 	for _, domain := range domains {

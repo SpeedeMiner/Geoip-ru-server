@@ -33,6 +33,20 @@ func TestMergeResearchRoutingObservations(t *testing.T) {
 	}
 }
 
+func TestMergeResearchRoutingReleaseFollowsLatestRequest(t *testing.T) {
+	makeState := func(stamp, dat string) map[string]any {
+		return map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_research_requested_at": stamp, "dns_research_requested_dat_sha256": dat}}}
+	}
+	older := makeState("2026-12-01T00:00:00Z", "old")
+	newer := makeState("2026-12-02T00:00:00Z", "new")
+	for _, args := range [][2]map[string]any{{older, newer}, {newer, older}} {
+		entry := MergeResearchStates(args[0], args[1], nil)["candidates"].(map[string]any)["64512"].(map[string]any)
+		if entry["dns_research_requested_at"] != "2026-12-02T00:00:00Z" || entry["dns_research_requested_dat_sha256"] != "new" {
+			t.Fatalf("research request bound to wrong release: %#v", entry)
+		}
+	}
+}
+
 func TestMergeResearchRoutingHistoryTieIsDeterministic(t *testing.T) {
 	makeState := func(result string) map[string]any {
 		return map[string]any{"candidates": map[string]any{"64512": map[string]any{"asn": 64512, "lifecycle_status": "PUBLISHED", "dns_research_results": map[string]any{"2026-12-01T00:01:00Z": map[string]any{"status": result}}}}}

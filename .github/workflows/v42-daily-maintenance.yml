@@ -376,6 +376,7 @@ jobs:
             --state "$RUNNER_TEMP/v42-state/v42-maintenance-actions-state.json" \
             --findings-state "$RUNNER_TEMP/v42-state/v42-findings-state.json" \
             --research-state "$RUNNER_TEMP/v42-state/v42-asn-research-state.json" \
+            --release-dir "$RUNNER_TEMP/v42-release" \
             --asn-audit "$RUNNER_TEMP/v42-maint-out/due_recheck.json" \
             --review "$RUNNER_TEMP/v42-maint-out/review_schedule.json" \
             "${telegram_flags[@]}" \

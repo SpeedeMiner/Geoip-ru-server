@@ -58,6 +58,9 @@ func confirmRoutingObservations(asn uint32, entry, result map[string]any, masks 
 	if asn == 0 || requested.IsZero() || masks.RU == nil || masks.DatSHA == "" || len(masks.Errors) != 0 || result["evidence_status"] != "SUFFICIENT" || result["announcement_status"] != "ACTIVE" {
 		return out
 	}
+	if researchText(entry["dns_research_requested_dat_sha256"]) != masks.DatSHA {
+		return out
+	}
 	switch researchText(result["lifecycle_status"]) {
 	case "SOURCE_UNAVAILABLE", "EVIDENCE_INSUFFICIENT", "EVIDENCE_CONFLICTING", "NEEDS_INVESTIGATION":
 		return out

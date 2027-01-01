@@ -181,7 +181,7 @@ func TestDNSRoutingObservationResearchAndManagedReleaseVerification(t *testing.T
 	}
 	fetched := time.Now().UTC()
 	planPath := filepath.Join(t.TempDir(), "maintenance-plan.json")
-	if err := RunMaintenanceActionsFromReportsWithOptions(MaintenanceActionsOptions{ResearchStatePath: researchPath, DataDir: dataDir, DryRun: true, OutPath: planPath, Now: func() time.Time { return fetched.Add(time.Minute) }}); err != nil {
+	if err := RunMaintenanceActionsFromReportsWithOptions(MaintenanceActionsOptions{ResearchStatePath: researchPath, ReleaseDir: releaseDir, DataDir: dataDir, DryRun: true, OutPath: planPath, Now: func() time.Time { return fetched.Add(time.Minute) }}); err != nil {
 		t.Fatal(err)
 	}
 	plan, err := readJSONMap(planPath)
@@ -230,6 +230,24 @@ func TestDNSRoutingObservationResearchAndManagedReleaseVerification(t *testing.T
 		t.Fatal(err)
 	}
 	audit(time.Now().UTC().Add(time.Minute))
+	updatedResearch, err := loadResearchProgress(researchPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedEntry := updatedResearch["candidates"].(map[string]any)["64512"].(map[string]any)
+	if updatedEntry["dns_research_requested_dat_sha256"] != manifest.Assets["geoip_RU.dat"].SHA256 {
+		t.Fatalf("remaining findings not requeued for new release: %#v", updatedEntry)
+	}
+	if err := RunMaintenanceActionsFromReportsWithOptions(MaintenanceActionsOptions{ResearchStatePath: researchPath, ReleaseDir: releaseDir, DataDir: dataDir, DryRun: true, OutPath: planPath, Now: func() time.Time { return time.Now().UTC().Add(2 * time.Minute) }}); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = readJSONMap(planPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if actions, ok := plan["blocked_actions"].([]any); !ok || len(actions) != 0 {
+		t.Fatalf("stale research survived a release change: %#v", plan)
+	}
 	syncState("push", nextDir)
 	saved := bareShowFile(t, bare, "v42-maintenance-state", "dns_bgp_audit_prev.json")
 	records, ok := saved["routing_verification"].([]any)
