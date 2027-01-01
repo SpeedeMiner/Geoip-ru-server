@@ -113,3 +113,27 @@ func TestAdmissionRejectsFPOnlyDiscovery(t *testing.T) {
 		t.Fatal(fmt.Sprint(reason))
 	}
 }
+
+func TestNewFNUsesStandardAdmissionReview(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	masks, err := planningFixtureMasks(map[string][]string{"ru": {}, "private": {}, "effective": {}, "mandatory": {}, "admission": {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := planningCandidate(64512, now, "Example Bank", []string{"198.51.100.0/24"}, nil)
+	entry["evidence_sources"] = []string{"dns-bgp-audit:fn"}
+	state := map[string]any{"candidates": map[string]any{"64512": entry}}
+	plan, err := planAdmissionReview(state, nil, nil, masks, nil, now)
+	if err != nil || len(plan["selected_asns"].([]uint32)) != 1 || plan["has_changes"] != false {
+		t.Fatalf("valid FN was not passed to review: %#v %v", plan, err)
+	}
+	guarded, err := planAdmissionReview(state, nil, map[uint32]bool{64512: true}, masks, nil, now)
+	if err != nil || len(guarded["selected_asns"].([]uint32)) != 0 {
+		t.Fatalf("global guard bypassed: %#v %v", guarded, err)
+	}
+	entry["evidence_sources"] = []string{"dns-bgp-audit:fp"}
+	_, _, reason := admissionReviewEvidence(entry, 64512, nil, nil, masks, now)
+	if reason != "dns_fp_requires_separate_admission_evidence" {
+		t.Fatalf("FP-only candidate accepted by review: %s", reason)
+	}
+}

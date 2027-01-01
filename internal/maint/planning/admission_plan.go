@@ -104,6 +104,11 @@ func planningFresh(stamp any, now time.Time) string {
 	return ""
 }
 
+func dnsFPOnlyDiscovery(entry map[string]any) bool {
+	sources := researchStrings(entry["evidence_sources"])
+	return len(sources) == 1 && sources[0] == "dns-bgp-audit:fp"
+}
+
 // Use the same claim-specific lineage checks as the evaluator, never cached counts.
 func admissionReviewEvidence(entry map[string]any, asn uint32, known, guards map[uint32]bool, masks researchCoverageMasks, now time.Time) (map[string]any, []netip.Prefix, string) {
 	if guards[asn] {
@@ -111,6 +116,9 @@ func admissionReviewEvidence(entry map[string]any, asn uint32, known, guards map
 	}
 	if known[asn] {
 		return nil, nil, "already_in_registry"
+	}
+	if dnsFPOnlyDiscovery(entry) {
+		return nil, nil, "dns_fp_requires_separate_admission_evidence"
 	}
 	if entry["lifecycle_status"] != "MANUAL_REVIEW" || entry["automatic_admission"] != false {
 		return nil, nil, "not_advisory_review_candidate"
@@ -485,8 +493,7 @@ func validateAdmissionCandidate(
 	// A false-DIRECT observation alone is not a reason to admit an ASN.
 	// Other discovery sources and FN observations still require all normal
 	// admission evidence, masks and budget checks below.
-	sources := researchStrings(entry["evidence_sources"])
-	if len(sources) == 1 && sources[0] == "dns-bgp-audit:fp" {
+	if dnsFPOnlyDiscovery(entry) {
 		return nil, nil, 0, 0, "dns_fp_requires_separate_admission_evidence"
 	}
 	// Foreign IXP discoveries can only enter the separately reviewed service
