@@ -20,6 +20,7 @@ import (
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 	"github.com/SpeedeMiner/Geoip-ru-server/internal/ipset"
 	maintasn "github.com/SpeedeMiner/Geoip-ru-server/internal/maint/asn"
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/maint/reachability"
 )
 
 func appendSummaryMarkdown(path, md string) error {
@@ -162,6 +163,9 @@ type ReviewScheduleOptions struct {
 	DueOnly               bool
 	DryRun                bool
 	BudgetSeconds         int
+	EnableRUReachability  bool
+	RUProbeMaxTargets     int
+	ReachabilityRunner    *reachability.Runner
 	HTTPClient            *http.Client
 	Now                   func() time.Time
 }
@@ -527,6 +531,32 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 			}
 		}
 
+		reachabilityByKey := map[string]reachability.TargetAssessment{}
+		if opts.EnableRUReachability || opts.ReachabilityRunner != nil {
+			var probeTargets []reachability.Target
+			for _, item := range selected {
+				entryKey := item.File + ":" + item.Entry
+				prev, _ := stateEntries[entryKey].(map[string]any)
+				if target, ok := buildReviewReachabilityTarget(item, prev, now); ok {
+					probeTargets = append(probeTargets, target)
+				}
+			}
+			if len(probeTargets) > 0 {
+				runner := opts.ReachabilityRunner
+				if runner == nil {
+					runner = DefaultRUReachabilityRunner(client, opts.RUProbeMaxTargets)
+				}
+				if runner.Now == nil {
+					runner.Now = func() time.Time { return now }
+				}
+				reachReport := runner.Run(ctx, probeTargets)
+				rep["ru_reachability"] = reachReport
+				for _, a := range reachReport.Assessments {
+					reachabilityByKey[a.Target.ID] = a
+				}
+			}
+		}
+
 		for _, item := range selected {
 			if ctx.Err() != nil {
 				deferred = append(deferred, map[string]any{"file": item.File, "entry": item.Entry, "reason": "investigation_budget_reached"})
@@ -536,6 +566,10 @@ func RunReviewScheduleWithOptions(opts ReviewScheduleOptions) error {
 			entryKey := item.File + ":" + item.Entry
 			prev, _ := stateEntries[entryKey].(map[string]any)
 			req := gatherReviewProbe(ctx, client, item, prev, fetch, guards, companyASNs, datSpace)
+			if assessment, ok := reachabilityByKey[entryKey]; ok {
+				copyAssessment := assessment
+				req.Probe.Reachability = &copyAssessment
+			}
 			if item.File == "v41-temporary-release-retention.tsv" && !item.AdvisoryOnly {
 				req.Probe.RecoveryEvidence = recovery[req.Prefix]
 			}

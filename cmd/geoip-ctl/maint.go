@@ -306,6 +306,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		investigate := fs.Bool("investigate", false, "perform bounded due review investigations and emit proposed actions")
 		dueOnly := fs.Bool("due-only", false, "mark report as due-only daily maintenance pass")
 		dryRun := fs.Bool("dry-run", false, "evaluate without persisting state updates")
+		ruReachability := fs.Bool("ru-reachability", false, "enable bounded public RU reachability probing for disputed review items")
+		ruProbeMaxTargets := fs.Int("ru-probe-max-targets", 10, "maximum prioritized targets for RU reachability probing")
 		actionsOut := fs.String("actions-out", "", "optional path to write proposed maintenance actions JSON")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
@@ -350,6 +352,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			Investigate:           *investigate,
 			DueOnly:               *dueOnly,
 			DryRun:                *dryRun,
+			EnableRUReachability:  *ruReachability,
+			RUProbeMaxTargets:     *ruProbeMaxTargets,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
@@ -418,6 +422,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 		domains := fs.String("domains", "", "")
 		out := fs.String("output", "", "")
 		sum := fs.String("summary", "", "")
+		ruReachability := fs.Bool("ru-reachability", false, "enable bounded public RU reachability probing for disputed/regressing findings")
+		ruProbeMaxTargets := fs.Int("ru-probe-max-targets", 10, "maximum prioritized targets for RU reachability probing")
 		if err := fs.Parse(rest); err != nil {
 			return exitIOError
 		}
@@ -431,6 +437,8 @@ func runMaint(args []string, stdout, stderr io.Writer) int {
 			DomainsPath:              *domains,
 			OutPath:                  *out,
 			SummaryPath:              *sum,
+			EnableRUReachability:     *ruReachability,
+			RUProbeMaxTargets:        *ruProbeMaxTargets,
 		}); err != nil {
 			fmt.Fprintf(stderr, "ERROR: %v\n", err)
 			return exitIOError
