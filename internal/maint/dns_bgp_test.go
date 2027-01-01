@@ -186,7 +186,7 @@ func TestDNSBGPFindingBindsOnlyProblemIPToOrigin(t *testing.T) {
 	}
 	for i, want := range []struct{ family, ip, prefix, asn string }{{"ipv4", "198.51.100.1", "198.51.100.0/24", "AS64513"}, {"ipv6", "2001:db9::1", "2001:db9::/32", "AS64514"}} {
 		f := findings[i]
-		if f["family"] != want.family || f["ip"] != want.ip || f["prefix"] != want.prefix || !slices.Equal(f["origin_asns"].([]string), []string{want.asn}) || f["decision_reason"] != "UNKNOWN" {
+		if f["family"] != want.family || f["ip"] != want.ip || f["prefix"] != want.prefix || !slices.Equal(f["origin_asns"].([]string), []string{want.asn}) || f["decision_reason"] != "NEEDS_INVESTIGATION" {
 			t.Fatalf("finding %d: %#v", i, f)
 		}
 	}

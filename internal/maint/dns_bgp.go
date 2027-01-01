@@ -521,7 +521,7 @@ func buildDNSBGPAudit(domains []controlDomain, space ipset.Space, fetch auditJSO
 						origin = resolveAuditOrigin(fetch, ip)
 						origins[ip] = origin
 					}
-					findings = append(findings, map[string]any{"domain": row.Domain, "family": item.family, "outcome": item.value.Outcome, "ip": ip, "prefix": origin.prefix, "origin_asns": origin.asns, "origin_source_unavailable": origin.failed, "origin_invalid_prefix": origin.invalidPrefix, "decision_reason": "UNKNOWN", "advisory_only": true})
+					findings = append(findings, map[string]any{"domain": row.Domain, "family": item.family, "outcome": item.value.Outcome, "ip": ip, "prefix": origin.prefix, "origin_asns": origin.asns, "origin_source_unavailable": origin.failed, "origin_invalid_prefix": origin.invalidPrefix, "decision_reason": "NEEDS_INVESTIGATION", "advisory_only": true})
 				}
 			}
 		}
@@ -673,6 +673,12 @@ func enqueueDNSBGPTargets(report map[string]any, opts DNSBGPAuditOptions, now ti
 				continue
 			}
 			reason := fmt.Sprintf("dns-bgp-audit %s: domain=%s family=%s ip=%s prefix=%s", outcome, finding["domain"], family, ip, prefix)
+			if rule, ok := finding["decision_reason"].(string); ok && rule != "" {
+				reason += " rule=" + rule
+			}
+			if source, ok := finding["decision_source"].(string); ok && source != "" {
+				reason += " source=" + source
+			}
 			rows = append(rows, map[string]any{"asn": asn, "organization": "", "presumed_group": "dns-bgp-audit", "discovery_sources": []string{"dns-bgp-audit:" + strings.ToLower(outcome)}, "discovery_reasons": []string{reason}, "outcome": outcome})
 		}
 	}
@@ -778,6 +784,7 @@ func RunDNSBGPAuditWithOptions(opts DNSBGPAuditOptions) error {
 	}
 	now := nowFn().UTC()
 	report := buildDNSBGPAudit(domains, space, asn.AuditFetcher(ctx, client), previous, now, opts.ECSSubnet)
+	attributeDNSFindings(report["findings"].([]map[string]any), categories, dnsAuditRules(opts.ReleaseDir, manifest))
 	policies := map[string]string{}
 	for _, domain := range domains {
 		policies[domain.domain] = domain.policy
