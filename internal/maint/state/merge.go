@@ -1356,6 +1356,21 @@ func MergeDNSBGPAuditPrev(remoteState, localState map[string]any) map[string]any
 	return merged
 }
 
+// MergeBGPBaselinePrev deterministically selects the newer BGP baseline snapshot
+// by generated_at timestamp.
+func MergeBGPBaselinePrev(remoteState, localState map[string]any) map[string]any {
+	if len(remoteState) == 0 {
+		return cloneStateMap(localState)
+	}
+	if len(localState) == 0 {
+		return cloneStateMap(remoteState)
+	}
+	if compareTimestampText(stateString(localState, "generated_at"), stateString(remoteState, "generated_at")) >= 0 {
+		return cloneStateMap(localState)
+	}
+	return cloneStateMap(remoteState)
+}
+
 // MergeStateFile dispatches deterministic merge for any canonical managed state file.
 func MergeStateFile(name string, remoteState, localState map[string]any) (map[string]any, error) {
 	switch name {
@@ -1373,6 +1388,8 @@ func MergeStateFile(name string, remoteState, localState map[string]any) (map[st
 		return MergeASNAuditPrev(remoteState, localState), nil
 	case "dns_bgp_audit_prev.json":
 		return MergeDNSBGPAuditPrev(remoteState, localState), nil
+	case "bgp_baseline_prev.json":
+		return MergeBGPBaselinePrev(remoteState, localState), nil
 	default:
 		return nil, fmt.Errorf("unexpected managed state file %q", name)
 	}

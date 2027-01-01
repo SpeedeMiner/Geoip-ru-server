@@ -9,4 +9,5 @@ var StateFiles = []string{
 	"v42-production-health-state.json",
 	"asn_audit_prev.json",
 	"dns_bgp_audit_prev.json",
+	"bgp_baseline_prev.json",
 }
