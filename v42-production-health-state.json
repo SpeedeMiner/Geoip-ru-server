@@ -1,27 +1,6 @@
 {
-  "active_incident": {
-    "cdn_repair_count": 0,
-    "failed_jobs": [
-      "publish"
-    ],
-    "failed_steps": [
-      "Publish GitHub Release"
-    ],
-    "failure_class": "TELEGRAM_PRIVATE_VIOLATION",
-    "fingerprint": "feeafee7d89d8842",
-    "generation": "",
-    "head_sha": "3b0a1dc8857806ea75560358e5e10d1119045225",
-    "initial_run_id": 53189571271,
-    "last_recovery_action": "NONE",
-    "last_state_hash": "cc12894bb084",
-    "latest_run_id": 53189571271,
-    "opened_at": "2027-01-01T19:49:02Z",
-    "recovery_run_id": null,
-    "retry_count": 0,
-    "status": "POLICY_VIOLATION",
-    "updated_at": "2027-01-01T19:49:02Z"
-  },
-  "cdn_repair_generation": "832f575cb8cbe362876c856589175ec6111c611a:424c97b389653379cbe444a04fab0012b61254140a7ab4cee02dabef822c8406:53016434468:1:geoip-v41-snapshot-53016434468.1",
+  "active_incident": null,
+  "cdn_repair_generation": "9d3016caf0b9688c955bbefd41ea6e3225eb840a:8e6dd9437dae035bcfa8f78a9324b7ae8ce945346273d2c1b2f87b1ab52eae43:53189571271:1:geoip-v41-snapshot-53189571271.1",
   "cdn_repair_generation_count": 1,
   "history": [
     {
@@ -177,9 +156,29 @@
       "retry_count": 0,
       "status": "PUBLISH_FAILED",
       "updated_at": "2026-12-31T20:49:33Z"
+    },
+    {
+      "cdn_repair_count": 1,
+      "failed_jobs": [],
+      "failed_steps": [],
+      "failure_class": "CDN_STALE",
+      "final_state": "RESOLVED",
+      "fingerprint": "7edda945760abbe5",
+      "generation": "9d3016caf0b9688c955bbefd41ea6e3225eb840a:8e6dd9437dae035bcfa8f78a9324b7ae8ce945346273d2c1b2f87b1ab52eae43:53189571271:1:geoip-v41-snapshot-53189571271.1",
+      "head_sha": "",
+      "initial_run_id": null,
+      "last_recovery_action": "REPAIR_CDN",
+      "last_state_hash": "8e3526fab249",
+      "latest_run_id": null,
+      "opened_at": "2027-01-01T20:09:27Z",
+      "recovery_run_id": 53192989429,
+      "resolved_at": "2027-01-01T20:11:24Z",
+      "retry_count": 0,
+      "status": "CDN_STALE",
+      "updated_at": "2027-01-01T20:11:24Z"
     }
   ],
-  "last_cdn_repair_run_id": 52751372293,
+  "last_cdn_repair_run_id": 53192989429,
   "last_healthy_release": {
     "expected_hashes": {
       "geoip_PRIVATE.srs": "b9ea6381ea61e286298aea76c10cb85a252ff0d20c49d6de3527be1353c107c4",
@@ -194,11 +193,11 @@
       "geoip_RU_v6.txt": "7793821e6800f2babd5bac57fccd3b93a9d8bf9ef8d3101a05f4b69f2a65e78a",
       "geoip_RU_v6.txt.sha256sum": "ab1354eae064e5bdb650e826365b2d4c6006344237b733e565214b2704cf7123"
     },
-    "generation": "f9ba917abd03e59b86c8c0c6b3e6b5611dedef98:0a476df4ecd9b355284f6c7f22daf0470df0f6db06ff8ebafd1707577cca2238:53185348852:1:geoip-v41-snapshot-53185348852.1",
-    "snapshot_tag": "geoip-v41-snapshot-53185348852.1",
-    "verified_at": "2027-01-01T19:19:03Z"
+    "generation": "9d3016caf0b9688c955bbefd41ea6e3225eb840a:8e6dd9437dae035bcfa8f78a9324b7ae8ce945346273d2c1b2f87b1ab52eae43:53189571271:1:geoip-v41-snapshot-53189571271.1",
+    "snapshot_tag": "geoip-v41-snapshot-53189571271.1",
+    "verified_at": "2027-01-01T20:11:24Z"
   },
   "schema": "v42-production-health-state-v1",
-  "state_version": 90,
-  "updated_at": "2027-01-01T19:49:02Z"
+  "state_version": 91,
+  "updated_at": "2027-01-01T20:11:24Z"
 }
