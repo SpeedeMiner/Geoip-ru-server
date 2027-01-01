@@ -984,9 +984,9 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 				key, _ := attr["key"].(string)
 				value, _ := attr["value"].(string)
 				value = strings.ToUpper(strings.TrimSpace(value))
-				if strings.EqualFold(key, "org") && discoveryORG.FindString(value) == value && value != "" {
+				if (strings.EqualFold(key, "org") || strings.EqualFold(key, "sponsoring-org")) && discoveryORG.FindString(value) == value && value != "" {
 					add(value, asn, seedGroups[asn])
-				} else if strings.EqualFold(key, "mnt-by") && value != "" {
+				} else if (strings.EqualFold(key, "mnt-by") || strings.EqualFold(key, "mnt-lower")) && value != "" {
 					generic := false
 					for _, prefix := range []string{"RIPE-NCC-", "ARIN-", "APNIC-", "LACNIC-", "AFRINIC-"} {
 						generic = generic || strings.HasPrefix(value, prefix)
@@ -1109,12 +1109,18 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 			items, _ := attributes["attribute"].([]any)
 			matched := false
 			name, descr, country := "", "", ""
+			relatedOrgs := []string{}
 			for _, item := range items {
 				entry, _ := item.(map[string]any)
 				v, _ := entry["value"].(string)
 				switch entry["name"] {
 				case attr:
 					matched = matched || strings.EqualFold(v, handle)
+				case "org":
+					orgVal := strings.ToUpper(strings.TrimSpace(v))
+					if discoveryORG.FindString(orgVal) == orgVal && orgVal != "" {
+						relatedOrgs = append(relatedOrgs, orgVal)
+					}
 				case "as-name":
 					name = v
 				case "descr":
@@ -1125,6 +1131,23 @@ func discoverASNSeedsPage(ctx context.Context, targets []asnMonitorTarget, guard
 			}
 			if !matched || (largeMnt && country != "RU" && country != "BY" && country != "KZ") {
 				continue
+			}
+			if attr == "mnt-by" && progress != nil {
+				stamp := now.UTC().Format(time.RFC3339Nano)
+				groups := sortedKeys(handles[handle])
+				for _, orgHandle := range relatedOrgs {
+					if _, exists := history[orgHandle]; !exists {
+						history[orgHandle] = map[string]any{
+							"handle":      orgHandle,
+							"status":      "deferred",
+							"groups":      groups,
+							"source_kind": "subsidiary_org",
+							"version":     1,
+							"updated_at":  stamp,
+							"queued_at":   stamp,
+						}
+					}
+				}
 			}
 			if found[asn] == nil {
 				found[asn] = &candidate{group: map[string]bool{}, sources: map[string]bool{}, reasons: map[string]bool{}}

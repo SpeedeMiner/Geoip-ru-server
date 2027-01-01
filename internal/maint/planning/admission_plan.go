@@ -469,6 +469,18 @@ func hasUncoveredCoverage(coverage map[string]any) bool {
 	return false
 }
 
+func hasPostExclusionUncovered(coverage map[string]any) bool {
+	if coverage["potentially_admissible_v4_ips"] != nil || coverage["potentially_admissible_v6_ips"] != nil {
+		for _, key := range []string{"potentially_admissible_v4_ips", "potentially_admissible_v6_ips"} {
+			if n, ok := new(big.Int).SetString(fmt.Sprint(coverage[key]), 10); ok && n.Sign() > 0 {
+				return true
+			}
+		}
+		return false
+	}
+	return hasUncoveredCoverage(coverage)
+}
+
 func validateAdmissionCandidate(
 	entry map[string]any,
 	asn uint32,
@@ -613,7 +625,14 @@ func validateAdmissionCandidate(
 	if imported && !hasUncoveredCoverage(coverage) {
 		return nil, nil, 0, 0, "external_inventory_requires_separate_manual_admission"
 	}
-	uncovV4, okV4 := parseCoverageUint64(coverage["uncovered_v4_ips"])
+	uncovKey := "uncovered_v4_ips"
+	if masks != nil && masks.ru != nil && masks.private != nil && masks.effective != nil && masks.mandatory != nil && masks.admission != nil {
+		if coverage["net_uncovered_after_exclusions_zero"] == true {
+			return nil, nil, 0, 0, "fully_covered_monitoring_only"
+		}
+		uncovKey = "potentially_admissible_v4_ips"
+	}
+	uncovV4, okV4 := parseCoverageUint64(coverage[uncovKey])
 	if !okV4 {
 		return nil, nil, 0, 0, "missing_or_incomplete_coverage_data"
 	}
@@ -847,10 +866,8 @@ func RunASNAdmissionPlanWithOptions(opts ASNAdmissionPlanOptions) error {
 				}
 			}
 		}
-		for _, key := range []string{"uncovered_v4_ips", "uncovered_v6_ips"} {
-			if n, ok := new(big.Int).SetString(fmt.Sprint(coverage[key]), 10); ok && n.Sign() > 0 {
-				hasUncovered[asn] = true
-			}
+		if hasPostExclusionUncovered(coverage) {
+			hasUncovered[asn] = true
 		}
 	}
 	sort.Slice(asns, func(i, j int) bool {
