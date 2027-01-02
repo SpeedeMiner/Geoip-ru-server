@@ -1,3 +1,10 @@
 provider	category	country	format	asn	url
 # Official HTTPS IP range publications catalog for v42 advisory coverage discovery.
 # Columns (tab-separated): provider, category, country, format (cidr|geofeed|json), asn, url (https://...)
+Selectel	RU_CLOUD	RU	geofeed	AS49505	https://geofeed.selectel.ru/subnets.csv
+Beget	RU_CLOUD	RU	geofeed	AS198610	https://geofeed.beget.com/geofeed.csv
+Beget KZ	RU_CLOUD	KZ	geofeed	AS198610	https://geofeed.beget.com/geofeed.csv
+EdgeCenter	RU_CDN_DDOS	RU	geofeed	AS210756	https://geofeed.edgecenter.ru/IP-Range.csv
+EdgeCenter KZ	RU_CDN_DDOS	KZ	geofeed	AS210756	https://geofeed.edgecenter.ru/IP-Range.csv
+EdgeCenter BY	RU_CDN_DDOS	BY	geofeed	AS210756	https://geofeed.edgecenter.ru/IP-Range.csv
+StormWall	RU_CDN_DDOS	RU	cidr	AS59796	https://content2.stormwall.pro/or/articles/text_networks.txt

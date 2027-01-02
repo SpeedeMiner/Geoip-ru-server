@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SpeedeMiner/Geoip-ru-server/internal/bgpindex"
 )
 
 func gzipBytes(t *testing.T, content string) []byte {
@@ -307,6 +310,67 @@ func TestPrepareDiscoveryInputsRIRTransfers(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(outFail, "rir_transfers.json")); !os.IsNotExist(err) {
 		t.Fatalf("rir_transfers.json must not be created on HTTP 500")
+	}
+}
+
+func TestRepoOfficialPublicationsCatalogValid(t *testing.T) {
+	dataDir := filepath.Join("..", "..", "..", ".github", "data")
+	rows, err := readPublicationsCatalog(filepath.Join(dataDir, "v42-official-publications.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 7 {
+		t.Fatalf("official publications catalog has %d rows, want 7", len(rows))
+	}
+
+	globalPath := filepath.Join(dataDir, "v41-global-infrastructure-asns.tsv")
+	globalFile, err := os.Open(globalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer globalFile.Close()
+	reader := csv.NewReader(globalFile)
+	reader.Comma = '\t'
+	reader.Comment = '#'
+	globalRows, err := reader.ReadAll()
+	if err != nil {
+		t.Fatalf("read %s: %v", globalPath, err)
+	}
+	if len(globalRows) < 2 || globalRows[0][0] != "ASN" {
+		t.Fatalf("%s must have an ASN header and at least one data row", globalPath)
+	}
+	globalASNs := make(map[uint32]bool, len(globalRows)-1)
+	for _, row := range globalRows[1:] {
+		value, err := bgpindex.ParseASNToken(row[0])
+		if err != nil {
+			t.Fatalf("%s: invalid ASN %q: %v", globalPath, row[0], err)
+		}
+		globalASNs[value] = true
+	}
+
+	type publicationKey struct {
+		ASN     uint32
+		Country string
+		URL     string
+	}
+	seen := make(map[publicationKey]bool, len(rows))
+	for _, row := range rows {
+		if err := validateHTTPSURL(row.URL); err != nil {
+			t.Errorf("%s: invalid URL %q: %v", row.Provider, row.URL, err)
+		}
+		switch row.Format {
+		case "cidr", "geofeed", "json":
+		default:
+			t.Errorf("%s: unsupported format %q", row.Provider, row.Format)
+		}
+		key := publicationKey{ASN: row.ASN, Country: row.Country, URL: row.URL}
+		if seen[key] {
+			t.Errorf("%s: duplicate publication for AS%d, %s, %s", row.Provider, row.ASN, row.Country, row.URL)
+		}
+		seen[key] = true
+		if globalASNs[row.ASN] {
+			t.Errorf("%s: AS%d is listed in the global infrastructure ASN catalog", row.Provider, row.ASN)
+		}
 	}
 }
 
