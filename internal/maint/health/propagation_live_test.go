@@ -37,14 +37,23 @@ func TestLiveHealthCDNPropagation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name           string
-		age            time.Duration
-		badOrigin      bool
-		status, action string
+		name                   string
+		age                    time.Duration
+		badOrigin              bool
+		status, action         string
+		assetTimestamp         string
+		manifestTimestamp      string
+		badRolling, healthyCDN bool
 	}{
-		{"fresh", 5 * time.Minute, false, "CDN_PROPAGATING", "NONE"},
-		{"expired", 20 * time.Minute, false, "CDN_STALE", "REPAIR_CDN"},
-		{"origin mismatch", 5 * time.Minute, true, "DELIVERY_MISMATCH", "NONE"},
+		{name: "fresh", age: 5 * time.Minute, status: "CDN_PROPAGATING", action: "NONE"},
+		{name: "expired", age: 20 * time.Minute, status: "CDN_STALE", action: "REPAIR_CDN"},
+		{name: "origin mismatch", age: 5 * time.Minute, badOrigin: true, status: "DELIVERY_MISMATCH", action: "NONE"},
+		{name: "unchanged rolling asset", age: time.Hour, assetTimestamp: now.Add(-31 * time.Hour).Format(time.RFC3339), healthyCDN: true, status: "HEALTHY", action: "NONE"},
+		{name: "old rolling manifest", age: time.Hour, assetTimestamp: now.Add(-31 * time.Hour).Format(time.RFC3339), manifestTimestamp: now.Add(-31 * time.Hour).Format(time.RFC3339), healthyCDN: true, status: "RELEASE_STALE", action: "NONE"},
+		{name: "corrupt rolling asset", age: time.Hour, assetTimestamp: now.Add(-31 * time.Hour).Format(time.RFC3339), badRolling: true, healthyCDN: true, status: "RELEASE_STALE", action: "NONE"},
+		{name: "missing asset timestamp", age: time.Hour, assetTimestamp: "missing", healthyCDN: true, status: "RELEASE_STALE", action: "NONE"},
+		{name: "future asset timestamp", age: time.Hour, assetTimestamp: now.Add(time.Hour).Format(time.RFC3339), healthyCDN: true, status: "RELEASE_STALE", action: "NONE"},
+		{name: "invalid manifest timestamp", age: time.Hour, assetTimestamp: now.Add(-31 * time.Hour).Format(time.RFC3339), manifestTimestamp: "invalid", healthyCDN: true, status: "RELEASE_STALE", action: "NONE"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fetch := func(url string, _ time.Duration) ([]byte, error) {
@@ -55,7 +64,7 @@ func TestLiveHealthCDNPropagation(t *testing.T) {
 					return []byte(tag + "\n"), nil
 				}
 				name := url[strings.LastIndex(url, "/")+1:]
-				if strings.Contains(url, "cdn.jsdelivr.net/") || (tc.badOrigin && strings.Contains(url, "raw.githubusercontent.com/") && name == "geoip_RU.dat") {
+				if (!tc.healthyCDN && strings.Contains(url, "cdn.jsdelivr.net/")) || (tc.badOrigin && strings.Contains(url, "raw.githubusercontent.com/") && name == "geoip_RU.dat") || (tc.badRolling && strings.Contains(url, "/"+rollingHealthTag+"/") && name == "geoip_PRIVATE.srs") {
 					return []byte("stale"), nil
 				}
 				if body, ok := files[name]; ok {
@@ -81,9 +90,20 @@ func TestLiveHealthCDNPropagation(t *testing.T) {
 					return map[string]any{"assets": []map[string]any{{"name": fmt.Sprintf("snapshot-%s-%s.json", sha, Digest(manifest))}}}, 200, nil
 				case path == "/releases/tags/"+tag || path == "/releases/tags/"+rollingHealthTag:
 					name := strings.TrimPrefix(path, "/releases/tags/")
-					list := []any{map[string]any{"name": pubgen.ManifestName, "updated_at": now.Add(-tc.age).Format(time.RFC3339)}}
+					manifestTimestamp := now.Add(-tc.age).Format(time.RFC3339)
+					if name == rollingHealthTag && tc.manifestTimestamp != "" {
+						manifestTimestamp = tc.manifestTimestamp
+					}
+					list := []any{map[string]any{"name": pubgen.ManifestName, "updated_at": manifestTimestamp}}
 					for _, file := range healthClientFiles {
-						list = append(list, map[string]any{"name": file, "updated_at": now.Add(-tc.age).Format(time.RFC3339)})
+						timestamp := now.Add(-tc.age).Format(time.RFC3339)
+						if name == rollingHealthTag && file == "geoip_PRIVATE.srs" && tc.assetTimestamp != "" {
+							timestamp = tc.assetTimestamp
+							if timestamp == "missing" {
+								timestamp = ""
+							}
+						}
+						list = append(list, map[string]any{"name": file, "updated_at": timestamp})
 					}
 					return map[string]any{"tag_name": name, "draft": false, "prerelease": false, "assets": list}, 200, nil
 				default:

@@ -644,6 +644,8 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 	cdnStaleFiles := []string{}
 	cdnUnavailable := []string{}
 	rollingManifestUpdatedAt := ""
+	staleRollingAssets := map[string]bool{}
+	rollingManifestFresh := false
 	originHealthy := false
 	active := false
 	casUnavailableOnly := false
@@ -1003,6 +1005,8 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 		}
 		if release == rollingHealthTag {
 			rollingManifestUpdatedAt = healthString(byName[pubgen.ManifestName], "updated_at")
+			when, err := time.Parse(time.RFC3339, rollingManifestUpdatedAt)
+			rollingManifestFresh = err == nil && !when.After(nowUTC) && nowUTC.Sub(when) <= defaultMaxReleaseAgeHours*time.Hour
 		}
 		for _, name := range healthClientFiles {
 			item, ok := byName[name]
@@ -1011,13 +1015,11 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 				continue
 			}
 			if release == rollingHealthTag {
-				timestamp := healthString(item, "updated_at")
-				if timestamp == "" {
-					timestamp = healthString(meta, "published_at")
-				}
-				when, err := time.Parse(time.RFC3339, timestamp)
-				if err != nil || when.After(nowUTC) || nowUTC.Sub(when) > defaultMaxReleaseAgeHours*time.Hour {
+				when, err := time.Parse(time.RFC3339, healthString(item, "updated_at"))
+				if err != nil || when.After(nowUTC) {
 					add("RELEASE_STALE", "rolling asset stale or timestamp unavailable: "+name)
+				} else if nowUTC.Sub(when) > defaultMaxReleaseAgeHours*time.Hour {
+					staleRollingAssets[name] = true
 				}
 			}
 		}
@@ -1087,7 +1089,14 @@ func inspectProductionHealthWithOptions(repo string, now time.Time, fetch pubgen
 				} else {
 					originMismatches = append(originMismatches, msg)
 				}
+			} else if source.name == "github_release" && rollingManifestFresh {
+				delete(staleRollingAssets, name)
 			}
+		}
+	}
+	for _, name := range healthClientFiles {
+		if staleRollingAssets[name] {
+			add("RELEASE_STALE", "rolling asset stale or timestamp unavailable: "+name)
 		}
 	}
 
