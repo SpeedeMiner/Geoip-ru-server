@@ -1,10 +1,10 @@
-Generated UTC: 2027-01-01T00:00:00Z
-Freshness reference UTC date: 2027-01-01
-afrinic: snapshot=2027-01-01; resource_records=0; CIDR_components=0
+Generated UTC: 2027-01-02T00:00:00Z
+Freshness reference UTC date: 2027-01-02
+afrinic: snapshot=2027-01-02; resource_records=0; CIDR_components=0
 apnic: snapshot=2027-01-01; resource_records=0; CIDR_components=0
 arin: snapshot=2027-01-01; resource_records=0; CIDR_components=0
 lacnic: snapshot=2026-12-30; resource_records=0; CIDR_components=0
-ripencc: snapshot=2026-12-31; resource_records=14639; CIDR_components=14679
+ripencc: snapshot=2027-01-01; resource_records=14639; CIDR_components=14679
 RU ASNs: 5793
 BY/KZ ASNs: 391
 RU prefixes: 13730
