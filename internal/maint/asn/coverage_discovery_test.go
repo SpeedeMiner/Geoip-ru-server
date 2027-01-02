@@ -291,6 +291,46 @@ func TestDiscoverOfficialPublications(t *testing.T) {
 	}
 }
 
+func TestDiscoverOfficialPublicationsGeofeedSkipsHostBits(t *testing.T) {
+	pub := OfficialPublication{
+		Provider: "Timeweb",
+		Country:  "RU",
+		Format:   "geofeed",
+		ASN:      9123,
+		Body: strings.NewReader("198.51.100.0/24,RU\n" +
+			"2a03:6f00:1::1/96,RU\n" +
+			"2001:db8:20::/48,RU\n"),
+	}
+	got, err := DiscoverOfficialPublications([]OfficialPublication{pub}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("expected one publication candidate, got %+v", got)
+	}
+	if !reflect.DeepEqual(got[0].IPv4Prefixes, []string{"198.51.100.0/24"}) ||
+		!reflect.DeepEqual(got[0].IPv6Prefixes, []string{"2001:db8:20::/48"}) {
+		t.Fatalf("unexpected geofeed prefixes: IPv4 %v, IPv6 %v", got[0].IPv4Prefixes, got[0].IPv6Prefixes)
+	}
+}
+
+func TestDiscoverOfficialPublicationsGeofeedRejectsInvalidPrefixes(t *testing.T) {
+	for _, prefix := range []string{"0.0.0.0/0", "::/0", "::1/0", "not-a-prefix"} {
+		t.Run(prefix, func(t *testing.T) {
+			pub := OfficialPublication{
+				Provider: "Bad",
+				Country:  "RU",
+				Format:   "geofeed",
+				ASN:      64573,
+				Body:     strings.NewReader("198.51.100.0/24,RU\n" + prefix + ",RU\n"),
+			}
+			if got, err := DiscoverOfficialPublications([]OfficialPublication{pub}, nil, nil); err == nil || got != nil {
+				t.Fatalf("expected the batch to fail on %q, got %+v, %v", prefix, got, err)
+			}
+		})
+	}
+}
+
 func TestDiscoverConfirmedCorporateGroupRelated(t *testing.T) {
 	targets := []MonitorTarget{{ASN: 64501, Layer: "CORPORATE", Group: "Sber", Entity: "PJSC Sberbank"}}
 	inputs := []DiscoveryCandidateInput{

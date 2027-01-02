@@ -699,16 +699,19 @@ func DiscoverOfficialPublications(pubs []OfficialPublication, known, guards map[
 			continue
 		}
 		v4, v6 := map[string]bool{}, map[string]bool{}
-		addPrefix := func(raw string) error {
-			p, err := bgpindex.ParseStrictPrefix(strings.TrimSpace(raw))
-			if err != nil || p.Bits() == 0 {
-				return fmt.Errorf("official publication %s: invalid prefix %q", pub.Provider, raw)
-			}
+		addPrefix := func(p netip.Prefix) {
 			if p.Addr().Is4() {
 				v4[p.String()] = true
 			} else {
 				v6[p.String()] = true
 			}
+		}
+		addStrictPrefix := func(raw string) error {
+			p, err := bgpindex.ParseStrictPrefix(strings.TrimSpace(raw))
+			if err != nil || p.Bits() == 0 {
+				return fmt.Errorf("official publication %s: invalid prefix %q", pub.Provider, raw)
+			}
+			addPrefix(p)
 			return nil
 		}
 		switch strings.ToLower(strings.TrimSpace(pub.Format)) {
@@ -720,7 +723,7 @@ func DiscoverOfficialPublications(pubs []OfficialPublication, known, guards map[
 				if line == "" {
 					continue
 				}
-				if err := addPrefix(line); err != nil {
+				if err := addStrictPrefix(line); err != nil {
 					return nil, err
 				}
 			}
@@ -747,9 +750,14 @@ func DiscoverOfficialPublications(pubs []OfficialPublication, known, guards map[
 				if wantCountry != "" && rowCountry != wantCountry {
 					continue
 				}
-				if err := addPrefix(rec[0]); err != nil {
-					return nil, err
+				p, _, hostBits, err := bgpindex.ParsePythonCIDR(strings.TrimSpace(rec[0]))
+				if err != nil || p.Bits() == 0 {
+					return nil, fmt.Errorf("official publication %s: invalid prefix %q", pub.Provider, rec[0])
 				}
+				if hostBits {
+					continue
+				}
+				addPrefix(p)
 			}
 		case "json":
 			var doc struct {
@@ -761,7 +769,7 @@ func DiscoverOfficialPublications(pubs []OfficialPublication, known, guards map[
 				return nil, fmt.Errorf("official publication %s json: %w", pub.Provider, err)
 			}
 			for _, raw := range append(append(doc.Prefixes, doc.IPv4Prefixes...), doc.IPv6Prefixes...) {
-				if err := addPrefix(raw); err != nil {
+				if err := addStrictPrefix(raw); err != nil {
 					return nil, err
 				}
 			}
