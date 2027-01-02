@@ -45,6 +45,8 @@ func TestAuditRequestLimiterConcurrencyAndIntervals(t *testing.T) {
 		limiter := newAuditRequestLimiter(auditSourcePolicy{maxConcurrent: 3})
 		var active, peak atomic.Int32
 		var wg sync.WaitGroup
+		entered := make(chan struct{}, 12)
+		proceed := make(chan struct{})
 		for i := 0; i < 12; i++ {
 			wg.Add(1)
 			go func() {
@@ -57,11 +59,16 @@ func TestAuditRequestLimiterConcurrencyAndIntervals(t *testing.T) {
 				n := active.Add(1)
 				for old := peak.Load(); n > old && !peak.CompareAndSwap(old, n); old = peak.Load() {
 				}
-				time.Sleep(20 * time.Millisecond)
+				entered <- struct{}{}
+				<-proceed
 				active.Add(-1)
 				release()
 			}()
 		}
+		for i := 0; i < 3; i++ {
+			<-entered
+		}
+		close(proceed)
 		wg.Wait()
 		if got := peak.Load(); got != 3 {
 			t.Fatalf("peak concurrent requests = %d, want 3", got)
@@ -77,24 +84,35 @@ func TestAuditRequestLimiterConcurrencyAndIntervals(t *testing.T) {
 			endpointMinInterval: endpointInterval,
 		})
 		ctx := context.Background()
-		var starts []time.Time
-		for _, endpoint := range []string{"https://www.peeringdb.com/api/net?asn=1", "https://www.peeringdb.com/api/net?asn=2", "https://www.peeringdb.com/api/net?asn=2"} {
+		now := time.Unix(0, 0)
+		limiter.now = func() time.Time { return now }
+		var delay time.Duration
+		limiter.sleep = func(ctx context.Context, d time.Duration) error {
+			delay = d
+			now = now.Add(d)
+			return ctx.Err()
+		}
+		for _, test := range []struct {
+			endpoint string
+			want     time.Duration
+		}{
+			{"https://www.peeringdb.com/api/net?asn=1", 0},
+			{"https://www.peeringdb.com/api/net?asn=2", hostInterval},
+			{"https://www.peeringdb.com/api/net?asn=2", endpointInterval},
+		} {
+			delay = 0
 			release, err := limiter.acquire(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := limiter.wait(ctx, endpoint); err != nil {
+			if err := limiter.wait(ctx, test.endpoint); err != nil {
 				release()
 				t.Fatal(err)
 			}
-			starts = append(starts, time.Now())
 			release()
-		}
-		if got := starts[1].Sub(starts[0]); got < hostInterval-2*time.Millisecond {
-			t.Fatalf("different-endpoint interval = %s, want at least %s", got, hostInterval)
-		}
-		if got := starts[2].Sub(starts[1]); got < endpointInterval-2*time.Millisecond {
-			t.Fatalf("identical-endpoint interval = %s, want at least %s", got, endpointInterval)
+			if delay != test.want {
+				t.Fatalf("wait for %s = %s, want %s", test.endpoint, delay, test.want)
+			}
 		}
 	})
 }

@@ -168,6 +168,8 @@ type auditRequestLimiter struct {
 	mu                  sync.Mutex
 	nextSlot            time.Time
 	endpointNext        map[string]time.Time
+	now                 func() time.Time
+	sleep               func(context.Context, time.Duration) error
 }
 
 func newAuditRequestLimiter(policy auditSourcePolicy) *auditRequestLimiter {
@@ -212,6 +214,9 @@ func (l *auditRequestLimiter) wait(ctx context.Context, endpoint string) error {
 	}
 	l.mu.Lock()
 	now := time.Now()
+	if l.now != nil {
+		now = l.now()
+	}
 	slot := now
 	if l.minInterval > 0 && l.nextSlot.After(slot) {
 		slot = l.nextSlot
@@ -230,8 +235,14 @@ func (l *auditRequestLimiter) wait(ctx context.Context, endpoint string) error {
 	l.mu.Unlock()
 
 	delay := time.Until(slot)
+	if l.now != nil {
+		delay = slot.Sub(l.now())
+	}
 	if delay <= 0 {
 		return ctx.Err()
+	}
+	if l.sleep != nil {
+		return l.sleep(ctx, delay)
 	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
