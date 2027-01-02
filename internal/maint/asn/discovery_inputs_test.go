@@ -226,6 +226,9 @@ func TestPrepareDiscoveryInputsBGP(t *testing.T) {
 func TestPrepareDiscoveryInputsRIRTransfers(t *testing.T) {
 	now := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.UserAgent(); got != discoveryInputsUserAgent {
+			t.Errorf("User-Agent = %q, want %q", got, discoveryInputsUserAgent)
+		}
 		switch r.URL.Path {
 		case "/ok.json":
 			w.Header().Set("Content-Type", "application/json")
@@ -376,6 +379,9 @@ func TestRepoOfficialPublicationsCatalogValid(t *testing.T) {
 
 func TestPrepareDiscoveryInputsOfficialPublications(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.UserAgent(); got != discoveryInputsUserAgent {
+			t.Errorf("User-Agent = %q, want %q", got, discoveryInputsUserAgent)
+		}
 		switch r.URL.Path {
 		case "/cidr.txt":
 			_, _ = w.Write([]byte("# comment\n198.51.100.0/24\n2001:db8:2::/48\n"))
