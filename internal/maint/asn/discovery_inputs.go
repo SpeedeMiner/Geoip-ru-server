@@ -23,6 +23,7 @@ import (
 )
 
 const (
+	discoveryInputsUserAgent = "Geoip-ru-server-v42-audit/1.0"
 	// DefaultRIRTransfersURL is the default RIPE NCC transfers feed URL.
 	DefaultRIRTransfersURL = "https://ftp.ripe.net/ripe/stats/transfers/transfers_latest.json"
 	// DefaultTransferWindowDays is the default lookback window for RIR transfers.
@@ -432,6 +433,7 @@ func prepareRIRTransfersInput(client *http.Client, rawURL string, timeout time.D
 	if err != nil {
 		return 0, err
 	}
+	req.Header.Set("User-Agent", discoveryInputsUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
 		return 0, fmt.Errorf("fetch %s: %w", rawURL, err)
@@ -900,6 +902,7 @@ func prepareOfficialPublicationsInput(client *http.Client, catalogPath string, t
 			warn("official publication %s: invalid request: %v", row.Provider, err)
 			continue
 		}
+		req.Header.Set("User-Agent", discoveryInputsUserAgent)
 		resp, err := client.Do(req)
 		if err != nil {
 			cancel()
