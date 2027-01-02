@@ -10,3 +10,5 @@ EdgeCenter	RU_CDN_DDOS	RU	geofeed	AS210756	https://geofeed.edgecenter.ru/IP-Rang
 EdgeCenter KZ	RU_CDN_DDOS	KZ	geofeed	AS210756	https://geofeed.edgecenter.ru/IP-Range.csv
 EdgeCenter BY	RU_CDN_DDOS	BY	geofeed	AS210756	https://geofeed.edgecenter.ru/IP-Range.csv
 StormWall	RU_CDN_DDOS	RU	cidr	AS59796	https://content2.stormwall.pro/or/articles/text_networks.txt
+Servicepipe KZ	RU_CDN_DDOS	KZ	geofeed	AS201706	https://geofeed.svcp.io/geofeed.csv
+Servicepipe BY	RU_CDN_DDOS	BY	geofeed	AS201706	https://geofeed.svcp.io/geofeed.csv
